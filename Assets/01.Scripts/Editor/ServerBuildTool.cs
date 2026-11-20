@@ -108,7 +108,7 @@ namespace MySecondWorld.Editor
         // =========================================================================
         // 2. [Android] 안드로이드 테스트 대비용 버튼
         // =========================================================================
-        [MenuItem("Tools/Build/Android/1. 번들 빌드, EC2 업로드", priority = 101)]
+        [MenuItem("Tools/Build/Android/1. 번들만 빌드 → EC2 업로드", priority = 101)]
         public static void BuildAndDeployAndroidBundles()
         {
             Debug.Log("[Deploy-Android] ========================================================");
@@ -158,10 +158,12 @@ namespace MySecondWorld.Editor
             Debug.Log("[Deploy-Android] ========================================================");
         }
 
-        [MenuItem("Tools/Build/Android/2. 번들+APK 빌드 (업로드 포함)", priority = 102)]
+        [MenuItem("Tools/Build/Android/2. 번들 빌드 → EC2 업로드 + APK 빌드", priority = 102)]
         public static void BuildAndDeployAndroidAll()
         {
             BuildAndDeployAndroidBundles();
+            if (!ApplyKeystorePassword())
+                return;
 
             Debug.Log("[Deploy-Android] 📱 Android APK 빌드 시작...");
             string outputDir = Path.GetDirectoryName(AndroidBuildPath);
@@ -202,6 +204,67 @@ namespace MySecondWorld.Editor
             }
         }
 
+        private const string AabBuildPath = "Builds/Android/MySecondWorld.aab";
+
+        [MenuItem("Tools/Build/Android/3. 번들 빌드 → EC2 업로드 + AAB 빌드 (스토어용)", priority = 103)]
+        public static void BuildAndDeployAndroidAab()
+        {
+            BuildAndDeployAndroidBundles();
+            if (!ApplyKeystorePassword())   // 스토어용은 업로드 키 서명 필수
+                return;
+
+            // 같은 versionCode는 플레이 콘솔이 거절하므로 빌드마다 1 올린다
+            PlayerSettings.Android.bundleVersionCode++;
+            Debug.Log($"[Deploy-Android] 📦 AAB 빌드 시작 (versionCode {PlayerSettings.Android.bundleVersionCode})");
+
+            string outputDir = Path.GetDirectoryName(AabBuildPath);
+            if (!Directory.Exists(outputDir))
+                Directory.CreateDirectory(outputDir);
+
+            bool prevBuildAppBundle = EditorUserBuildSettings.buildAppBundle;
+            EditorUserBuildSettings.buildAppBundle = true;
+            try
+            {
+                var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = StartupScenes,
+                    locationPathName = AabBuildPath,
+                    target = BuildTarget.Android,
+                    options = BuildOptions.None
+                });
+                if (report.summary.result == BuildResult.Succeeded)
+                {
+                    Debug.Log($"🎉 [Deploy-Android] AAB 빌드 성공! 위치: {AabBuildPath}");
+                    EditorUtility.RevealInFinder(AabBuildPath);
+                }
+                else
+                {
+                    Debug.LogError("[Deploy-Android] ❌ AAB 빌드 실패!");
+                }
+            }
+            finally
+            {
+                EditorUserBuildSettings.buildAppBundle = prevBuildAppBundle;
+            }
+        }
+
+        private const string KeystorePassFile = "UserSettings/keystore_pass.txt";
+
+        // Unity는 키스토어 비밀번호를 저장하지 않아 에디터를 껐다 켜면 비워진다.
+        // git에 안 올라가는 로컬 파일에서 읽어 빌드 직전에 채운다.
+        private static bool ApplyKeystorePassword()
+        {
+            if (!File.Exists(KeystorePassFile))
+            {
+                Debug.LogError($"[Deploy-Android] ❌ {KeystorePassFile} 이 없다 — 비밀번호 한 줄을 적어 만들어라.");
+                return false;
+            }
+            string pass = File.ReadAllText(KeystorePassFile).Trim();
+            PlayerSettings.Android.keystorePass = pass;
+            PlayerSettings.Android.keyaliasPass = pass; // 별칭 비밀번호가 다르면 줄을 나눠 따로 읽을 것
+            return true;
+        }
+
         // =========================================================================
         // 2-2. [PC] 윈도우 클라이언트 독립 실행 빌드
         // =========================================================================
@@ -209,7 +272,7 @@ namespace MySecondWorld.Editor
         // Build Profiles 창에서 만든 Windows 프로필 (Platform: Windows, Multiplayer Role: Client)
         private const string WindowsProfilePath = "Assets/Settings/Build Profiles/Windows Client.asset";
 
-        [MenuItem("Tools/Build/PC (Windows)/1. 번들+PC 빌드 (업로드 포함)", priority = 201)]
+        [MenuItem("Tools/Build/PC (Windows)/1. 번들 빌드 → EC2 업로드 + PC 빌드", priority = 201)]
         public static void BuildAndDeployPcAll()
         {
             if (!EnsureWindowsClientTarget("Deploy-PC")) return;
