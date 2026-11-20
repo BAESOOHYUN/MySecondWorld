@@ -80,7 +80,7 @@ namespace MySecondWorld.UI
         // 따라다니기
         public void OnToggleFollowClicked() => WithLocalPlayer(c => c.RequestToggleFollow());
 
-        // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 보이면 감추고, 숨겨져 있으면 내 위치로 다시 보여준다.
+        // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 컴패니언이 없으면 영입(재소환 포함), 있으면 해제(서버가 Destroy).
         public void OnSummonToggleClicked()
         {
             var companion = CompanionServerState.LocalCompanion;
@@ -89,8 +89,6 @@ namespace MySecondWorld.UI
                 WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
             else if (companion.IsPresent)
                 WithLocalPlayer(c => c.RequestDismiss());
-            else
-                WithLocalPlayer(c => c.RequestSummon());
         }
 
         private void WithLocalPlayer(System.Action<NetworkCompanionCommands> action)

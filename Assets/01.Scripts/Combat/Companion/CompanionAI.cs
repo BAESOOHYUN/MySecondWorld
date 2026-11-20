@@ -85,6 +85,12 @@ namespace MySecondWorld.Combat.Companion
         public CombatFaction Faction => CombatFaction.Player;
         public bool IsOwnerInCombat =>
             _owner != null && _owner.TryGetComponent(out PlayerAttackController attackController) && attackController.IsInCombat;
+        
+        // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
+        public bool IsLocalCompanion =>
+            CompanionServerState.LocalCompanion != null &&
+            CompanionServerState.LocalCompanion.gameObject == gameObject;
+
         public bool IsFollowPaused => _followPaused;
         public bool IsStunned => _isHitStunned;
 

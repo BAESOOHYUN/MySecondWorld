@@ -63,8 +63,9 @@ namespace MySecondWorld.Network
         #region 동행 NPC
         public string[] recruitedCompanionIds = Array.Empty<string>(); // RemovePlayer 저장 시 유실 방지 - SaveData 왕복용
         public NetworkIdentity companionIdentity;   // 현재 스폰된 동행 NPC (없으면 null)
-        public bool companionAlive = true; // 소환된 컴패니언 생존/소환해제 상태 — SaveData 왕복용
-        public bool companionPresent = true; // 소환된 컴패니언 소환/소환해제 상태 — SaveData 왕복용
+        public bool companionAlive = true; // 생존 여부 — SaveData 왕복용, 재접속·재소환해도 유지
+        public bool companionPresent = true; // 소환/소환해제 상태 — 2026-11-21부터 로그아웃 시 무조건 해제라 로그인 때 읽지 않음
+        public float companionHP = -1f; // 해제한 동안 HP를 기억할 자리. -1은 "기록 없음 = 꽉 찬 HP"라는 뜻
         #endregion
     }
 }

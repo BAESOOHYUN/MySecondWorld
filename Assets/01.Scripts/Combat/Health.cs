@@ -51,6 +51,9 @@ namespace MySecondWorld.Combat
                 OnBecameUntargetable?.Invoke();
         }
 
+        // 재소환 시 마지막 HP를 되살린다
+        public void SetCurrentHP(float hp) => CurrentHP = Mathf.Clamp(hp, 0f, _maxHP);
+
         public void TakeDamage(float damage) => TakeDamage(damage, null);
 
         public void TakeDamage(float damage, GameObject attacker)

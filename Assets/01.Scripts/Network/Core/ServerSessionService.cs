@@ -299,23 +299,6 @@ namespace MySecondWorld.Network
                     = SceneMatchId.GetMatchIdFromScene(session.currentScene);
                 conn.GetPlayerComponent<RoomIdDisplay>()?.SetRoom(Guid.Empty, session.currentScene);
             }
-
-            // 이미 영입한 컴패니언을 자동 재소환한다. (현재는 1마리만, 소환 해제 상태면 건너뜀)
-            if (session.recruitedCompanionIds != null && session.recruitedCompanionIds.Length > 0 && session.companionPresent)
-            {
-                var companionId = session.recruitedCompanionIds[0];
-                var prefab = _manager.CompanionService.GetPrefab(companionId);
-                if (prefab != null)
-                {
-                    SpawnCompanionFor(session, conn, prefab);
-                    // 마지막 접속 때 죽어있었으면 애니메이션 없이 바로 죽은 채로 재현
-                    if (!session.companionAlive && session.companionIdentity != null &&
-                        session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
-                        serverState.MarkDead();
-                }
-                else
-                    Debug.LogWarning($"[Session] companionId '{companionId}'에 매칭되는 프리팹이 레지스트리에 없음");
-            }
         }
 
         // [S-End] 세이브 + 세션 정리 (OnServerDisconnect에서 호출)
@@ -387,11 +370,28 @@ namespace MySecondWorld.Network
             if (!Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity != null) return; // 현재는 1마리만 — 이미 있으면 무시
 
+            // 이미 영입했던 컴패니언이면 마지막 생사를 유지한다 (재접속 부활 방지)
+            bool alreadyRecruited = session.recruitedCompanionIds != null &&
+                                    Array.IndexOf(session.recruitedCompanionIds, companionId) >= 0;
             SpawnCompanionFor(session, conn, speciesPrefab);
-            session.companionAlive = true;
+            if (!alreadyRecruited) 
+                session.companionAlive = true;
+
             session.companionPresent = true;
 
             if (session.companionIdentity == null) return; // 스폰 실패
+
+            // 마지막 기록이 죽음이면, 방금 만든 컴패니언을 애니메이션 없이 바로 죽은 상태로 만든다
+            if (!session.companionAlive &&
+                session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            {
+                serverState.MarkDead();
+            }
+            else if (alreadyRecruited && session.companionHP > 0f &&
+                session.companionIdentity.TryGetComponent(out ICompanionServerState restore))
+            {
+                restore.RestoreHP(session.companionHP); // 재소환할 때 적어 둔 HP를 되돌려 넣는다.
+            }
 
             // recruitedCompanionIds는 "이 플레이어가 지금까지 영입한 companion들의 ID 목록"
             var ids = session.recruitedCompanionIds ?? Array.Empty<string>();

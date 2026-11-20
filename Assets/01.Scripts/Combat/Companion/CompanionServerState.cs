@@ -6,6 +6,7 @@ using Mirror;
 using MySecondWorld.Foundation;
 using MySecondWorld.Network;
 using MySecondWorld.Combat.Vfx;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Companion
 {
@@ -31,6 +32,7 @@ namespace MySecondWorld.Combat.Companion
 
         [SyncVar(hook = nameof(OnOwnerChanged))]
         private uint _ownerNetId;
+        private CharacterCustomizerBase _customizer; //컴패니언 외형 담당 컴포넌트를 기억
 
         private Health _health;
 
@@ -78,13 +80,19 @@ namespace MySecondWorld.Combat.Companion
             ClientSceneSyncService.OnAdditiveSceneUnloading += HandleAdditiveSceneUnloading;
             WaitForLocalPlayerThenMark().Forget();
 
-            // 늦게 접속한 클라는 이미 바뀐 값을 처음부터 받으므로 SyncVar 훅이 안 불린다
-            // (A가 소환해제한 뒤 B가 접속하면 B 화면에만 보이던 버그) → 현재 상태를 직접 한 번 적용
+            if (TryGetComponent(out _customizer))
+                _customizer.AppearanceApplied += HandleAppearanceApplied;
+
+            // 첫 적용 — 늦게 접속한 클라는 SyncVar 훅이 안 불리므로 직접 한 번 맞춘다.
+            // 주인 정보·외형 파츠는 이보다 늦게 올 수 있어 TryMarkLocal·HandleAppearanceApplied에서 다시 맞춘다.
             ApplyPresenceVisual(_isPresent);
         }
 
         public override void OnStopClient()
         {
+            if (_customizer != null)
+                _customizer.AppearanceApplied -= HandleAppearanceApplied;
+
             // 구독 해제
             ClientSceneSyncService.OnDestinationSceneActivated -= HandleDestinationSceneActivated;
             ClientSceneSyncService.OnAdditiveSceneUnloading -= HandleAdditiveSceneUnloading;
@@ -155,6 +163,15 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public void MarkDead() => _isAlive = false;
 
+        // 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다
+        [Server]
+        public void RestoreHP(float hp)
+        {
+            _health.SetCurrentHP(hp);
+            _currentHP = _health.CurrentHP;
+        }
+
+        // 부활 — 생사를 되돌리고 HP를 가득 채운다
         [Server]
         public void Revive(Vector3 position)
         {
@@ -304,14 +321,28 @@ namespace MySecondWorld.Combat.Companion
             if (hitbox != null) hitbox.enabled = activeState;
         }
 
-        // 렌더러·콜라이더·타겟 가능 여부를 present 값에 맞춘다.
-        // 값이 "바뀔 때"(OnPresentChanged 훅)와 "처음 받을 때"(OnStartClient) 양쪽에서 쓴다.
+        // 내 컴패니언인가?? (아닐 경우 상대쪽은 내 컴패니언을 모르게 해야함)
+        private bool IsMine => _ownerNetId != 0 && NetworkClient.localPlayer != null
+                       && _ownerNetId == NetworkClient.localPlayer.netId;
+
+        // 이 컴퓨터에서 컴패니언을 보이게 하고 만질 수 있게 할지를 지금 상태에 맞춰 켜고 끈다
+        // 부르는 곳: OnStartClient(첫 적용), OnPresentChanged(값 변경), TryMarkLocal(주인 확정), HandleAppearanceApplied(파츠 로딩 끝)
         private void ApplyPresenceVisual(bool present)
         {
+            // 클라에서는 '소환상태이면서 내 것' 일때에만 내 눈에 보임
+            // 서버는 판정에 써야 하니까 present 값을 그대로 따라가게 한다.
+            bool visibleHere = isClient ? present && IsMine : present;
+
+            // 클라에서는 "소환됐고 내 것"일 때만 켜고, 나머지는 다 꺼도 됨
+            // 서버는 visibleHere = present라서 렌더러가 켜지긴 하지만 서버에게 화면이 없으니 상관없음.
             foreach (var r in GetComponentsInChildren<Renderer>(true))
-                r.enabled = present;
+                r.enabled = visibleHere;
+
+            // isServer 실행되는 곳 EC2 서버. 
+            // 서버에서 어느 클라의 컴패니언이든 소환된 상태면 무조건 콜라이더가 켜져 있어야 충돌 연산 가능
+            // 클라에서는 자기와 컴패니언의 몸 충돌, 컴패니언 클릭 때문에 알아야 함. 전투 판정은 서버가 하고 클라는 결과(HP·애니메이션)만 받는다
             foreach (var c in GetComponentsInChildren<Collider>(true))
-                c.enabled = present;
+                c.enabled = isServer ? present : visibleHere;
 
             if (_health == null) _health = GetComponent<Health>();
             _health.SetTargetable(present);
@@ -353,8 +384,18 @@ namespace MySecondWorld.Combat.Companion
             }
         }
 
+        // 파츠 로딩이 끝나 새 렌더러가 켜진 채로 생겼을 때 다시 숨기는 역할
+        // 외형 파츠는 비동기로 늦게 생기고, 새 렌더러는 켜진 채로 태어난다 → 다 생긴 뒤 다시 맞춘다
+        private void HandleAppearanceApplied() => ApplyPresenceVisual(_isPresent);
+
+        // "이 컴패니언 주인이 누군지 알게 되는 순간" 불리는 함수
         private void TryMarkLocal()
         {
+            // _ownerNetId (컴패니언 주인) 정보는 서버가 Spawn 다음에 Initialize에서 값을 넣고,
+            // 그래서 스폰할 때는 0이고, 다음 동기화 때 들어온다.
+            // 따라서 OnStartClient 시점에는 IsMine이 거짓으로 나와서 숨겨질 수 있으므로,
+            // 주인 정보가 늦게 와도 여기서 다시 _ownerNetId을 확인한 순간에 IsMine이 적용하게 한다.
+            ApplyPresenceVisual(_isPresent);    
             if (LocalCompanion == this) return;
             if (_ownerNetId == 0 || NetworkClient.localPlayer == null) return;
             if (_ownerNetId != NetworkClient.localPlayer.netId) return;

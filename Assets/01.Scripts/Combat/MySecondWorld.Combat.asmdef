@@ -9,6 +9,7 @@
         "VContainer",
         "MySecondWorld.Network",
         "MySecondWorld.Character",
+        "MySecondWorld.Customization",
         "MySecondWorld.Pool",
         "MySecondWorld.Foundation",
         "MySecondWorld.Utils",

@@ -60,18 +60,21 @@ namespace MySecondWorld.Network.Companion
                 serverState.Revive(conn.identity.transform.position);
         }
 
-        // 초상화 클릭 소환해제 — 생사와 무관하게 감춘다. 재접속 시 자동 재소환 안 되도록 기록.
+        // 초상화 클릭 소환해제 — 남은 HP를 세션에 적고 오브젝트를 지운다(2026-11-21 숨기기→Destroy 전환).
+        // 재소환은 클라가 RequestRecruit로 요청하고 RecruitCompanion이 생사·HP를 되살린다.
         public void Dismiss(NetworkConnectionToClient conn)
         {
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
             if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
-                serverState.Dismiss();
+                session.companionHP = serverState.CurrentHP;
+            NetworkServer.Destroy(session.companionIdentity.gameObject);
+            session.companionIdentity = null;
             session.companionPresent = false;
         }
 
-        // 초상화 클릭 재소환 — 이미 존재하는 컴패니언을 내 위치로 다시 보여준다(죽어있었다면 죽은 채로).
-        // 아예 처음 영입하는 경우(컴패니언이 존재조차 안 함)는 Recruit()가 처리한다.
+        // (2026-11-21부터 클라가 부르지 않음 — 해제 시 Destroy하므로 숨겨진 컴패니언이 없다. 동작 확인 후 정리 예정)
+        // 숨겨둔 컴패니언을 내 위치로 다시 보여주던 옛 재소환 경로.
         public void Summon(NetworkConnectionToClient conn)
         {
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;

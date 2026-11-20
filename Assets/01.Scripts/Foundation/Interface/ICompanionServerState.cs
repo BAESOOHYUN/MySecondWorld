@@ -6,6 +6,8 @@ namespace MySecondWorld.Combat.Companion
     {
         bool IsAlive { get; }
         bool IsPresent { get; }
+        float CurrentHP { get; }
+        
         event System.Action<bool> AliveChanged;
 
         void Initialize(Transform ownerTransform);
@@ -17,5 +19,6 @@ namespace MySecondWorld.Combat.Companion
         void Summon(Vector3 position);
         void Warp(Vector3 position); // 포탈/낙하 복귀 시 위치 강제 동기화
         void ToggleFollowPaused();
+        void RestoreHP(float hp);
     }
 }
