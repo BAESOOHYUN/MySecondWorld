@@ -210,3 +210,6 @@ Thumbs.db
 
 # LLMUnity 네이티브 빌드 산출물 (플랫폼별 바이너리, 수 GB — 버전관리 대상 아님)
 /LLMUnityBuild/
+
+# stick-scene 스킬 데모 GIF(5.4MB)는 저장소에 넣지 않음
+/.agents/skills/stick-scene/.github/*.gif
