@@ -214,5 +214,5 @@ Thumbs.db
 # stick-scene 스킬 데모 GIF(5.4MB)는 저장소에 넣지 않음
 /.agents/skills/stick-scene/.github/*.gif
 
-# 스토어용 jpg 모음(StoreAssets 안의 jpg는 전부 여기로)
-/StoreAssets/jpg/
+# 스토어 등록용 이미지(아이콘·스크린샷·후보 캡처)는 저장소에 넣지 않음
+/StoreAssets/
