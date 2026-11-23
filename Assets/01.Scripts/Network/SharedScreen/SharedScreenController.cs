@@ -51,6 +51,8 @@ namespace MySecondWorld.Network
         [SyncVar(hook = nameof(OnViewportRectChanged))]
         private Vector4 _viewportRect = new Vector4(0, 0, 1, 1); // (x, y, w, h) 페이지 기준 0~1
         private int _totalPageCount;             // 클라이언트용 (UI에서 참조)
+        private float _pageAspect = 1f;          // 현재 페이지의 가로/세로 비율 (스크린 모양 계산용)
+        private Vector3 _baseScale;              // 씬에 배치한 스크린 크기 = 최대 상자
 
         // 청크 데이터
         private byte[] _receiveBuffer;           // 조립 중인 전체 데이터
@@ -105,6 +107,7 @@ namespace MySecondWorld.Network
             _screenRenderer = GetComponent<Renderer>();
             if (_screenRenderer == null)
                 Debug.LogError($"Renderer missing on {gameObject.name}", this);
+            _baseScale = transform.localScale;
         }
 
         private void OnDestroy()
@@ -442,14 +445,14 @@ namespace MySecondWorld.Network
         private void TargetRpcZoomChanged(NetworkConnection target, float zoom)
         {
             RenderToScreen(_currentPage);
-            ApplyQuadZoom();
+            ApplyQuadZoom(_viewportRect);
             onZoomChanged.OnNext(zoom);
         }
 
         [TargetRpc]
         private void TargetRpcViewportRectChanged(NetworkConnection target, Vector4 rect)
         {
-            ApplyQuadZoom();
+            ApplyQuadZoom(rect);
             onViewportRectChanged.OnNext(rect);
         }
 
@@ -525,15 +528,12 @@ namespace MySecondWorld.Network
                 else
                     pageSize = SharedScreenRenderer.GetPageSize(_receiveBuffer, _fileType, page);
 
+                // 발표자의 해상도 페이지 비율대로
                 if (pageSize.x > 0 && pageSize.y > 0)
-                {
-                    float aspect = pageSize.x / pageSize.y;
-                    Vector3 scale = transform.localScale;
-                    scale.x = scale.y * aspect;
-                    transform.localScale = scale;
-                }
+                    _pageAspect = pageSize.x / pageSize.y;
 
-                ApplyQuadZoom();
+                // 스크린 크기를 실제로 정하는 일은 ApplyQuadZoom 에게 맡김
+                ApplyQuadZoom(_viewportRect);
             }
         }
 
@@ -542,22 +542,32 @@ namespace MySecondWorld.Network
         /// _viewportRect = (x, y, w, h) 페이지 기준 0~1, UI 좌표계 (좌상단=0,0).
         /// UV 좌표계는 좌하단=0,0이므로 Y 반전 필요.
         /// </summary>
-        private void ApplyQuadZoom()
+        private void ApplyQuadZoom(Vector4 rect)
         {
             if (_screenRenderer == null) return;
             Material mat = _screenRenderer.material;
 
             // Quad UV는 0~1 범위만 유효 — 페이지 경계 스크롤 시 ny가 범위 밖일 수 있으므로 클램프
-            float vx = Mathf.Clamp01(_viewportRect.x);
-            float vy = Mathf.Clamp(_viewportRect.y, 0f, Mathf.Max(0f, 1f - _viewportRect.w));
-            float vw = Mathf.Clamp01(_viewportRect.z);
-            float vh = Mathf.Clamp01(_viewportRect.w);
+            float vx = Mathf.Clamp01(rect.x);
+            float vy = Mathf.Clamp(rect.y, 0f, Mathf.Max(0f, 1f - rect.w));
+            float vw = Mathf.Clamp01(rect.z);
+            float vh = Mathf.Clamp01(rect.w);
 
             // UV Y 반전: UI (0=상단) → UV (0=하단)
             float uvOffsetY = 1f - vy - vh;
 
             mat.mainTextureScale = new Vector2(vw, vh);
             mat.mainTextureOffset = new Vector2(vx, uvOffsetY);
+
+            if (vh > 0f)
+            {
+                float viewAspect = _pageAspect * (vw / vh);           // 발표자가 보는 영역 비율
+                float boxAspect = _baseScale.x / _baseScale.y;       // 최대 상자 비율
+                Vector3 scale = _baseScale;
+                if (viewAspect > boxAspect) scale.y = _baseScale.x / viewAspect;  // 더 넓으면 → 세로를 줄임
+                else scale.x = _baseScale.y * viewAspect;  // 더 좁으면 → 가로를 줄임
+                transform.localScale = scale;
+            }
         }
 
         // 내부 헬퍼 
