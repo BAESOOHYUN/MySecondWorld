@@ -271,6 +271,10 @@ namespace MySecondWorld.AI
             return sb.ToString().Trim();
         }
 
+        // 문장 부호로 끝나야 완결된 답으로 본다
+        private static bool IsCompleteAnswer(string text) =>
+            !string.IsNullOrWhiteSpace(text) && ".?!~…".IndexOf(text.TrimEnd()[^1]) >= 0;
+
         // LLM에 넘길 이전 대화 쌍 수. 늘리면 이어짐은 좋아지지만 입력 토큰·429 위험이 커진다
         private const int LlmHistoryPairs = 6;
 
@@ -286,7 +290,10 @@ namespace MySecondWorld.AI
             // '첫 대화 직후'처럼 쌍이 N개보다 적으면 Count - N이 음수가 되어 h[-1]로 예외가 나므로,
             // Math.Max로 0 아래로 내려가지 않게 한다 (이때는 있는 쌍 전부를 쓴다)
             for (int i = Math.Max(0, h.Count - LlmHistoryPairs); i < h.Count; i++)
+            {
+                if (!IsCompleteAnswer(h[i].npcText)) continue;   // 잘린 답은 따라 하지 않게 뺀다
                 list.Add((h[i].userText, h[i].npcText));
+            }
             return list;
         }
 

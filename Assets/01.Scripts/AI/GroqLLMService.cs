@@ -60,6 +60,11 @@ namespace MySecondWorld.AI
                     }
 
                     string content = ParseContent(raw);
+
+                    // 문장 부호 없이 끝난 답은 모델이 중간에 끝낸 것으로 본다
+                    bool cut = !string.IsNullOrEmpty(content) && ".?!~…]".IndexOf(content[^1]) < 0;
+                    if (cut && attempt == 0) continue;   // 잘린 답은 한 번만 다시 받는다
+
                     if (!string.IsNullOrEmpty(content))
                     {
                         Debug.Log($"[GroqLLM] 답변 수신 완료 ({content.Length}자): {content}");
