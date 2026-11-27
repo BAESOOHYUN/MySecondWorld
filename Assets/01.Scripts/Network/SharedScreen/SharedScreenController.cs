@@ -9,6 +9,23 @@ namespace MySecondWorld.Network
 {
     /// <summary>
     /// 월드 Quad에 붙는 컴포넌트
+    ///
+    /// [청크 프로토콜] 파일을 ChunkSize(12,000B)씩 잘라 Start → Chunk × N → End 순서로 보낸다.
+    /// 이 흐름에서 고친 두 문제 (master TODO의 C1·C2, known-issues 문서의 1·2번):
+    ///
+    /// C1 전송 중 입장자 (정상 사용자의 타이밍 버그)
+    ///   문제: 전송 도중 바깥 존에 들어온 사람은 Start를 못 받았는데 Chunk만 받아, 수신 버퍼가 없어 예외가 났다.
+    ///   해결: Start를 받은 사람(_transferRecipients)에게만 Chunk/End를 중계하고,
+    ///         도중 입장자는 End 때 서버 캐시를 처음부터(SendCachedFileToTarget) 받는다.
+    ///
+    /// C2 서버 검증 (비정상·악의적 입력에 대한 방어)
+    ///   문제: 서버가 클라이언트가 보낸 값을 믿고 있었다.
+    ///     ① 발표자가 아닌 사람도 Chunk/End를 호출할 수 있었다 (발표 중인 버퍼를 덮어쓸 수 있음)
+    ///     ② 범위 밖 chunkIndex / 버퍼를 넘는 크기는 서버 Buffer.BlockCopy 예외를 일으켰다
+    ///     ③ 거대한 totalSize는 new byte[totalSize]로 서버 메모리를 소모시켰다
+    ///     ④ End에서 클라가 보낸 totalSize를 그대로 모든 관객에게 중계했다
+    ///   해결: 발표자 검사(sender), chunkIndex·크기 범위 검사, MaxFileSize 상한 + 청크 수 정합성 검사,
+    ///         End는 서버가 Start에서 확정한 _cachedTotalSize를 쓴다.
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
     public class SharedScreenController : NetworkBehaviour
@@ -34,7 +51,8 @@ namespace MySecondWorld.Network
         [SyncVar(hook = nameof(OnViewportRectChanged))]
         private Vector4 _viewportRect = new Vector4(0, 0, 1, 1); // (x, y, w, h) 페이지 기준 0~1
         private int _totalPageCount;             // 클라이언트용 (UI에서 참조)
-
+        private float _pageAspect = 1f;          // 현재 페이지의 가로/세로 비율 (스크린 모양 계산용)
+        private Vector3 _baseScale;              // 씬에 배치한 스크린 크기 = 최대 상자
 
         // 청크 데이터
         private byte[] _receiveBuffer;           // 조립 중인 전체 데이터
@@ -52,8 +70,15 @@ namespace MySecondWorld.Network
         private int _cachedTotalPageCount;  // 서버용 (Cmd에서 범위 체크, 캐시 전송, TargetRpc로 전달할 때 필요)
         private bool _isCacheReady; // 캐시 완성 여부(전송 중에 진입한 사람에게 미완성 데이터 안 보내려고)
 
+        // 서버에서 발표자를 추적하고, 발표자가 로그아웃/접속 종료 시
+        // _presenterId를 0으로 리셋하고 SendClearToObservers()를 호출하여 화면을 끔
+        private NetworkConnectionToClient _presenterConn;
         // 관찰자 목록 : 이 SharedScreen 오브젝트만의 로컬 상태
         private HashSet<NetworkConnectionToClient> _outerObservers = new HashSet<NetworkConnectionToClient>();
+        // [청크 프로토콜 · C1 전송 중 입장자] 이번 전송의 Start를 실제로 받은 사람들.
+        //   문제: 전송 도중 외곽 존에 들어온 사람은 Start를 못 받았는데 뒤이은 Chunk만 받아, 버퍼가 없어 예외가 났다.
+        //   해결: Chunk/End는 이 목록에만 중계하고, 도중 입장자는 End 때 서버 캐시를 처음부터(Start → Chunk → End) 받는다.
+        private readonly HashSet<NetworkConnectionToClient> _transferRecipients = new();
 
         // 프로퍼티
         public uint PresenterId => _presenterId;
@@ -82,6 +107,7 @@ namespace MySecondWorld.Network
             _screenRenderer = GetComponent<Renderer>();
             if (_screenRenderer == null)
                 Debug.LogError($"Renderer missing on {gameObject.name}", this);
+            _baseScale = transform.localScale;
         }
 
         private void OnDestroy()
@@ -102,11 +128,24 @@ namespace MySecondWorld.Network
 
         public void OnObserverDisconnected(NetworkConnectionToClient conn)
         {
+            if (conn != null && (_presenterConn == conn || (conn.identity != null && _presenterId == conn.identity.netId)))
+            {
+                _presenterId = 0;
+                _presenterConn = null;
+                _currentPage = 0;
+                _zoomLevel = 1f;
+                _viewportRect = new Vector4(0, 0, 1, 1);
+                SendClearToObservers();
+                _isCacheReady = false;
+                _transferRecipients.Clear();
+                _cachedFileBuffer = null;
+            }
+
             _outerObservers.Remove(conn);
         }
 
 
-        //  [SyncVar] 필드 hook 이벤트  
+        // [SyncVar] 필드 hook 이벤트  
         private void OnPresenterChanged(uint oldValue, uint newValue)
         {
             onPresenterChanged.OnNext(newValue);
@@ -135,27 +174,31 @@ namespace MySecondWorld.Network
         {
             if (sender?.identity == null) return;
             _presenterId = sender.identity.netId;
+            _presenterConn = sender;
         }
 
         [Command(requiresAuthority = false)]
         public void CmdReleasePresenter(NetworkConnectionToClient sender = null)
         {
             if (sender?.identity == null) return;
-            if (_presenterId == sender.identity.netId)
+            if (_presenterId == sender.identity.netId || _presenterConn == sender)
             {
                 _presenterId = 0;    // 서버에서 SyncVar 세팅
+                _presenterConn = null;
                 _currentPage = 0;    // 늦게 온 사람도 "발표자 없음, 0페이지" 상태를 자동으로 받아야 함
                 _zoomLevel = 1f;
                 _viewportRect = new Vector4(0, 0, 1, 1);
 
                 SendClearToObservers();
                 _isCacheReady = false;
+                _transferRecipients.Clear();
                 _cachedFileBuffer = null;
             }
         }
 
-        // 서버에 파일 다운로드 요청
-
+        // [청크 프로토콜 1/3 Start] 발표자가 파일 정보를 알림 → 서버가 버퍼를 확보하고 이번 전송의 수신 대상을 확정
+        //   [C1 전송 중 입장자] 이 시점의 _outerObservers만 _transferRecipients에 고정한다 (이후 입장자와 구분하려고)
+        //   [C2 서버 검증] 발표자 검사 + 크기 상한(MaxFileSize) + 총 청크 수 정합성 — new byte[totalSize]로 메모리를 잡기 전에 검증
         [Command(requiresAuthority = false)]
         public void CmdSendFileStart(string fileName, FileType fileType, int totalSize, int totalChunkCount, bool allowDownload, NetworkConnectionToClient sender = null)
         {
@@ -164,9 +207,21 @@ namespace MySecondWorld.Network
             // 발표자가 이미 있고, 내가 아니면 거부
             if (_presenterId != 0 && sender?.identity?.netId != _presenterId)
                 return;
-            // 파일 여는 사람이 자동으로 발표자
+
+            // [C2 서버 검증] 상한·정합성 검증 — 발표자 등록, 상태 변경, new byte[] 보다 먼저 해서 거짓 값이 서버 상태를 건드리지 못하게 한다
+            //   totalSize: 0 이하이거나 MaxFileSize 초과면 거부 (거대한 값으로 서버 메모리를 소모시키는 것 방지)
+            if (totalSize <= 0 || totalSize > SharedScreenConstants.MaxFileSize)
+                return;
+            //   totalChunkCount가 ceil(totalSize / ChunkSize)와 일치하는지 검사 (청크가 다 도착했는지가 아니라, 신고한 청크 수가 크기와 맞는지)
+            if (totalChunkCount != (totalSize + SharedScreenConstants.ChunkSize - 1) / SharedScreenConstants.ChunkSize)
+                return;
+
+            // 내부 발표자 등록 : 파일 여는 사람이 자동으로 발표자
             if (sender?.identity != null)
+            {
                 _presenterId = sender.identity.netId;
+                _presenterConn = sender;
+            }
 
             _allowDownload = allowDownload;
             _fileName = fileName;        // 서버에서 SyncVar 세팅
@@ -178,41 +233,74 @@ namespace MySecondWorld.Network
             _cachedTotalSize = totalSize;
             _cachedTotalChunkCount = totalChunkCount;
             _isCacheReady = false;
+            _transferRecipients.Clear();
 
             foreach (var conn in new List<NetworkConnectionToClient>(_outerObservers))
             {
+                _transferRecipients.Add(conn);
                 TargetRpcReceiveFileStart(conn, _cachedFileName, _cachedFileType, _cachedTotalSize, _cachedTotalChunkCount);
             }
         }
 
+        // [청크 프로토콜 2/3 Chunk] 발표자가 조각 1개를 보냄 → 서버가 버퍼에 이어 붙이고 수신 대상에게 중계
+        //   [C2 서버 검증] 서버는 클라가 보낸 값을 믿지 않는다:
+        //     ① 발표자 검사 — sender가 현재 발표자가 아니면 거부 (아무나 Chunk를 보내 발표 중인 버퍼를 덮어쓰는 것 방지)
+        //     ② 범위 검사 — chunkIndex가 [0, 총 청크 수) 안인지, offset + data.Length가 버퍼를 넘지 않는지
+        //        (잘못된 값이면 Buffer.BlockCopy가 서버에서 예외를 던진다)
         [Command(requiresAuthority = false)]
-        public void CmdSendFileChunk(int chunkIndex, byte[] data)
+        public void CmdSendFileChunk(int chunkIndex, byte[] data, NetworkConnectionToClient sender = null)
         {
-            var offset = chunkIndex * SharedScreenConstants.ChunkSize;
+            if (sender?.identity == null || sender.identity.netId != _presenterId)
+                return;
+            if (_cachedFileBuffer == null || data == null)
+                return;
+            if (chunkIndex < 0 || chunkIndex >= _cachedTotalChunkCount)
+                return;
 
-            if (_cachedFileBuffer == null) 
+            // offset = 이 청크가 원본 파일 전체(byte[] 버퍼)에서 시작하는 위치 (바이트 단위, 0부터)
+            //   chunkIndex 0 → 0, 1 → 12000, 2 → 24000 ... (ChunkSize = 12000B)
+            var offset = chunkIndex * SharedScreenConstants.ChunkSize;
+            // 이 조각을 offset에 꽂았을 때 버퍼 끝을 넘으면 거부 ([C2 서버 검증] 범위 검사 — 마지막 청크는 ChunkSize보다 짧을 수 있다)
+            if (offset + data.Length > _cachedFileBuffer.Length)
                 return;
             
             Buffer.BlockCopy(data, 0, _cachedFileBuffer, offset, data.Length);
 
-            foreach (var conn in new List<NetworkConnectionToClient>(_outerObservers))
+            foreach (var conn in new List<NetworkConnectionToClient>(_transferRecipients))
             {
-                TargetRpcReceiveFileChunk(conn, chunkIndex, data);
+                if (_outerObservers.Contains(conn)) // 전송 중 존을 나간 사람 제외
+                    TargetRpcReceiveFileChunk(conn, chunkIndex, data);
             }
         }
 
+        // [청크 프로토콜 3/3 End] 전송 끝 → 페이지 수 계산, 캐시 확정(_isCacheReady), 수신자에게 End 전달
+        //   [C2 서버 검증] 발표자 검사 + 버퍼가 null이면(= Start 없이 End만 호출) 거부
+        //   [C2 서버 검증] 수신자에게 보내는 총 크기는 클라가 보낸 totalSize 인자가 아니라 서버가 Start에서 확정한 _cachedTotalSize여야 한다.
+        //       클라 값을 그대로 중계하면 거짓 크기가 모든 관객에게 퍼진다 (관객은 이 값으로 버퍼 크기 일치를 검증하기 때문).
+        //       totalSize 인자는 FileChunkSender 호환용으로만 남겨 둔다.
+        //   [C1 전송 중 입장자] 전송 도중 입장한 사람은 Start를 못 받았으므로 End 대신 SendCachedFileToTarget으로 처음부터 받는다.
         [Command(requiresAuthority = false)]
-        public void CmdSendFileEnd(int totalSize)
+        public void CmdSendFileEnd(int totalSize, NetworkConnectionToClient sender = null)
         {
-            _currentPage = 0;  // 서버에서 SyncVar 세팅
+            if (sender?.identity == null || sender.identity.netId != _presenterId)
+                return;
+            if (_cachedFileBuffer == null)
+                return;
 
+            _currentPage = 0;  // 서버에서 SyncVar 세팅
             _isCacheReady = true;
             _cachedTotalPageCount = SharedScreenRenderer.GetPageCount(_cachedFileBuffer, _cachedFileType);
+
             foreach (var conn in new List<NetworkConnectionToClient>(_outerObservers))
             {
-                TargetRpcReceiveFileEnd(conn, totalSize, _cachedTotalPageCount);
+                if (_transferRecipients.Contains(conn))
+                    TargetRpcReceiveFileEnd(conn, _cachedTotalSize, _cachedTotalPageCount);
+                else
+                    SendCachedFileToTarget(conn); // 전송 도중 입장한 사람은 여기서 처음부터 받는다
             }
+            _transferRecipients.Clear();
         }
+
         // 외곽 존 진입/퇴장 
 
         [Command(requiresAuthority = false)]
@@ -236,9 +324,11 @@ namespace MySecondWorld.Network
                 _viewportRect = new Vector4(0, 0, 1, 1);
                 SendClearToObservers();
                 _isCacheReady = false;
+                _transferRecipients.Clear();
                 _cachedFileBuffer = null;
             }
             _outerObservers.Remove(sender);
+            TargetRpcClearScreen(sender); // 존을 나가는 사람의 화면도 비운다 — 이후 발표 종료 신호를 못 받으므로
         }
 
         // 서버에 페이지 변경 요청
@@ -283,7 +373,8 @@ namespace MySecondWorld.Network
             SendViewportRectChangeToObservers(newRect);
         }
 
-        // 외곽 존 안의 관찰자들(_outerObservers)에게 파일 수신 시작 알림
+        // [청크 프로토콜 수신 1/3 Start] 서버 → 수신 대상: 받을 파일의 크기만큼 수신 버퍼를 확보하고 수신 상태를 초기화
+        // (외곽 존 안의 관찰자들(_outerObservers)에게 파일 수신 시작 알림)
         [TargetRpc]
         private void TargetRpcReceiveFileStart(NetworkConnection target, string fileName, FileType fileType, int totalSize, int totalChunkCount)
         {
@@ -299,11 +390,15 @@ namespace MySecondWorld.Network
             _fileType = fileType;      // Rpc 파라미터로 즉시 세팅
         }
 
+        // [청크 프로토콜 수신 2/3 Chunk] 서버 → 수신 대상: 받은 조각을 chunkIndex × ChunkSize 위치에 복사해 원본을 조립
         [TargetRpc]
         private void TargetRpcReceiveFileChunk(NetworkConnection target, int chunkIndex, byte[] data)
         {
             // 핵심: 청크를 버퍼의 "올바른 위치"에 복사
-            // offset(시작 위치) 계산
+            // offset = 이 청크가 원본 파일 전체(수신 버퍼)에서 시작하는 위치 (바이트 단위, 0부터)
+            //   chunkIndex 0 → 0, 1 → 12000, 2 → 24000 ... 청크가 순서대로 오지 않아도 이 위치에 꽂으면 원본이 복원된다.
+            //   아래 Buffer.BlockCopy(data, 0, 버퍼, offset, data.Length)는
+            //   "조각 data의 0번째부터 data.Length바이트를 수신 버퍼의 offset 위치에 복사"라는 뜻이다.
             var offset = chunkIndex * SharedScreenConstants.ChunkSize;
             // 버퍼 받는 쪽이라 전체를 곱해서 원본 사이즈로 만듬.
             // 보내는 쪽(FileChunkSender)에서는 "파일 전체 크기/ChunkSize"로 나눔
@@ -312,6 +407,7 @@ namespace MySecondWorld.Network
             _receivedChunkCount++;
         }
 
+        // [청크 프로토콜 수신 3/3 End] 서버 → 수신 대상: 버퍼 크기·받은 청크 수를 검증하고 문서(PDF 등)를 열 준비를 마친다
         [TargetRpc]
         private void TargetRpcReceiveFileEnd(NetworkConnection target, int totalSize, int totalPageCount)
         {
@@ -349,14 +445,14 @@ namespace MySecondWorld.Network
         private void TargetRpcZoomChanged(NetworkConnection target, float zoom)
         {
             RenderToScreen(_currentPage);
-            ApplyQuadZoom();
+            ApplyQuadZoom(_viewportRect);
             onZoomChanged.OnNext(zoom);
         }
 
         [TargetRpc]
         private void TargetRpcViewportRectChanged(NetworkConnection target, Vector4 rect)
         {
-            ApplyQuadZoom();
+            ApplyQuadZoom(rect);
             onViewportRectChanged.OnNext(rect);
         }
 
@@ -432,15 +528,12 @@ namespace MySecondWorld.Network
                 else
                     pageSize = SharedScreenRenderer.GetPageSize(_receiveBuffer, _fileType, page);
 
+                // 발표자의 해상도 페이지 비율대로
                 if (pageSize.x > 0 && pageSize.y > 0)
-                {
-                    float aspect = pageSize.x / pageSize.y;
-                    Vector3 scale = transform.localScale;
-                    scale.x = scale.y * aspect;
-                    transform.localScale = scale;
-                }
+                    _pageAspect = pageSize.x / pageSize.y;
 
-                ApplyQuadZoom();
+                // 스크린 크기를 실제로 정하는 일은 ApplyQuadZoom 에게 맡김
+                ApplyQuadZoom(_viewportRect);
             }
         }
 
@@ -449,27 +542,38 @@ namespace MySecondWorld.Network
         /// _viewportRect = (x, y, w, h) 페이지 기준 0~1, UI 좌표계 (좌상단=0,0).
         /// UV 좌표계는 좌하단=0,0이므로 Y 반전 필요.
         /// </summary>
-        private void ApplyQuadZoom()
+        private void ApplyQuadZoom(Vector4 rect)
         {
             if (_screenRenderer == null) return;
             Material mat = _screenRenderer.material;
 
             // Quad UV는 0~1 범위만 유효 — 페이지 경계 스크롤 시 ny가 범위 밖일 수 있으므로 클램프
-            float vx = Mathf.Clamp01(_viewportRect.x);
-            float vy = Mathf.Clamp(_viewportRect.y, 0f, Mathf.Max(0f, 1f - _viewportRect.w));
-            float vw = Mathf.Clamp01(_viewportRect.z);
-            float vh = Mathf.Clamp01(_viewportRect.w);
+            float vx = Mathf.Clamp01(rect.x);
+            float vy = Mathf.Clamp(rect.y, 0f, Mathf.Max(0f, 1f - rect.w));
+            float vw = Mathf.Clamp01(rect.z);
+            float vh = Mathf.Clamp01(rect.w);
 
             // UV Y 반전: UI (0=상단) → UV (0=하단)
             float uvOffsetY = 1f - vy - vh;
 
             mat.mainTextureScale = new Vector2(vw, vh);
             mat.mainTextureOffset = new Vector2(vx, uvOffsetY);
+
+            if (vh > 0f)
+            {
+                float viewAspect = _pageAspect * (vw / vh);           // 발표자가 보는 영역 비율
+                float boxAspect = _baseScale.x / _baseScale.y;       // 최대 상자 비율
+                Vector3 scale = _baseScale;
+                if (viewAspect > boxAspect) scale.y = _baseScale.x / viewAspect;  // 더 넓으면 → 세로를 줄임
+                else scale.x = _baseScale.y * viewAspect;  // 더 좁으면 → 가로를 줄임
+                transform.localScale = scale;
+            }
         }
 
         // 내부 헬퍼 
 
-        // 특정 1명에게 캐시 전송. 늦게 온 사람이 외곽 트리거 진입하면 호출
+        // (청크 프로토콜) 특정 1명에게 서버 캐시를 Start → Chunk×N → End 순서로 재전송.
+        // 늦게 온 사람이 외곽 트리거 진입하면 호출 ([C1 전송 중 입장자] 전송 도중 입장자는 End 때 여기로 보낸다)
         private void SendCachedFileToTarget(NetworkConnectionToClient conn)
         {
             if (_isCacheReady)

@@ -9,6 +9,14 @@
 - 사용자가 **"직접 적용해줘"** 또는 **"수정해줘"** 라고 명시한 경우에만 파일 직접 수정 허용.
 - .md 문서 파일, 설정 파일, 스킬 파일은 직접 수정 가능. C# 코드에만 적용.
 
+## 0.1 공통 지식 베이스 (Knowledge Base)
+- **최우선 참고 지침**: 프로젝트 관련 작업, 시스템 분석, 기능 추가 시 `.gemini/memory/`의 마크다운 트리를 가장 먼저 참고하세요.
+- 프로젝트의 전체 아키텍처, 게임 시스템, 컨벤션 문서는 `.gemini/memory/` 디렉터리에 모듈화되어 관리됩니다.
+  - 전체 인덱스 맵: `.gemini/memory/PROJECT_INDEX.md`
+- 분석 보고서, QA 리포트, 기술 가이드 등 모든 작성 문서는 반드시 아래 디렉터리에 저장 및 관리합니다:
+  - **경로:** `c:\UnityProject\MySecondWorld\.gemini\memory/`
+- 프로젝트 루트 디렉터리에 문서를 남겨두지 마세요.
+
 ## 1. 프로젝트 개요
 - **엔진**: Unity 6000.x (또는 2022.3+ LTS)
 - **렌더 파이프라인**: URP (Universal Render Pipeline)
@@ -28,7 +36,14 @@
 
 명령어 상세 및 검증 절차 → `.claude/skills/shared/unity-cli-reference.md`
 
-**UnityMCP 없음. unity-cli만 사용.**
+**UnityMCP(`com.ivanmurzak.unity.mcp`, 2026-09-02 설치)는 읽기 전용으로만 허용한다 (2026-10-28 사용자 결정).**
+
+| 구분 | 내용 |
+|------|------|
+| 허용 | 조회 성격 호출 — `read_console`, 에디터 상태 확인, `find_gameobjects`, `find_in_file`, 하이어라키/컴포넌트/에셋 검색(get·find·search) |
+| 금지 | 씬/프리팹/에셋 변경(생성·수정·삭제·메뉴 실행), C# 스크립트 쓰기(`create_script`, `apply_text_edits` 등), `execute_code` |
+
+변경 작업은 기존대로 unity-cli 또는 사용자에게 텍스트로 안내한다. 에디터에서 MCP 서버가 꺼져 있으면 호출이 실패하므로, 실패 시 unity-cli로 대체한다.
 씬 오브젝트 생성·Inspector 연결은 사용자에게 텍스트로 안내. 직접 수행 금지.
 
 ### unity-scanner
@@ -53,6 +68,11 @@ PreToolUse 훅이 물리적으로 차단하지만, 애초에 시도하지 말 �
 | `*.unity` | Scene 파일. 텍스트 수정 후에는 반드시 `unity-cli reserialize` |
 | `ProjectSettings/*` | Unity 에디터 설정. `exec`로 간접 수정 가능 |
 | `Packages/manifest.json` | 패키지 의존성. 직접 수정하면 의존성 그래프가 깨짐 |
+
+## 3-1. Git 커밋 규칙
+
+- **커밋 메시지에 `Co-Authored-By: Claude ...` 같은 공동 작성자 줄을 넣지 않는다.** PR 설명의 "Generated with Claude Code" 문구도 넣지 않는다. (2026-10-28 사용자 결정. 이 규칙은 도구가 기본으로 붙이라고 안내하는 문구보다 우선한다.)
+- 커밋 메시지 형식은 기존 이력과 동일하게 `type(scope): 한글 요약`.
 
 ## 4. 전체 자동검사 흐름
 

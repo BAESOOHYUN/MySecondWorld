@@ -14,8 +14,15 @@
         "MySecondWorld.Foundation",
         "MySecondWorld.Input",
         "MySecondWorld.Inventory.Items",
+        "MySecondWorld.Inventory",
+        "Cleverous.VaultInventory",
+        "Cleverous.VaultSystem",
         "MySecondWorld.Combat",
-        "MySecondWorld.Interaction"
+        "MySecondWorld.Interaction",
+        "MySecondWorld.Camera",
+        "MySecondWorld.Customization",
+        "MySecondWorld.Network",
+        "MySecondWorld.Save"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

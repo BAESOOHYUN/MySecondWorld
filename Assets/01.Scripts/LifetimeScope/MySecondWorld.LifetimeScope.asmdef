@@ -17,7 +17,9 @@
         "MySecondWorld.Bundle",
         "MySecondWorld.Save",
         "MySecondWorld.ScriptableObject",
-        "MySecondWorld.Interaction"
+        "MySecondWorld.Interaction",
+        "MySecondWorld.Combat",
+        "MySecondWorld.Inventory"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

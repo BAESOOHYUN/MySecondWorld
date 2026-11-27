@@ -7,7 +7,6 @@ using VContainer;
 using Mirror;
 using MySecondWorld.Move;
 using MySecondWorld.CameraSystem;
-using MySecondWorld.Save;
 using MySecondWorld.Bundle;
 
 namespace MySecondWorld.Network.Player
@@ -18,20 +17,20 @@ namespace MySecondWorld.Network.Player
         [SerializeField] private ThirdPersonCameraController _cameraController;
         [SerializeField] private CharacterController _characterController;
         [SerializeField] private Mirror.NetworkTransformBase _netTransform; // 구조 시 스냅샷 버퍼 리셋용
-
-        private CharacterSaveService _saveService;
-        private NetworkCharacterAppearance _networkAppearance;
         private AddressableLabelLoader _assetLoader;
         private GameNetworkManager _networkManager;
 
+        public static event System.Action LocalTeleported;   // 클래스 필드 영역
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => LocalTeleported = null;
+
+
         [Inject]
-        public void Construct(CharacterSaveService saveService,
-                              NetworkCharacterAppearance networkAppearance,
-                              AddressableLabelLoader assetLoader,
-                              GameNetworkManager networkManager)
+        public void Construct(AddressableLabelLoader assetLoader,
+                              GameNetworkManager networkManager
+            )
         {
-            _saveService = saveService;
-            _networkAppearance = networkAppearance;
             _assetLoader = assetLoader;
             _networkManager = networkManager;
         }
@@ -42,21 +41,13 @@ namespace MySecondWorld.Network.Player
             _cameraController.ActiveCinemachine(false);
             _cameraController.enabled = false; 
             _characterController.enabled = false;
-
-            // 모든 캐릭터 인스턴스(내 캐릭터+타인)에서 실행. 타 클라가 렌더링하려면 character_parts가 필요.
-            // 서버는 렌더링 안 하므로 스킵.
-#if !UNITY_SERVER
-            InitializeAppearanceAsync().Forget();
-#endif
+            PreloadPartsAsync().Forget();
         }
 
         public override void OnStartAuthority() // "이 캐릭터 네 꺼야" → 조종 활성화
         {
             // 씬 로드 완료를 기다린 뒤 이동/중력 활성화 (아래 메서드)
             WaitForSceneThenEnableControl().Forget();
-            // 소유자 클라 전용. Awake() 시점엔 권한 미확정이라 CmdSetAppearance가 씹힐 수 있어
-            // 권한 확정 후 안전하게 재호출.
-            InitializeAppearanceAsync().Forget();
         }
 
         public override void OnStopAuthority() // "더 이상 네 꺼 아니야" → 조종 비활성화
@@ -68,18 +59,9 @@ namespace MySecondWorld.Network.Player
             _characterController.enabled = false;
         }
 
-        private async UniTaskVoid InitializeAppearanceAsync()
-        {
-            var ct = this.GetCancellationTokenOnDestroy();
-            // 1. character_parts 레이블의 720개 파츠 프리팹을 메모리에 올림
-            await _assetLoader.LoadLabelAsync("character_parts", ct);
-            // 2. PlayerPrefs에서 JSON 꺼냄 → CharacterAppearanceData로 역직렬화
-            var data = _saveService.Load();
-            // 3. [Command] → 서버로 전송 _appearance = data
-            _networkAppearance.CmdSetAppearance(data);
-            // 4. [SyncVar hook] → 변경 감지 → OnAppearanceChanged 실행
-        }
-
+        private async UniTaskVoid PreloadPartsAsync() 
+            => await _assetLoader.LoadLabelAsync("character_parts", this.GetCancellationTokenOnDestroy());
+       
         // FieldScene(defaultSubScene)이 실제로 로드 완료될 때까지 이동/중력 활성화를 지연 —
         // 씬 로드보다 먼저 중력이 켜져서 지형 없는 허공으로 떨어지는 것을 방지
         private async UniTaskVoid WaitForSceneThenEnableControl()
@@ -89,13 +71,16 @@ namespace MySecondWorld.Network.Player
             {
                 const float timeout = 10f;
                 float elapsed = 0f;
-                string targetScene = ResolveSpawnScene();
-
-                while (!SceneManager.GetSceneByPath(targetScene).isLoaded && elapsed < timeout)
+                
+                // 1. 타겟 씬(FieldScene 등)이 메모리에 로드될 때까지 대기
+                while (!IsInZoneScene() && elapsed < timeout)
                 {
                     await UniTask.Delay(100, cancellationToken: ct);
                     elapsed += 0.1f;
                 }
+                // ★ 여기에 로그 딱 한 줄: 몇 초 걸려서 통과했는지 확인!
+                Debug.Log($"[SceneCheck-Done] ⏱️ 대기 완료! 경과시간: {elapsed:F2}초 (로드된 씬 총 {SceneManager.sceneCount}개)");
+
             }
             catch (OperationCanceledException)
             {
@@ -106,6 +91,7 @@ namespace MySecondWorld.Network.Player
             _movementController.enabled = true;
             _cameraController.enabled = true;
             _cameraController.ActiveCinemachine(true);
+            _cameraController.SnapToTarget(); // 즉시 플레이어 뒤에 착 달라붙도록 스냅
             _movementController.GetCameraYAngle = () => _cameraController.CameraYAngle;// 카메라 각도 함수 주입
         }
 
@@ -126,36 +112,88 @@ namespace MySecondWorld.Network.Player
             return _networkManager.defaultSubScene; // 못 찾으면 기본값 폴백
         }
 
-        // 서버가 낙하 구조를 지시하는 진입점 (ServerZoneService.RecoverFromFall에서 호출)
+        // 서버가 정한 위치로 강제 이동시키는 진입점. 낙하 구조·사망 부활·탈출·NPC 순간이동·포탈 재스냅이 모두 여기를 지난다
+        // (ServerZoneService.MovePlayerToAsync 등에서 호출)
         [Server]
-        public void ServerRescueTo(Vector3 position)
+        public void ServerForceMoveTo(Vector3 position)
         {
-            ApplyRescue(position);
+            ApplyForcedMove(position);
 
             // 보간 버퍼를 비워야 다른 클라가 "먼 거리를 미끄러져 이동"하는 것으로 보지 않는다
             if (_netTransform != null)
                 _netTransform.ServerTeleport(position, transform.rotation);
             // 구조가 필요한 건 CharacterController를 켜고 있는 소유 클라 하나뿐.
             // ClientRpc로 보내면 같은 방의 다른 클라까지 받아서 버리게 된다.
-            TargetRescueTo(position);
+            TargetForceMoveTo(position);
         }
 
         [TargetRpc]
-        private void TargetRescueTo(Vector3 position)
+        private void TargetForceMoveTo(Vector3 position)
         {
             if (!isOwned) return; // CharacterController가 켜져 있는 건 소유 클라뿐
-            ApplyRescue(position);
+            ApplyForcedMove(position);
         }
 
-        // CharacterController는 내부에 자기 위치를 캐싱해서,
-        // 켜진 채로 transform.position을 대입하면 되돌려버린다. 껐다 켜야 한다.
-        // Host 모드에선 서버 사본이 곧 소유 클라라 켜져 있을 수 있으므로 상태를 가정하지 않고 보존한다.
-        private void ApplyRescue(Vector3 position)
+        // 위치를 강제로 옮긴다 (낙하 구조·탈출·NPC 순간이동 공통 경로).
+        // CharacterController는 내부에 자기 위치를 캐싱해서, 켜진 채 transform.position을 바꾸면 위치를 되돌린다 → 끄고, 옮기고, 복원한다.
+        // enabled = true로 고정하면 남의 사본(꺼져 있어야 함)이 켜져 버리기 때문에, 다시 켤 때는 "원래 상태 그대로" 돌려놓는다(wasEnabled).
+        // 같은 코드가 서버 사본(꺼져 있어야 함)과 내 캐릭터·Host(켜져 있어야 함) 양쪽에서 돌기 때문이다.
+        private void ApplyForcedMove(Vector3 position)
         {
             bool wasEnabled = _characterController.enabled;
             _characterController.enabled = false;
             transform.position = position;
+            Physics.SyncTransforms(); // PhysX 좌표 즉시 갱신
             _characterController.enabled = wasEnabled;
+
+            // 위치만 옮기면 누적된 낙하 속도가 남아 다음 프레임에 지형을 뚫고 박힌다.
+            if (_movementController != null)
+                _movementController.ResetVerticalVelocity();
+
+            // 텔레포트/스폰 이동 시 카메라 즉시 스냅
+            if (_cameraController != null)
+                _cameraController.SnapToTarget();
+
+            // ApplyForcedMove는 소유 클라 한 곳에서만 실행되지 않는다.
+            // isOwned는 "이 객체의 소유자가 나(이 프로세스)인가"를 묻는다.
+            // 서버 사본이나 남의 객체에서는 false라서 거기서는 신호가 안 나간다.
+            // 이 이벤트는 내 화면의 존 UI를 닫으려는 것이므로 isOwned ==true일때만 발생시킨다.
+            if (isOwned) 
+                LocalTeleported?.Invoke();
+        }
+
+        // 씬 로드 안전망 헬퍼 함수
+        // Addressables로 비동기 로드된 씬은 GetSceneByName/GetSceneByPath로 못 찾는 유니티 제약이 있음
+        // -> SceneManager.GetSceneAt(i)로 직접 순회하여 정확하고 즉각적으로 탐색
+        private bool IsSceneLoaded(string fullPath, string nameOnly)
+        {
+            return FindLoadedScene(fullPath, nameOnly).isLoaded;
+        }
+
+        private Scene FindLoadedScene(string fullPath, string nameOnly)
+        {
+            int count = SceneManager.sceneCount;
+            for (int i = 0; i < count; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+
+                if (string.Equals(scene.name, nameOnly, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(scene.path, fullPath, StringComparison.OrdinalIgnoreCase) ||
+                    scene.name.IndexOf(nameOnly, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return scene;
+                }
+            }
+            return default;
+        }
+
+        // "내가 존 씬 안에 들어가 있나"를 좌표 대신 소속 씬으로 판정
+        private bool IsInZoneScene()
+        {
+            string current = gameObject.scene.name;
+            return _networkManager.zones.Any(z =>
+                System.IO.Path.GetFileNameWithoutExtension(z.sceneName) == current);
         }
     }
 }

@@ -1,13 +1,17 @@
+using System;
 using System.Threading;
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using R3;        // (구 UniRX)
 using Stateless; // .NET용 상태머신 라이브러리
 using MessagePipe;
 using VContainer;
-using System.Collections.Generic;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Interaction;
+using MySecondWorld.Combat.Player;
+using MySecondWorld.CameraSystem;
+using MySecondWorld.Network;
 
 namespace MySecondWorld.AI
 {
@@ -15,7 +19,7 @@ namespace MySecondWorld.AI
     /// 플레이어 근접 감지 → 대화 시작/종료 흐름 제어
     /// Stateless 상태 머신으로 4개 상태를 명시적으로 관리한다.
     /// </summary>
-    public class NPCInteractable : MonoBehaviour, ITapTargetable
+    public class NPCInteractable : MonoBehaviour, ITapTargetable, IShopVendor
     {
         #region 상태 머신 정의
         private enum NpcState
@@ -82,6 +86,7 @@ namespace MySecondWorld.AI
         private INPCDialogueUI _dialogueUI;
         private IShopUI _shopUI;
         private IPublisher<string, PlayerMessageSentEvent> _messagePub;
+        private IPublisher<NPCStopTTSEvent> _stopTTSPub;
         #endregion
 
         #region 필드 — 상태
@@ -114,18 +119,38 @@ namespace MySecondWorld.AI
                 return _brain.SystemPrompt?.NpcGuid ?? _brain.name;
             }
         }
+
+        // NPCBrain이 메시지 수신 시 "지금 나랑 대화 중인가"를 확인하는 용도 (안전망으로 유지)
+        public bool IsConversationActive =>
+            _stateMachine.State == NpcState.Talking || _stateMachine.State == NpcState.Generating;
+
+        // 대화 세션 라우팅 전용 키. NpcGuid(캐릭터 정체성)는 NPC_Ari/Companion_Ari처럼
+        // 여러 인스턴스가 의도적으로 공유할 수 있어서, 이벤트 라우팅에 그대로 쓰면 크로스토크가 난다.
+        // GetInstanceID()를 섞어 인스턴스 단위로 항상 고유하게 만든다.
+        // 주의: 영구 저장(_memory.Load/Save)에는 이 값을 쓰지 않는다 — 세션 종료 시 새 값이 되므로 저장 키로는 부적합.
+        public string SessionKey => $"{NpcGuid}_{GetInstanceID()}";
+
+        //------------------------상점-----------------------------------------
+        // 서버가 거래를 검증할 때 읽는 카탈로그 (IShopVendor)
+        // _shopCatalog가 List<EquipmentItem>이라 IReadOnlyList로 바로 반환된다.
+        public IReadOnlyList<EquipmentItem> ShopCatalog => _shopCatalog;
+        // 클라가 거래 요청에 싣는 이 NPC의 netId. 서버·클라가 같은 값이다 (SessionKey와 달리)
+        public uint ShopNetId => ShopVendor.GetNetId(gameObject);
+
         #endregion
 
         #region 초기화
         // MessagePipe 방식에선 응답 완료 시점을 NPCInteractable이 직접 알 수 없다.
         // 해결책: NPCResponseReceivedEvent를 NPCInteractable도 구독한다.
         // 응답이 도착하면 상태 머신을 ResponseReceived-> Talking으로 전이시킨다.
+#if !UNITY_SERVER
         [Inject]
         private void Construct(
             INPCDialogueUI dialogueUI,
             IShopUI shopUI,
             INPCMenuUI menuUI,
             IPublisher<string, PlayerMessageSentEvent> messagePub,
+            IPublisher<NPCStopTTSEvent> stopTTSPub,
             ISubscriber<NPCResponseReceivedEvent> responseSub
             )
         {
@@ -133,10 +158,11 @@ namespace MySecondWorld.AI
             _shopUI = shopUI;
             _menuUI = menuUI;
             _messagePub = messagePub;
+            _stopTTSPub = stopTTSPub;
             responseSub
                 .Subscribe(evt =>
                 {
-                    if (evt.NpcGuid != NpcGuid)
+                    if (evt.NpcGuid != SessionKey)
                         return;
                     // 내부 로직이므로 Fire() (SafeFire가 아님)
                     if (_stateMachine.CanFire(NpcTrigger.ResponseReceived))
@@ -144,6 +170,7 @@ namespace MySecondWorld.AI
                 })
                 .AddTo(destroyCancellationToken);
         }
+#endif
         #endregion
 
         #region 유니티 생명주기
@@ -155,22 +182,20 @@ namespace MySecondWorld.AI
 
         private void Start()
         {
+
+#if UNITY_SERVER
+            enabled = false;   // 서버는 대화 UI가 없어 NPC 상호작용을 쓰지 않는다 (Construct도 서버 빌드에서 제외됨)
+            return;
+#else
             if (_dialogueUI == null)
             {
                 Debug.LogError($"[NPCInteractable] {name}: NPCDialogueUI이 연결되지 않았습니다. 컴포넌트를 비활성화합니다.");
                 enabled = false;
                 return;
             }
-
-            if (_dialogueUI == null)
-            {
-                Debug.LogError($"[NPCInteractable] {name}: NPCDialogueUI이 연결되지 않았습니다. 컴포넌트를 비활성화합니다.");
-                enabled = false;
-                return;
-            }
-
             // 판정 캡슐은 이미 있는 몸통 콜라이더를 그대로 베껴 만든다.
             BuildTapCollider();
+#endif
         }
 
         private void OnDisable()
@@ -183,7 +208,7 @@ namespace MySecondWorld.AI
             _cts?.Cancel();
             _cts?.Dispose();
         }
-        #endregion
+#endregion
 
         #region 근접 트리거 감지
         // Trigger 감지 (TriggerRelay가 자식 오브젝트에서 대신 받아서 호출)
@@ -216,6 +241,7 @@ namespace MySecondWorld.AI
             _playerInProximity = false;
             _highlightUI?.SetActive(false);
             SafeFire(NpcTrigger.PlayerLeft);
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));   // 범위를 벗어나면 말을 멈춘다
         }
         #endregion
 
@@ -283,24 +309,35 @@ namespace MySecondWorld.AI
         private void OnEnterIdle()
         {
             if (_activeInteraction == this)
+            {
                 _activeInteraction = null;
-
-            _brain?.OnConversationEnded();  // _cts.Cancel() 전 — destroyCancellationToken 살아있어야 함
+                OnUIChecker.SetConversationActive(false);
+            }
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
             _dialogueUI?.Close();
             _shopUI?.Close();
+            DialogueCameraController.Instance?.ReleaseFocus();
 
             OnConversationStateChanged(false);
+
+            // 범위 안에 플레이어가 남아있다면 하이라이트 UI 복구
+            if (_playerInProximity)
+            {
+                _highlightUI?.SetActive(true);
+            }
         }
 
         private void OnEnterMenu()
         {
+            _highlightUI?.SetActive(false);
             // 새 NPC가 Menu에 진입하는 순간, 이전에 활성화돼있던 다른 NPC를 강제로 정리
             if (_activeInteraction != null && _activeInteraction != this)
                 _activeInteraction.ForceReset();
             _activeInteraction = this;
+            OnUIChecker.SetConversationActive(true);
+            _brain?.PrefetchMemory();
 
             _cts?.Cancel();
             _cts?.Dispose();
@@ -317,17 +354,23 @@ namespace MySecondWorld.AI
         private void OnExitMenu() => _menuUI.Close();
 
         // Talking에 진입하는 경로는 두 개다.
-        // Interact         → 처음 대화창 열기
-        // ResponseReceived → LLM 응답 받고 돌아오기
+        // Interact         → 처음 대화창 열기 (여기서 입력을 연다)
+        // ResponseReceived → LLM 응답 받고 돌아오기. 입력은 여기서 열지 않고 NPCDialogueUI가 연다:
+        //                    빈 응답은 responseSub, TTS 재생이 끝나면 speakFinishedSub, TTS 장애면 2초 안전망.
         private void OnEnterTalking(StateMachine<NpcState, NpcTrigger>.Transition t)
         {
+            _highlightUI?.SetActive(false);
             if (t.Trigger == NpcTrigger.SelectTalk)
             {
+                _stopTTSPub.Publish(new NPCStopTTSEvent(SessionKey));   // 이전 대화의 남은 음성을 끊고 새 대화를 시작한다
+
                 _cts?.Cancel();
                 _cts?.Dispose();
                 _cts = new CancellationTokenSource();
 
-                _dialogueUI.Open(NpcGuid);
+                _dialogueUI.Open(SessionKey, _brain != null ? _brain.Memory : null,
+                                 _brain != null ? _brain.SystemPrompt : null);
+                DialogueCameraController.Instance?.FocusOnNPC(transform, PlayerHealthState.LocalTransform);
 
                 // R3 구독 — _cts 해제 시 자동으로 함께 해제된다
                 _dialogueUI.OnSubmit
@@ -340,58 +383,83 @@ namespace MySecondWorld.AI
 
                 _dialogueUI.SetInputEnabled(true);
             }
-            else if (t.Trigger == NpcTrigger.ResponseReceived)
-            {
-                // Generating에서 돌아옴 — 입력만 다시 활성화
-                _dialogueUI.SetInputEnabled(true);
-            }
         }
 
         // Generating은 진입 경로가 Submit 하나다. 진입 경로가 하나뿐이므로 파라미터 없는 버전을 쓴다.
         // 나가는 경로는 세 개다. 그러나 특별한 정리작업이 없으므로 OnExit은 따로 작성하지 않는다.
         private void OnEnterGenerating()
         {
-            // _pendingInput Submit 시 저장해둔 값을 사용한다. (캐싱)
-            if (_pendingInput == null)
-                return;
+            Debug.Log($"[NPCInteractable] {name}: OnEnterGenerating 진입! _pendingInput='" +
+                $"{_pendingInput}', _messagePub={(_messagePub == null ? "NULL" : "OK")}, " +
+                $"_dialogueUI={(_dialogueUI == null ? "NULL" : "OK")}, _cts={(_cts == null ? "NULL" : "OK")}");
+            try
+            {
+                // _pendingInput Submit 시 저장해둔 값을 사용한다. (캐싱)
+                if (_pendingInput == null)
+                {
+                    Debug.LogWarning($"[NPCInteractable] {name}: _pendingInput이 null이어서 OnEnterGenerating 중단");
+                    return;
+                }
 
-            _dialogueUI.SetInputEnabled(false);
-            _dialogueUI.ShowThinking();
+                _dialogueUI.SetInputEnabled(false);
+                _dialogueUI.ShowThinking();
 
-            _messagePub.Publish(NpcGuid, new PlayerMessageSentEvent(_pendingInput, MySecondWorld.Network.PlayerSession.LocalPlayerName, _cts.Token));
-            _pendingInput = null;
+                string sessionKey = SessionKey;
+                string localPlayer = MySecondWorld.Network.PlayerSession.LocalPlayerName;
+                bool isCtsCanceled = _cts != null && _cts.Token.IsCancellationRequested;
+                Debug.Log($"[NPCInteractable] {name}: OnEnterGenerating 발행 시도 -> " +
+                    $"SessionKey='{sessionKey}', Text='{_pendingInput}', Player='{localPlayer}', CtsCanceled={isCtsCanceled}");
+
+                _messagePub.Publish(sessionKey, new PlayerMessageSentEvent(_pendingInput, localPlayer, _cts.Token));
+                _pendingInput = null;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[NPCInteractable] {name}: OnEnterGenerating 예외! {ex}");
+                throw;
+            }
         }
 
         // Shopping은 진입 경로가 SelectShop 하나뿐이라 항상 cts를 새로 만든다.
-        // 나가면(Close/PlayerLeft → InRange) OnEnterIdle이 InRange의 OnEntry로도 걸려있어 cts 정리 + _shopUI.Close()까지 같이 처리된다.
+        // 나가면(Close/PlayerLeft → InRange)
+        //   OnEnterIdle이 InRange의 OnEntry로도 걸려있어 cts 정리 + _shopUI.Close()까지 같이 처리된다.
         private void OnEnterShopping()
         {
+            _highlightUI?.SetActive(false);
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = new CancellationTokenSource();
 
-            _shopUI.Open(_shopCatalog);
+            _shopUI.Open(_shopCatalog, ShopNetId);
             _shopUI.OnClose
                 .Subscribe(_ => SafeFire(NpcTrigger.Close))
                 .AddTo(_cts.Token);
         }
 
         // companion이 대화 중에 딴 데로 걸어가버리는 걸 막기 위한 훅
-        // "대화창이 열려있냐/닫혀있냐" 라는 UI 레벨 상태로, 이걸 CompanionAI한테 알려줘서 이동을 잠깐 멈추게 하는 용도
+        // "대화창이 열려있냐/닫혀있냐" 라는 UI 레벨 상태로,
+        // 이걸 CompanionAI한테 알려줘서 이동을 잠깐 멈추게 하는 용도
         protected virtual void OnConversationStateChanged(bool paused) { }
 
-        // 다른 NPC가 공유 UI를 새로 차지할 때(_activeInteraction 경유), 또는 자기 자신이 비활성화될 때(OnDisable) 호출되는 강제 정리
+        // 다른 NPC가 공유 UI를 새로 차지할 때(_activeInteraction 경유),
+        // 또는 자기 자신이 비활성화될 때(OnDisable) 호출되는 강제 정리
         public void ForceReset()
         {
+            // 다른 NPC가 공유 UI를 가져갔거나 내가 꺼질 때 말도 멈춘다
+            // ?.를 붙인 이유는 OnDisable에서도 이 메서드가 불리는데,
+            // 그때 Construct가 아직 안 돌았으면 _stopTTSPub가 null이기 때문이다.
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));   
+
             if (_activeInteraction == this)
-                _activeInteraction = null;
-
+            {
+                _activeInteraction = null; // NPC가 여러 명일 때 대화 중인 NPC만 끈다.
+                OnUIChecker.SetConversationActive(false);
+            }
             _playerColliders.Clear();
-
-            _brain?.OnConversationEnded();
             _dialogueUI?.Close();
             _shopUI?.Close();
             _menuUI?.Close();
+            DialogueCameraController.Instance?.ReleaseFocus();
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;

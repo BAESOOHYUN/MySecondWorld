@@ -6,12 +6,19 @@ public class OnUIChecker
 {
     private static List<RaycastResult> _raycastResults = new List<RaycastResult>();
     private static PointerEventData _pointerEventData;
+    public static bool IsConversationActive { get; private set; }   // NPC와 대화·메뉴·상점이 열려 있는가
+    // NPC와 대화·메뉴·상점이 열려 있거나 입력창에 글을 쓰는 중이면 캐릭터 조작(이동·점프·공격)을 막는다.
+    // 쓰는 곳: MovementController.Update(이동·점프), PlayerAttackController.OnAttackHoldStarted(공격)
+    // (2026-11-07 IsMovementBlockedByUI → IsGameplayBlockedByUI 이름 변경: 이동뿐 아니라 공격 입력도 막기 때문)
+    public static bool IsGameplayBlockedByUI
+        => IsConversationActive || IsInputFieldFocused();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void InitStatics()
     {
         _raycastResults = new List<RaycastResult>();
         _pointerEventData = null;
+        IsConversationActive = false;
     }
 
     public static List<RaycastResult> GetLastResults()
@@ -41,10 +48,12 @@ public class OnUIChecker
 
     public static bool IsInputFieldFocused()
     {
-        var currObj = EventSystem.current.currentSelectedGameObject;
-        return EventSystem.current != null 
-            && currObj != null 
-            && currObj.TryGetComponent(out TMPro.TMP_InputField _); //밑줄(_)은 "결과값을 쓰지 않겠다"는 의미, true/false만 판단
+        if (EventSystem.current == null) return false;
+            var currObj = EventSystem.current.currentSelectedGameObject;
+        
+        return currObj != null 
+            && currObj.TryGetComponent(out TMPro.TMP_InputField _); // 밑줄(_)은 "결과값을 쓰지 않겠다"는 의미, true/false만 판단
     }
 
+    public static void SetConversationActive(bool active) => IsConversationActive = active;
 }

@@ -41,6 +41,29 @@ namespace MySecondWorld.AI
         [Tooltip("컨텍스트 오버플로우로 잘린 중요 사실 목록. NPCBrain이 세션 시작 시 systemPrompt에 주입한다.")]
         [SerializeField] private List<string> knownFacts = new();
 
+        [Header("Conversation History")]
+        [Tooltip("최근 대화 기록")]
+        [SerializeField] private List<DialogueHistoryEntry> dialogueHistory = new();
+
+        // 예전 로컬 저장 파일 정리 — 서버로 옮겼으므로 한 번 배포된 뒤에는 이 메서드를 지워도 된다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void DeleteLegacyFiles()
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(Application.persistentDataPath, "npc_memory_*.json"))
+                    File.Delete(f);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[NPCMemorySO] 예전 NPC 기억 파일 정리 실패: {e.Message}");
+            }
+        }
+
+        // 이벤트
+        private const int MaxHistoryPairs = 10;
+        public event Action OnMemoryChanged;
+
         // 읽기 전용 프로퍼티
         public float RelationScore => relationScore;
         public float FactionRelation => factionRelation; //클라이언트 로컬 캐시로 유지하되,
@@ -52,9 +75,14 @@ namespace MySecondWorld.AI
         public string FirstMetLocation => firstMetLocation;
         public int ConversationCount => conversationCount;
         public List<string> KnownFacts => knownFacts;
+        public List<DialogueHistoryEntry> DialogueHistory => dialogueHistory;
 
         // Mutator : 변수의 변경을 통제하기 위해 사용하는 메서드
-        public void IncrementConversationCount() => conversationCount++;
+        public void IncrementConversationCount()
+        {
+            conversationCount++;
+            OnMemoryChanged?.Invoke();
+        }
 
         public void SetFirstMet(string date, string location)
         {
@@ -62,82 +90,63 @@ namespace MySecondWorld.AI
                 return; // 첫만남 날짜 이미 기록됐으면 스킵
             firstMetDate = date;
             firstMetLocation = location;
+            OnMemoryChanged?.Invoke();
         }
 
         public void AddRelationScore(float delta)
         {
             relationScore = Mathf.Clamp(relationScore + delta, -100f, 100f);
+            OnMemoryChanged?.Invoke();
         }
 
         public void AddKnowFact(string fact)
         {
             if (!string.IsNullOrEmpty(fact) && !knownFacts.Contains(fact))
-                knownFacts.Add(fact);
-        }
-
-        public void SyncFactionFromServer(float serverValue)
-        {
-            factionRelation = serverValue;
-        }
-
-
-        // 저장 경로
-        private string SavePath(string npcKey)
-        {
-           return Path.Combine(Application.persistentDataPath, $"npc_memory_{npcKey}.json");
-        }
-
-        // 저장/불러오기
-        [Serializable]
-        private class SaveData
-        {
-            public float relationScore;
-            public float factionRelation;
-            public int questStage;
-            public bool questGiven;
-            public string firstMetDate;
-            public string firstMetLocation;
-            public int conversationCount;
-            public List<string> knownFacts;
-        }
-
-        public void Save(string npcKey)
-        {
-            var data = new SaveData
             {
-                relationScore = relationScore,
-                factionRelation = factionRelation,
-                questStage = questStage,
-                questGiven = questGiven,
-                firstMetDate = firstMetDate,
-                firstMetLocation = firstMetLocation,
-                conversationCount = conversationCount,
-                knownFacts = knownFacts
-            };
-            File.WriteAllText(SavePath(npcKey), JsonUtility.ToJson(data));
+                knownFacts.Add(fact);
+                OnMemoryChanged?.Invoke();
+            }
         }
 
-        public void Load(string npcKey)
+        public void AddHistoryEntry(string user, string npc)
         {
-            string path = SavePath(npcKey);
-            if (!File.Exists(path))
+            if (string.IsNullOrWhiteSpace(user) && string.IsNullOrWhiteSpace(npc))
                 return;
 
-            var data = JsonUtility.FromJson<SaveData>(File.ReadAllText(path));
-            if (data == null)
-                return;
-
-            relationScore = data.relationScore;
-            factionRelation = data.factionRelation;
-            questStage = data.questStage;
-            questGiven = data.questGiven;
-            firstMetDate = data.firstMetDate ?? "";
-            firstMetLocation = data.firstMetLocation ?? "";
-            conversationCount = data.conversationCount;
-            knownFacts = data.knownFacts ?? new List<string>();
+            dialogueHistory.Add(new DialogueHistoryEntry(user, npc));
+            if (dialogueHistory.Count > MaxHistoryPairs)
+            {
+                dialogueHistory.RemoveAt(0);
+            }
+            OnMemoryChanged?.Invoke();
         }
 
-        public void Clear(string npcKey)
+        // 서버가 준 대화 기록으로 통째로 교체
+        public void ReplaceHistory(List<DialogueHistoryEntry> entries)
+        {
+            dialogueHistory.Clear();
+            dialogueHistory.AddRange(entries);
+            while (dialogueHistory.Count > MaxHistoryPairs)
+                dialogueHistory.RemoveAt(0);
+            OnMemoryChanged?.Invoke();
+        }
+
+        // 서버가 준 요약으로 통째로 교체
+        public void ApplySummary(float relation, int stage, bool given, string metDate, string metLocation,
+                                 int count, string[] facts)
+        {
+            relationScore = relation;
+            questStage = stage;
+            questGiven = given;
+            firstMetDate = metDate ?? "";
+            firstMetLocation = metLocation ?? "";
+            conversationCount = count;
+            knownFacts = facts != null ? new List<string>(facts) : new List<string>();
+            OnMemoryChanged?.Invoke();
+        }
+
+        // 모든 기억을 비운다 (에셋에 남은 이전 플레이 값 정리용 / 디버그 초기화)
+        public void ResetAll()
         {
             relationScore = 0f;
             factionRelation = 0f;
@@ -147,10 +156,29 @@ namespace MySecondWorld.AI
             firstMetLocation = "";
             conversationCount = 0;
             knownFacts.Clear();
+            dialogueHistory.Clear();
+        }
 
-            string path = SavePath(npcKey);
-            if (File.Exists(path))
-                File.Delete(path);
+        public void SyncFactionFromServer(float serverValue)
+        {
+            factionRelation = serverValue;
+        }
+    }
+
+    [Serializable]
+    public class DialogueHistoryEntry
+    {
+        public string timestamp;
+        public string userText;
+        public string npcText;
+
+        public DialogueHistoryEntry() { }
+
+        public DialogueHistoryEntry(string user, string npc, string time = null)
+        {
+            userText = user;
+            npcText = npc;
+            timestamp = time ?? DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         }
     }
 }

@@ -13,32 +13,70 @@ namespace MySecondWorld.AI
     {
         [SerializeField] private CharacterAppearanceSO _appearanceSO; // NPC별로 다른 SO를 인스펙터에서 지정
 
-        protected override LifetimeScope FindParent() => Find<NPCLifetimeScope>();
+        protected override LifetimeScope FindParent()
+        {
+            var parent = Find<NPCLifetimeScope>();
+            Debug.Log($"[NPCScope] {name}: FindParent -> {(parent != null ? parent.name : "NULL")}");
+            return parent;
+        }
+
         protected override void Configure(IContainerBuilder builder)
         {
-            builder.RegisterComponent(GetComponent<NPCBrain>());
-            builder.RegisterComponent(GetComponent<NPCInteractable>());
-            builder.RegisterComponent(GetComponent<NPCVoicePlayer>());
-            builder.RegisterComponent(GetComponent<NPCLipSyncController>());
-            // NPCSystemPromptSO를 컨테이너에 별도 타입으로 추가 등록 → NPCVoicePlayer [Inject]에 자동 주입
-            builder.RegisterInstance(GetComponent<NPCBrain>().SystemPrompt);
-            // 외형 커스터마이저 + NPC별 SO
-            builder.RegisterComponent(GetComponent<NPCCharacterCustomizer>());
-            builder.RegisterInstance(_appearanceSO);
+            // NPCScope가 신청하는 것은 모두 대화·화면·소리용. 화면이 없는 서버에 UI를 만드는 셈
+            // 서버 빌드가 아니거나, 에디터일 때만 신청
+#if !UNITY_SERVER || UNITY_EDITOR
+            Debug.Log($"[NPCScope] {name}: Configure 시작");
+            var brain = GetComponent<NPCBrain>();
+            var interactable = GetComponent<NPCInteractable>();
+            var voicePlayer = GetComponent<NPCVoicePlayer>();
+            var lipSync = GetComponent<NPCLipSyncController>();
+            var customizer = GetComponent<NPCCharacterCustomizer>();
+            builder.RegisterComponent(brain);
+            builder.RegisterComponent(interactable);
+            builder.RegisterComponent(voicePlayer);
+            builder.RegisterComponent(lipSync);
+            builder.RegisterComponent(customizer);
 
-            var deviceCapability = Parent.Container.Resolve<IDeviceCapability>();
-            //                     ↑ 부모 컨테이너에서  ↑ IDeviceCapability 인스턴스 꺼내줘
-            //                  ProjectLifetimeScope
-            if (deviceCapability.UseServerMode)
+            // NPCSystemPromptSO를 컨테이너에 별도 타입으로 추가 등록 → NPCVoicePlayer [Inject]에 자동 주입
+            if (brain != null && brain.SystemPrompt != null)
+                builder.RegisterInstance(brain.SystemPrompt);
+            else
+                Debug.LogWarning($"[NPCScope] {name}: NPCBrain 또는 SystemPrompt가 null입니다.");
+
+            // 외형 커스터마이저 + NPC별 SO
+            if (_appearanceSO != null)
+                builder.RegisterInstance(_appearanceSO);
+
+            // ServerMode 판별 및 LLM 등록
+            IDeviceCapability deviceCapability = null;
+            if (Parent != null && Parent.Container != null)
+            {
+                try
+                {
+                    deviceCapability = Parent.Container.Resolve<IDeviceCapability>();
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning($"[NPCScope] {name}: IDeviceCapability Resolve 예외 (기본 ServerMode 적용): {ex.Message}");
+                }
+            }
+
+            bool useServerMode = deviceCapability?.UseServerMode ?? true;
+            Debug.Log($"[NPCScope] {name}: LLM 등록 -> UseServerMode={useServerMode}");
+            if (useServerMode)
                 builder.Register<GroqLLMService>(Lifetime.Scoped).As<ILLMService>();
             else
             {
                 var localLLM = gameObject.AddComponent<LocalLLMService>();
-                builder.RegisterInstance(localLLM).As<ILLMService>();
+                builder.RegisterComponent(localLLM).As<ILLMService>();
             }
 
-            // TTS는 Azure 한국어 감정 미지원으로 Edge 고정
-            builder.RegisterInstance(gameObject.AddComponent<EdgeTTSServiceNativeWebSocket>()).As<ITTSService>(); // 씬에서 EdgeTTSService 찾아서 등록, .As 뜻 'ITTSService로 달라
+            // TTS: Typecast. NPC별 보이스 ID는 NPCSystemPromptSO에서 받는다
+            var tts = gameObject.AddComponent<TypecastTTSService>();
+            tts.Init(brain != null && brain.SystemPrompt != null ? brain.SystemPrompt.VoiceId : null);
+            builder.RegisterInstance(tts).As<ITTSService>();
+
+#endif
         }
     }
 }

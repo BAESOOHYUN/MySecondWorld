@@ -566,11 +566,6 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 6d619a50f1ad4e942867350bacc9e900
-    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Weapons/Weapons/SM_Prop_Quiver_02.prefab
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 6db95b51172c2bf44bf5b975704c213f
     m_Address: Assets/Models/PolygonDungeon/Prefabs/Weapons/SM_Wep_Shield_Bone_01.prefab
     m_ReadOnly: 0
@@ -874,11 +869,6 @@ MonoBehaviour:
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: b1a73d9e29e72e147a50663f2f8ddac7
     m_Address: Assets/Models/PolygonDungeon/Prefabs/Weapons/SM_Wep_Goblin_Gem_Hammer_01.prefab
-    m_ReadOnly: 0
-    m_SerializedLabels: []
-    FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: b1b5b89fef00f174d8447662ff003a05
-    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Weapons/Weapons/SM_Prop_Quiver_01.prefab
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

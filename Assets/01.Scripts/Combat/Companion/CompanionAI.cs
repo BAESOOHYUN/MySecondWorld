@@ -5,18 +5,24 @@ using UnityEngine.AI;
 using Stateless;
 using Mirror;
 using MySecondWorld.Combat.Player;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Combat.Companion
 {
     // MonsterAI와 대칭 구조(Follow/Chase/Attack/Dead)지만 상속하지 않는다 — 감지 태그/Idle 개념이
     // 정반대라(제 발로 서있는 몹 vs owner를 항상 따라다니는 동료) 상속으로 끼워 맞추면 더 부자연스럽다.
+    //
+    // ⚠ 프리팹에서 이 컴포넌트의 체크박스(enabled)는 "꺼져 있는 것"이 정상이다.
+    //   - 서버: CompanionFactory가 스폰 직후 Initialize(owner)를 불러 켠다. owner를 채우기 전에 돌면 안 되기 때문.
+    //   - 클라이언트 사본: Initialize가 호출되지 않아 꺼진 채로 남는다. 이동은 NetworkTransform이 서버 위치를 받아 처리한다.
+    //   - 켜 두면 클라 사본에서 _owner가 null인 채로 돌아 오류가 난다.
     [RequireComponent(typeof(Animator))]
     [RequireComponent(typeof(NavMeshAgent))]
     [RequireComponent(typeof(CapsuleCollider))]
     [RequireComponent(typeof(SphereCollider))]
     [RequireComponent(typeof(Health))]
     [RequireComponent(typeof(Rigidbody))]   // 몬스터 감지 트리거가 (MonsterAI와) 같은 이유로 부실할 수 있어 선제 조치
-    public class CompanionAI : MonoBehaviour
+    public class CompanionAI : MonoBehaviour, IStunnable, IMovementLockable, ICombatant
     {
         #region State Machine 정의
 
@@ -39,8 +45,11 @@ namespace MySecondWorld.Combat.Companion
 
         #endregion
 
-        #region Fields
-
+        #region Fields & Properties
+        // 쓰는 모습
+        [InspectorNote("이 컴포넌트는 프리팹에서 '꺼짐'이 정상입니다.\n" +
+               "서버: CompanionFactory가 Initialize(owner)로 켬\n" +
+               "클라 사본: Initialize가 호출되지 않아 꺼진 채 유지 (이동은 NetworkTransform)")]
         [SerializeField] private CompanionStatsSO _stats;
         [SerializeField] private SphereCollider _detectionTrigger;
         [SerializeField] private Animator _animator;
@@ -48,11 +57,13 @@ namespace MySecondWorld.Combat.Companion
         private static readonly int AttackTrigger = Animator.StringToHash(nameof(AttackTrigger));
         private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
         private static readonly int Speed = Animator.StringToHash(nameof(Speed));
+        private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         private int _monsterLayer;
 
         private NavMeshAgent _agent;
         private Health _health;
         private NetworkAnimator _networkAnimator;
+        private UniTaskCompletionSource _deathAnimationTcs;
         private Transform _owner;   // 따라다녀야 할 플레이어 
         private Transform _targetM;  // 감지된 몬스터
         private Health _targetMHealth; // 현재 감지된 몬스터의 Health — 사망을 직접 감지하기 위함
@@ -60,14 +71,46 @@ namespace MySecondWorld.Combat.Companion
         private float _lastAttackTime;
         private bool _followPaused;
         private Vector3 _lastFollowTarget;
+        private float _lastHitTime = -999f;
+        private bool _isHitStunned;
+        private bool _movementLocked;
+        private const float HitCooldown = 1.5f;
+
         private const float FollowRecalcThreshold = 0.5f; // 이 거리 이상 움직였을 때만 재계산
 
         public bool IsInCombat =>
             _stateMachine != null &&
             (_stateMachine.State == CompanionState.Chase || _stateMachine.State == CompanionState.Attack);
+        public bool IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
+        public CombatFaction Faction => CombatFaction.Player;
         public bool IsOwnerInCombat =>
             _owner != null && _owner.TryGetComponent(out PlayerAttackController attackController) && attackController.IsInCombat;
+        
+        // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
+        public bool IsLocalCompanion =>
+            CompanionServerState.LocalCompanion != null &&
+            CompanionServerState.LocalCompanion.gameObject == gameObject;
+
         public bool IsFollowPaused => _followPaused;
+        public bool IsStunned => _isHitStunned;
+
+        public bool MovementLocked
+        {
+            get => _movementLocked || _isHitStunned;
+            set
+            {
+                _movementLocked = value;
+                if (value)
+                {
+                    SetAgentStopped(true);
+                    if (_animator != null) _animator.SetFloat(Speed, 0f);
+                }
+                else if (!_isHitStunned && !_followPaused && _stateMachine != null && _stateMachine.State != CompanionState.Attack && !_health.IsDead)
+                {
+                    SetAgentStopped(false);
+                }
+            }
+        }
 
         #endregion
 
@@ -107,17 +150,27 @@ namespace MySecondWorld.Combat.Companion
         private void OnEnable()
         {
             _health.OnDied += HandleDied;
+            _health.OnDamaged += HandleDamaged;
         }
 
         private void OnDisable()
         {
             _health.OnDied -= HandleDied;
+            _health.OnDamaged -= HandleDamaged;
             ClearTarget(); // 추적 중이던 타겟의 OnDied 구독 해제
         }
 
         private void Update()
         {
             if (_owner == null) return;
+
+            if (MovementLocked)
+            {
+                SetAgentStopped(true);
+                _animator.SetFloat(Speed, 0f);
+                return;
+            }
+
             _animator.SetFloat(Speed, _agent.velocity.magnitude);
 
             switch (_stateMachine.State)
@@ -133,38 +186,10 @@ namespace MySecondWorld.Combat.Companion
                     break;
             }
         }
-        #endregion
-
-        #region 팩토리 초기화
-
-        // CompanionFactory가 서버에서만 호출한다.
-        // 프리팹은 CompanionAI가 기본 비활성 상태로 배치돼 있어야 하고(씬 배치 체크리스트 참고),
-        // Initialize가 owner를 채운 뒤 enabled = true로 켠다
-        // — 클라이언트 관전 사본은 이 메서드가 아예 호출되지 않아 비활성 상태 그대로 남는다
-        // (Player 트랙에서 확립된 "팩토리는 서버 인스턴스에만 작용" 패턴과 동일).
-        public void Initialize(Transform ownerTransform)
-        {
-            _owner = ownerTransform;
-            enabled = true;
-        }
-
-        // CompanionServerState.Revive()가 서버에서 호출 — NavMeshAgent 경유로 안전하게 위치 이동
-        public void Warp(Vector3 position)
-        {
-            if (!_agent.Warp(position))
-                Debug.LogWarning($"[CompanionAI] Warp 실패 — position이 NavMesh 밖에 있을 수 있음 on {gameObject.name}", this);
-        }
-
-        // CompanionServerState.Revive()가 부활 시 호출 — Dead에서 못 빠져나오는 상태머신을 통째로 재초기화
-        public void ResetForRevive()
-        {
-            InitStateMachine();
-            SetAgentStopped(_followPaused);
-        }
 
         #endregion
 
-        #region State Machine 동작
+        #region State Machine 설정 & 틱 루프
 
         private void InitStateMachine()
         {
@@ -193,7 +218,7 @@ namespace MySecondWorld.Combat.Companion
             _stateMachine.OnTransitioned(t => Debug.Log($"[CompanionAI] {t.Source} → {t.Destination} ({t.Trigger})"));
         }
 
-        //  owner가 일정 거리 이상 움직였을 때만 재계산하여 이동
+        // owner가 일정 거리 이상 움직였을 때만 재계산하여 이동
         private void UpdateFollow()
         {
             SetAgentStopped(_followPaused); // 매 프레임 강제 — 다른 경로에서 풀려도 다시 잡음
@@ -216,6 +241,15 @@ namespace MySecondWorld.Combat.Companion
                 return;
             }
 
+            // owner에게서 너무 멀어지면 호위 우선 — 추격 포기
+            if ((_targetM.position - _owner.position).sqrMagnitude >
+                _stats.MaxChaseDistanceFromOwner * _stats.MaxChaseDistanceFromOwner)
+            {
+                ClearTarget();
+                SafeFire(CompanionTrigger.MonsterLost);
+                return;
+            }
+
             SetAgentDestination(_targetM.position);
             float distance = Vector3.Distance(transform.position, _targetM.position);
             if (distance <= _stats.AttackRange)
@@ -227,6 +261,14 @@ namespace MySecondWorld.Combat.Companion
             if (_targetM == null)
             {
                 SafeFire(CompanionTrigger.TargetOutOfRange);
+                return;
+            }
+
+            if ((_targetM.position - _owner.position).sqrMagnitude >
+                _stats.MaxChaseDistanceFromOwner * _stats.MaxChaseDistanceFromOwner)
+            {
+                ClearTarget();
+                SafeFire(CompanionTrigger.MonsterLost);
                 return;
             }
 
@@ -256,8 +298,64 @@ namespace MySecondWorld.Combat.Companion
 
         #endregion
 
-        #region 대화 중 이동 정지 (CompanionInteractable이 호출)
+        #region 외부 제어 API (초기화, 워프, 리셋, 이동 제어)
 
+        // CompanionFactory가 서버에서만 호출한다.
+        // 프리팹은 CompanionAI가 기본 비활성 상태로 배치돼 있어야 하고(씬 배치 체크리스트 참고),
+        // Initialize가 owner를 채운 뒤 enabled = true로 켠다
+        // — 클라이언트 관전 사본은 이 메서드가 아예 호출되지 않아 비활성 상태 그대로 남는다
+        // (Player 트랙에서 확립된 "팩토리는 서버 인스턴스에만 작용" 패턴과 동일).
+        public void Initialize(Transform ownerTransform)
+        {
+            _owner = ownerTransform;
+            enabled = true;
+        }
+
+        // CompanionServerState.Revive() 또는 포탈/낙하 시 서버에서 호출 — NavMeshAgent 경유로 안전하게 위치 이동
+        public void Warp(Vector3 position)
+        {
+            // 오너(_owner)를 전달하여 플레이어의 우측 후방 안전 지면을 확실하게 계산
+            Vector3 targetPos = GetSafeOffsetPosition(position, _owner);
+            transform.position = targetPos;
+            if (_agent.enabled)
+            {
+                if (!_agent.Warp(targetPos))
+                {
+                    _agent.enabled = false;
+                    transform.position = targetPos;
+                    _agent.enabled = true;
+                    _agent.Warp(targetPos);
+                }
+                _agent.isStopped = false;
+            }
+            _lastFollowTarget = Vector3.zero;
+            ResetToFollow();
+            Debug.Log($"[CompanionAI] Warp 완료: Pos={transform.position}");
+        }
+
+        // 이전 몬스터 타겟을 완전히 버리고 플레이어 따라오기(Follow)로 강제 복귀
+        public void ResetToFollow()
+        {
+            ClearTarget();          // 이전 씬 몬스터 타겟 완전 삭제
+            InitStateMachine();     // Follow 상태로 강제 리셋
+            SetAgentStopped(_followPaused);
+        }
+
+        // CompanionServerState.Revive()가 부활 시 호출 — Dead에서 못 빠져나오는 상태머신을 통째로 재초기화
+        public void ResetForRevive()
+        {
+            // 사망 시 껐던 피격 콜라이더와 NavMeshAgent 다시 활성화
+            if (TryGetComponent(out CapsuleCollider col))
+                col.enabled = true;
+
+            _agent.enabled = true;
+
+            // 상태머신 재초기화(Follow 상태로 복귀) 및 이동 상태 복구
+            InitStateMachine();
+            SetAgentStopped(_followPaused);
+        }
+
+        // 대화 중 이동 정지 (CompanionInteractable이 호출)
         public void PauseFollow()
         {
             _followPaused = true;
@@ -265,6 +363,7 @@ namespace MySecondWorld.Combat.Companion
                 SetAgentStopped(true);
         }
 
+        // 대화 종료 후 이동 재개 (CompanionInteractable이 호출)
         public void ResumeFollow()
         {
             _followPaused = false;
@@ -274,41 +373,7 @@ namespace MySecondWorld.Combat.Companion
 
         #endregion
 
-        #region 사망 처리
-
-        private void HandleDied() => SafeFire(CompanionTrigger.Died);
-
-        private void HandleEnterDead()
-        {
-            SetAgentStopped(true);
-            PlayDeathSequence().Forget();
-        }
-
-        private async UniTaskVoid PlayDeathSequence()
-        {
-            try
-            {
-                if (_networkAnimator != null)
-                    _networkAnimator.SetTrigger(DeathTrigger);
-                await UniTask.Delay(TimeSpan.FromSeconds(_stats.DeathDuration), cancellationToken: this.GetCancellationTokenOnDestroy());
-                GetComponent<CompanionServerState>()?.MarkDead(); // 죽음 애니메이션 '재생 완료 후' 비활성화되도록 호출. MarkDead() => _isAlive = false;
-            }
-            catch (OperationCanceledException)
-            {
-                // 대기 중 오브젝트가 파괴됨 — 정상 흐름
-            }
-        }
-
-        #endregion
-
-        #region 유틸리티
-
-        private bool SafeFire(CompanionTrigger trigger)
-        {
-            if (!_stateMachine.CanFire(trigger)) return false;
-            _stateMachine.Fire(trigger);
-            return true;
-        }
+        #region 타겟팅 및 몬스터 감지
 
         // 자식 오브젝트(몬스터 감지 전용 콜라이더, NPC 레이어와 분리)의 트리거 이벤트를 TriggerRelay가 대신 받아서 전달.
         // 코드 참조가 아니라 Companion_Ari.prefab의 TriggerRelay.OnTriggerEntered(UnityEvent) 슬롯에
@@ -354,6 +419,13 @@ namespace MySecondWorld.Combat.Companion
 
             foreach (var hit in hits)
             {
+                if (hit.transform.gameObject.scene != gameObject.scene) continue; // 포탈 건너편 등 다른 씬의 몬스터는 후보에서 제외
+
+                // 같은 씬이어도 다른 방(match)의 몬스터는 제외한다.
+                // 인스턴싱된 던전은 방마다 몬스터가 같은 좌표에 겹쳐 있는데 이 AI는 서버에서 돌아
+                // 모든 방의 몬스터가 다 보인다 — 안 거르면 주인 눈에 안 보이는 몬스터에게 달려간다.
+                if (!MySecondWorld.Network.MatchScope.Same(gameObject, hit.gameObject)) continue;
+
                 var health = hit.GetComponentInParent<Health>();
                 if (health == null || health.IsDead) continue; // 죽음 애니메이션 재생 중인 시체는 후보에서 제외
 
@@ -376,6 +448,142 @@ namespace MySecondWorld.Combat.Companion
 
             _targetMHealth.OnDied += HandleTargetDied;
             SafeFire(CompanionTrigger.MonsterDetected);
+        }
+
+        #endregion
+
+        #region 피격 처리
+        private void HandleDamaged(float currentHp)
+        {
+            if (_health.IsDead || _stateMachine.State == CompanionState.Dead)
+                return;
+            // [슈퍼아머] 컴패니언이 공격 중일 때는 피격 모션 무시!
+            if (_stateMachine.State == CompanionState.Attack)
+                return;
+            // [쿨다운] 1.5초 쿨다운
+            if (Time.time - _lastHitTime < HitCooldown)
+                return;
+            _lastHitTime = Time.time;
+            if (_networkAnimator != null)
+                _networkAnimator.SetTrigger(HitTrigger);
+            else if (_animator != null)
+                _animator.SetTrigger(HitTrigger);
+
+            //  [피격 경직] 0.75초간 이동 정지
+            ApplyHitStun().Forget();
+        }
+
+        /// <summary>
+        /// IStunnable 구현 — 외부 CC기 및 피격 경직 공통 진입점
+        /// </summary>
+        public void ApplyStun(float duration) => ApplyHitStun(duration).Forget();
+
+        private System.Threading.CancellationTokenSource _hitStunCts;
+
+        private async UniTaskVoid ApplyHitStun(float duration = 0.75f)
+        {
+            _hitStunCts?.Cancel();
+            _hitStunCts?.Dispose();
+            _hitStunCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(this.GetCancellationTokenOnDestroy());
+            var ct = _hitStunCts.Token;
+
+            _isHitStunned = true;
+            SetAgentStopped(true);
+            try
+            {
+                await UniTask.Delay(TimeSpan.FromSeconds(duration), cancellationToken: ct);
+                _isHitStunned = false;
+                // 전투나 추격 상태였고 이동 잠금 중이 아니면 이동 다시 재개
+                if (_agent != null && _agent.enabled && !_health.IsDead && !_followPaused && !_movementLocked && _stateMachine.State != CompanionState.Attack)
+                {
+                    SetAgentStopped(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
+        #endregion
+
+        #region 사망 처리
+
+        // Death 클립 마지막 프레임 근처에 Animation Event로 연결
+        public void OnDeathAnimationEnd() => _deathAnimationTcs?.TrySetResult();
+
+        private void HandleDied()
+        {
+            // 길찾기 정지 및 비활성화
+            _agent.ResetPath();
+            _agent.enabled = false;
+
+            // 핵심: 사망 시 피격 콜라이더를 꺼서 몬스터들의 물리 타겟 목록(어그로)에서 즉시 강제 퇴장시킴
+            if (TryGetComponent(out CapsuleCollider col))
+                col.enabled = false;
+
+            // 안전 트리거 실행 (예외 방지 가드)
+            SafeFire(CompanionTrigger.Died);
+        }
+
+        private void HandleEnterDead()
+        {
+            SetAgentStopped(true);
+            PlayDeathSequence().Forget();
+        }
+
+        private async UniTaskVoid PlayDeathSequence()
+        {
+            try
+            {
+                _deathAnimationTcs = new UniTaskCompletionSource();
+
+                if (_networkAnimator != null)
+                    _networkAnimator.SetTrigger(DeathTrigger);
+
+                await UniTask.WhenAny(
+                   _deathAnimationTcs.Task,
+                   UniTask.Delay(TimeSpan.FromSeconds(_stats.DeathDuration),
+                   cancellationToken: this.GetCancellationTokenOnDestroy()));
+
+                // 사망 VFX는 여기(실전투 사망 경로)에서만 재생한다 — MarkDead()에 넣으면
+                // 재접속 시 "죽은 채 무음 재소환" 경로에서도 재사용돼 재접속마다 오발동한다.
+                var serverState = GetComponent<CompanionServerState>();
+                serverState?.PlayDeathVfx(transform.position);
+                // 죽음 애니메이션 '재생 완료 후' 비활성화되도록 호출. MarkDead() => _isAlive = false;
+                serverState?.MarkDead();
+            }
+            catch (OperationCanceledException)
+            {
+                // 대기 중 오브젝트가 파괴됨 — 정상 흐름
+            }
+        }
+
+        #endregion
+
+        #region 유틸리티 & 헬퍼
+
+        // [공통 헬퍼] 컴패니언 소환시 플레이어의 중심 위치에서 빗겨난 안전한 NavMesh 지면 좌표 계산
+        public static Vector3 GetSafeOffsetPosition(Vector3 center, Transform owner = null)
+        {
+            Vector3 candidatePos;
+            if (owner != null)
+            {
+                // 플레이어의 우측(1.2m) + 뒤쪽(0.8m) = 약 1.5m 대각선 뒤쪽 안전 위치 (물리 캡슐 절대 겹침 없음)
+                candidatePos = owner.position + (owner.right * 1.2f) - (owner.forward * 0.8f);
+            }
+            else
+            {
+                // 오너 참조가 없을 때의 폴백 (우측 1.5m)
+                candidatePos = center + (Vector3.right * 1.5f);
+            }
+            // 1.0m 반경 내 가장 가까운 유효 NavMesh 바닥 스냅
+            if (NavMesh.SamplePosition(candidatePos, out NavMeshHit hit, 1.0f, NavMesh.AllAreas))
+                return hit.position;
+            return candidatePos;
+        }
+
+        private bool SafeFire(CompanionTrigger trigger)
+        {
+            if (!_stateMachine.CanFire(trigger)) return false;
+            _stateMachine.Fire(trigger);
+            return true;
         }
 
         // NavMeshAgent가 지형에 파묻히는 등으로 NavMesh 밖에 있을 때 isStopped/SetDestination을 호출하면

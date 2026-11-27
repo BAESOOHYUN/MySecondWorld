@@ -6,13 +6,17 @@
         "Mirror",
         "Mirror.Components",
         "Unity.InputSystem",
+        "VContainer",
         "MySecondWorld.Network",
         "MySecondWorld.Character",
+        "MySecondWorld.Customization",
         "MySecondWorld.Pool",
         "MySecondWorld.Foundation",
+        "MySecondWorld.Utils",
         "MySecondWorld.Inventory",
         "MySecondWorld.Interaction",
-        "R3.Unity"
+        "R3.Unity",
+        "MySecondWorld.Input"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

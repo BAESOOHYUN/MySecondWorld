@@ -6,13 +6,14 @@ using MessagePipe;
 using VContainer;
 using MySecondWorld.Utils;
 using MySecondWorld.Network.Player;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Move
 {
     // TODO: OnLand_Cancel — 착지 취소(공중 재점프) 시나리오 구현 시 IPublisher<PlayerLandCancelledEvent> 추가
     
     [RequireComponent(typeof(CharacterController))]
-    public class MovementController : MonoBehaviour, IInputAxisOwner
+    public class MovementController : MonoBehaviour, IInputAxisOwner, IMovementLockable
     {
         // Inspector
         [SerializeField] private CharacterController _controller;
@@ -40,11 +41,21 @@ namespace MySecondWorld.Move
         // 공격 회차 중 회전 잠금. Combat 쪽에서 켜고 끈다.
         // Character는 Combat을 참조하지 않으므로(순환 방지) 플래그를 밖에서 밀어넣는 구조다.
         public bool RotationLocked { get; set; }
+        public bool MovementLocked { get; set; }
 
         // Private State
         private Vector3 _inputDirection;
         private Vector3 _moveDirection; // 수평 이동 벡터 (JoyStickMove에서 계산, Gravity에서 사용)
         private Vector3 _velocity; // 현재 속도
+
+        /// <summary>
+        /// 텔레포트/구조 직후 누적된 수직 속도를 지운다.
+        ///
+        /// 위치만 옮기면 낙하 속도가 그대로 남는다(실측 -67m/s). 그 상태로 착지시키면
+        /// 다음 프레임에 CharacterController가 67×dt만큼 아래로 밀어붙여 지형을 뚫고 박힌다.
+        /// 구조는 "안전한 곳에 다시 세우는 것"이므로 속도까지 지워야 완결된다.
+        /// </summary>
+        public void ResetVerticalVelocity() => _velocity.y = 0f;
 
         private const float Gravity = -9.81f;
         private const float FallMultiplier = 2.5f; // 낙하 시 추가 가속도
@@ -93,6 +104,25 @@ namespace MySecondWorld.Move
 
         private void Update()
         {
+            if (_controller == null || !_controller.enabled || !gameObject.activeInHierarchy) return;
+
+            if (MovementLocked || OnUIChecker.IsGameplayBlockedByUI)
+            {
+                // 이동 락 상태(스턴·사망 등 MovementLocked, 또는 대화·입력창 중 IsGameplayBlockedByUI):
+                // 입력 및 이동 방향을 즉시 0으로 초기화하고 애니메이터에 Speed = 0 발행 (어색한 모션 튐 방지)
+                _moveDirection = Vector3.zero;
+                _inputDirection = Vector3.zero;
+                InputMagnitude = 0f;
+                _speedPublisher?.Publish(new PlayerSpeedChangedEvent { Speed = 0f });
+
+                // 락 상태에서도 공중에 떠있지 않고 바닥에 정상 착지할 수 있도록 중력 처리 유지
+                IsGrounded = CheckGrounded();
+                if (IsGrounded && _velocity.y < 0)
+                    _velocity.y = GroundedVelocity;
+                ApplyGravity(Gravity);
+                return;
+            }
+
             //지면 상태(IsGrounded)를 먼저 확정한 뒤
             //이동 속도(_moveSpeed vs _moveSpeed * _airControlMultiplier)를 결정
             Jumping();
@@ -111,7 +141,6 @@ namespace MySecondWorld.Move
 
         private void JoyStickMove()
         {
-            if (OnUIChecker.IsInputFieldFocused()) return;
             if (GetCameraYAngle == null)
             {
                 // 카메라 없어도 Speed 0 발행해서 모션 고착 방지
@@ -221,6 +250,7 @@ namespace MySecondWorld.Move
 
         private void ApplyGravity(float gravity)
         {
+            if (_controller == null || !_controller.enabled || !gameObject.activeInHierarchy) return;
             _velocity.y += gravity * Time.deltaTime;
             // 수평 + 수직 합산 후 한 번만 Move 호출
             _controller.Move((_moveDirection + _velocity) * Time.deltaTime);

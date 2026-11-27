@@ -8,24 +8,51 @@ namespace MySecondWorld.Network
     /// </summary>
     public class DungeonRoomRegistry
     {
-        private const int MaxPlayersPerRoom = 4;
+        public const int DefaultMaxPlayersPerRoom = 4;
+
+        // 방 정원. AssignRoom이 "빈자리 있는 첫 방부터 채우기" 방식이라 이 값이 곧 파티 분할 규칙이 된다.
+        // 접속 순서대로 앞에서부터 채우므로 5명 입장 시:
+        //   정원 4 → 4+1 / 정원 3 → 3+2 / 정원 2 → 2+2+1
+        // 시연 중에 구성을 바꿔볼 수 있도록 GameNetworkManager 인스펙터에서 주입한다.
+        private readonly int _maxPlayersPerRoom;
+
+        public DungeonRoomRegistry(int maxPlayersPerRoom = DefaultMaxPlayersPerRoom)
+        {
+            _maxPlayersPerRoom = Math.Max(1, maxPlayersPerRoom);
+        }
 
         private class DungeonRoom
         {
             public Guid roomId;
             public List<int> connIds;
-            public int maxPlayers = MaxPlayersPerRoom;
+            public int maxPlayers;
 
-            public DungeonRoom(Guid id)
+            public DungeonRoom(Guid id, int maxPlayers)
             {
                 roomId = id;
                 connIds = new List<int>();
+                this.maxPlayers = maxPlayers;
             }
         }
 
         // 같은 이름의 씬이라도 room은 여러개 있을 수 있다.
         private Dictionary<string, List<DungeonRoom>> _rooms
             = new Dictionary<string, List<DungeonRoom>>();
+
+        /// <summary>
+        /// 방이 새로 만들어졌을 때 (씬 경로, roomId). 그 방 전용 몬스터 세트를 스폰하는 신호.
+        ///
+        /// AssignRoom이 직접 발행하지 않고 호출부가 <see cref="NotifyRoomOpened"/>로 발행한다.
+        /// 이 신호를 받으면 몬스터가 그 자리에서 스폰되는데, 그 시점에 플레이어의 matchId가
+        /// 아직 새 방으로 안 바뀌어 있으면 Mirror가 옵저버를 계산할 때 플레이어를 빼버린다.
+        /// 결과는 "서버엔 있는데 클라엔 안 보이는 몬스터" — 반드시 matchId를 먼저 세팅할 것.
+        /// </summary>
+        public event Action<string, Guid> OnRoomOpened;
+
+        /// <summary>
+        /// 마지막 인원이 나가 방이 사라졌을 때 (씬 경로, roomId). 그 방 몬스터를 정리하는 신호.
+        /// </summary>
+        public event Action<string, Guid> OnRoomClosed;
 
         /// <summary>
         /// 씬 경로가 던전 씬인지 판단한다.
@@ -40,8 +67,17 @@ namespace MySecondWorld.Network
         /// 빈 자리가 있는 방이 있으면 그 방에 추가하고, 없으면 새 방을 만든다.
         /// </summary>
         /// <returns>배정된 방의 roomId</returns>
-        public Guid AssignRoom(string sceneName, int connId)
+        public Guid AssignRoom(string sceneName, int connId) => AssignRoom(sceneName, connId, out _);
+
+        /// <param name="isNewRoom">
+        /// 새 방이 만들어졌으면 true. 이때만 호출부가 matchId를 세팅한 뒤
+        /// <see cref="NotifyRoomOpened"/>를 불러야 한다.
+        /// 기존 방에 합류한 경우(false)는 그 방 몬스터가 이미 있으므로 발행하지 않는다.
+        /// </param>
+        public Guid AssignRoom(string sceneName, int connId, out bool isNewRoom)
         {
+            isNewRoom = false;
+
             //기존 방들 중 해당 씬 이름이 없으면, 해당 씬 이름으로 새로 방 목록 생성
             if (!_rooms.ContainsKey(sceneName))
                 _rooms[sceneName] = new List<DungeonRoom>();
@@ -60,15 +96,27 @@ namespace MySecondWorld.Network
             }
 
             // 빈 방 없음 → 새 방 생성 (던전 방 하나 생성 → 고유 roomId)
-            var newRoom = new DungeonRoom(Guid.NewGuid()); 
+            var newRoom = new DungeonRoom(Guid.NewGuid(), _maxPlayersPerRoom);
             newRoom.connIds.Add(connId);
             roomList.Add(newRoom);
+
+            isNewRoom = true;
             return newRoom.roomId;
         }
 
         /// <summary>
+        /// 새 방이 열렸음을 알린다. 호출부가 플레이어의 matchId를 그 방으로 세팅한 '뒤에' 부를 것.
+        /// 순서가 뒤바뀌면 몬스터가 스폰되는 시점에 플레이어가 아직 옛 match에 속해 있어
+        /// 옵저버에서 제외되고, 서버에만 존재하는 몬스터가 된다.
+        /// </summary>
+        public void NotifyRoomOpened(string sceneName, Guid roomId)
+        {
+            OnRoomOpened?.Invoke(sceneName, roomId);
+        }
+
+        /// <summary>
         /// 플레이어를 해당 씬의 모든 방에서 제거한다.
-        /// 인원이 0이 된 방은 목록에서 삭제한다.
+        /// 인원이 0이 된 방은 즉시 삭제하고 OnRoomClosed 이벤트를 발행한다.
         /// </summary>
         public void LeaveRoom(string sceneName, int connId)
         {
@@ -80,7 +128,21 @@ namespace MySecondWorld.Network
             foreach (var room in roomList)
                 room.connIds.Remove(connId);
 
-            roomList.RemoveAll(r => r.connIds.Count == 0);
+            // 빈 방은 즉시 닫는다.
+            // 기존 방 인원이 0이면 옆 방에 다녀왔을때 웨이브가 처음부터 다시 도는 것은 의도된 사양이다.
+            var closed = new List<Guid>();
+            for (int i = roomList.Count - 1; i >= 0; i--)
+            {
+                if (roomList[i].connIds.Count > 0) continue;
+
+                closed.Add(roomList[i].roomId);
+                roomList.RemoveAt(i);
+            }
+
+            // ↑목록에서 먼저 지운 뒤에 발행한다
+            // 핸들러가 이 클래스를 다시 건드려도 안전하도록.
+            foreach (var roomId in closed)
+                OnRoomClosed?.Invoke(sceneName, roomId);
         }
 
         /// <summary>

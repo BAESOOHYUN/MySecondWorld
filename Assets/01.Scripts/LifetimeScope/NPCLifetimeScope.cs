@@ -1,10 +1,10 @@
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 using MessagePipe;
-using MySecondWorld.UI;
-using MySecondWorld.Network;
-using MySecondWorld.AI.Voice;
 using Whisper;
+using MySecondWorld.UI;
+using MySecondWorld.AI.Voice;
 
 namespace MySecondWorld.AI
 {
@@ -14,9 +14,13 @@ namespace MySecondWorld.AI
     /// </summary>
     public class NPCLifetimeScope : LifetimeScope
     {
+        [SerializeField] private NPCCommonRulesSO _commonRules;
+
         // Configure()는 컨테이너를 만드는 단계라 [Inject]를 쓸 수 없어서 Resolve를 직접 쓴다.
         protected override void Configure(IContainerBuilder builder)
         {
+            builder.RegisterInstance(_commonRules);
+#if !UNITY_SERVER || UNITY_EDITOR
             var options = builder.RegisterMessagePipe();
             builder.RegisterMessageBroker<string, PlayerMessageSentEvent>(options);
             builder.RegisterMessageBroker<NPCResponseReceivedEvent>(options);
@@ -43,7 +47,8 @@ namespace MySecondWorld.AI
 
             var uiManager = Parent.Container.Resolve<UIManager>();
             var uiGO = uiManager.GetOrCreateDynamicCanvas<NPCDialogueUI>();
-            builder.RegisterComponent(uiGO.GetComponent<NPCDialogueUI>()).As<INPCDialogueUI>();
+            builder.RegisterComponent(uiGO.GetComponent<NPCDialogueUI>()).As<INPCDialogueUI>().As<IItemRecommendUI>();
+#endif
         }
     }
 }

@@ -77,6 +77,7 @@ Temporary Items
 ExportedObj/
 .agent/
 .claude/
+.gemini/
 .consulo/
 *.csproj
 *.unityproj
@@ -145,6 +146,9 @@ crashlytics-build.properties
 # Gemma GGUF 모델 파일
 *.gguf
 
+# 로컬 전용 비밀키 (API 키 등) — git에 올리면 안 됨. SecretKeyLoader가 여기서 읽음.
+/Assets/Resources/Secrets/*.txt
+
 
 
 # These are some examples of commonly ignored file patterns.
@@ -206,3 +210,12 @@ Thumbs.db
 
 # LLMUnity 네이티브 빌드 산출물 (플랫폼별 바이너리, 수 GB — 버전관리 대상 아님)
 /LLMUnityBuild/
+
+# stick-scene 스킬 데모 GIF(5.4MB)는 저장소에 넣지 않음
+/.agents/skills/stick-scene/.github/*.gif
+
+# 스토어 등록용 이미지(아이콘·스크린샷·후보 캡처)는 저장소에 넣지 않음
+/StoreAssets/
+
+# 작업 문서·설명 애니메이션 폴더 (로컬 전용)
+/Docs/

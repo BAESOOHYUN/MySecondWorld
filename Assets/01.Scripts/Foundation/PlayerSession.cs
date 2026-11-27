@@ -10,13 +10,18 @@ namespace MySecondWorld.Network
     /// </summary>
     public class PlayerSession
     {
+        public static string LocalPlayerName { get; set; }
+        public static string LocalPlayerPassword { get; set; }
+        public static string LastAuthError { get; set; }   // 마지막 인증 거절 사유 (로그인 화면에 표시)
+
+        // Domain Reload OFF 환경에서도 매번 초기화
         #region 로컬 플레이어 이름 (정적, 세션과 무관 — 클라 로컬 표시용)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ResetLocalPlayerName()
         {
-            LocalPlayerName = null; // Domain Reload OFF 환경에서도 매번 초기화
+            LocalPlayerName = null;
+            LocalPlayerPassword = null; 
         }
-        public static string LocalPlayerName { get; set; }
         #endregion
 
         #region 번들/씬 로드 상태
@@ -35,6 +40,8 @@ namespace MySecondWorld.Network
         public bool isTransitioningPortal;         // 포탈 페이드 전환 진행 중 (CheckZones 정기 루프/중복 트리거 가드)
         public string confirmedPortalScene;        // PortalSceneLoadedAckMessage로 확인된 씬 이름 (전환 시작 시 null로 리셋)
         public float portalReentryCooldownUntil;   // 이 시각(Time.time) 전에는 반대쪽 포탈 트리거를 무시 (막 도착한 직후 즉시 왕복 방지)
+        public ZonePortalSO lastUsedPortal;      // 마지막으로 탑승한 포탈 (재진입 판정용)
+        public bool hasLeftLastPortalBounds = true; // 그 포탈 범위를 한 번이라도 벗어났는지
         #endregion
 
         #region 낙하 안전망
@@ -56,8 +63,9 @@ namespace MySecondWorld.Network
         #region 동행 NPC
         public string[] recruitedCompanionIds = Array.Empty<string>(); // RemovePlayer 저장 시 유실 방지 - SaveData 왕복용
         public NetworkIdentity companionIdentity;   // 현재 스폰된 동행 NPC (없으면 null)
-        public bool companionAlive = true; // 소환된 컴패니언 생존/소환해제 상태 — SaveData 왕복용
-        public bool companionPresent = true; // 소환된 컴패니언 소환/소환해제 상태 — SaveData 왕복용
+        public bool companionAlive = true; // 생존 여부 — SaveData 왕복용, 재접속·재소환해도 유지
+        public bool companionPresent = true; // 소환/소환해제 상태 — 2026-11-21부터 로그아웃 시 무조건 해제라 로그인 때 읽지 않음
+        public float companionHP = -1f; // 해제한 동안 HP를 기억할 자리. -1은 "기록 없음 = 꽉 찬 HP"라는 뜻
         #endregion
     }
 }

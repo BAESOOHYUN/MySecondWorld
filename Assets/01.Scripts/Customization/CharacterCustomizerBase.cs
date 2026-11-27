@@ -4,6 +4,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 using VContainer;
 
 namespace MySecondWorld.Customization
@@ -19,15 +20,47 @@ namespace MySecondWorld.Customization
         #region 상태
         protected CharacterAppearanceData _currentAppearance;   // desired — 사용자가 마지막으로 "직접 고른" 값
         private CharacterAppearanceData _lastAppliedVisible;    // visible — 직전에 실제로 렌더링(인스턴스화)한 값
-        private readonly Dictionary<PartType, GameObject> _activePartInstances = new();
+        private readonly struct PartInstance
+        {
+            public readonly GameObject Instance;
+            public readonly AsyncOperationHandle<GameObject> Handle;
+
+            public PartInstance(GameObject instance, AsyncOperationHandle<GameObject> handle)
+            {
+                Instance = instance;
+                Handle = handle;
+            }
+        }
+
+        private readonly Dictionary<PartType, PartInstance> _activePartInstances = new(); // 지금 캐릭터에 실제로 꽂혀 있는 파츠 오브젝트의 장부
         private readonly Dictionary<string, Transform> _boneMap = new();
         private readonly HashSet<PartType> _loadingParts = new(); //연타방지
         private readonly SemaphoreSlim _appearanceLock = new(1, 1); //동시에 ApplyAppearance/SetPart가 겹쳐 돌지 못하게 세마포어로 직렬화
+                                                                    //(처음 허용 수, 최대 허용 수)한 번에 한 작업만 들어가고 나머지는 줄을 섬
+        private int _applyTicket;   // 가장 최근 ApplyAppearance 요청의 번호
         public event System.Action AppearanceApplied;    // 파츠 인스턴스화 완료 시점 알림 — 초상화 캡처처럼 "완성된 모습"이 필요한 쪽에서 구독
         
         // 파츠별 subtype 후보가 여러 개일 때, 사용자가 마지막으로 직접 고른 인덱스를 기억 —
         // FindSubtypeIndex가 무조건 첫 후보를 고르는 대신 "사용자의 최근 선택을 우선"하게 함
         private readonly Dictionary<(PartType part, string subtype), int> _lastSelectedIndexByPartAndSubtype = new();
+
+        private static readonly Dictionary<ColorTarget, string> ColorProps = new()
+        {
+            [ColorTarget.Primary]            = "_Color_Primary",
+            [ColorTarget.Secondary]          = "_Color_Secondary",
+            [ColorTarget.LeatherPrimary]     = "_Color_Leather_Primary",
+            [ColorTarget.LeatherSecondary]   = "_Color_Leather_Secondary",
+            [ColorTarget.MetalPrimary]       = "_Color_Metal_Primary",
+            [ColorTarget.MetalSecondary]     = "_Color_Metal_Secondary",
+            [ColorTarget.MetalDark]          = "_Color_Metal_Dark",
+            [ColorTarget.Hair]               = "_Color_Hair",
+            [ColorTarget.Skin]               = "_Color_Skin",
+            [ColorTarget.Stubble]            = "_Color_Stubble",
+            [ColorTarget.Scar]               = "_Color_Scar",
+            [ColorTarget.Eyes]               = "_Color_Eyes",
+            [ColorTarget.BodyArt]            = "_Color_BodyArt",
+        };
+
         #endregion
 
         #region 초기화
@@ -47,6 +80,8 @@ namespace MySecondWorld.Customization
             if (anim != null)
                 anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
+            if (_defaultAppearanceSO == null) return; // 옷 데이터를 못 받았으면(서버 NPC) 옷을 입히지 않는다
+            
             // 디폴트 SO로 외형 적용
             ApplyAppearance(_defaultAppearanceSO.DefaultAppearance).Forget();
         }
@@ -61,59 +96,52 @@ namespace MySecondWorld.Customization
         // 전체 외형 "통째로 다시" 교체 (로그인 시 / 랜덤 / 불러오기)
         public async UniTask ApplyAppearance(CharacterAppearanceData data)
         {
+            Debug.Log($"[CustomizerBase] ApplyAppearance 시작! Gender={data.Gender}, Head={data.Head}, Torso={data.Torso}, Hair={data.Hair}, Table={(_avatarPartKeyTable != null ? "OK" : "NULL")}, PartRoot={(_partRoot != null ? _partRoot.name : "NULL")}");
+            int ticket = ++_applyTicket;
             await _appearanceLock.WaitAsync(); //레이스컨디션을 막음
             try
             {
+                if (ticket != _applyTicket) return;   // 기다리는 동안 더 새 요청이 왔으니 건너뛴다
                 _currentAppearance = data;                  // desired 통째로 교체
                 _lastSelectedIndexByPartAndSubtype.Clear(); // 세션 캐시 리셋 (기존과 동일)
+
+                if (_avatarPartKeyTable == null)
+                {
+                    Debug.LogError($"[{name}] AvatarPartKeyTableSO가 null이라 외형을 로드할 수 없습니다!");
+                    return;
+                }
 
                 // ApplyDirectSelectionRules(Stage1/Type-2)는 호출하지 않는다 — 2026-07-18 확정.
                 // 로드된 데이터가 설령 앞뒤가 안 맞아도(예: 예전에 억제된 상태로 저장됐어도)
                 // ComputeVisibleAppearance(Stage2)가 매번 desired만 보고 일관된 visible을 계산한다.
                 var visible = MutualExclusionResolver.ComputeVisibleAppearance(
                     _currentAppearance, data.Gender, _avatarPartKeyTable, _lastSelectedIndexByPartAndSubtype);
-
-                // 기존 인스턴스 전부 해제
-                foreach (var key in new List<PartType>(_activePartInstances.Keys))
-                    ReleasePartInstance(key);
+                Debug.Log($"[CustomizerBase] visible 계산 완료: Head={visible.Head}, Torso={visible.Torso}, Hair={visible.Hair}");
 
                 // 본 맵을 병렬(25개 파츠를 동시에) 로드 전에 1회 구성 (race condition 방지)
                 // _boneMap은 이미 완성된 상태라 읽기만 하면 됨.
                 EnsureBoneMap();
 
-                // WhenAll로 동시 로드 — 전부 desired가 아니라 visible.X를 사용한다
-                await UniTask.WhenAll(
-                    InstantiatePart(PartType.Hair, visible.Hair, data.Gender),
-                    InstantiatePart(PartType.Head, visible.Head, data.Gender),
-                    InstantiatePart(PartType.Eyebrows, visible.Eyebrows, data.Gender),
-                    InstantiatePart(PartType.FacialHair, visible.FacialHair, data.Gender),
-                    InstantiatePart(PartType.Torso, visible.Torso, data.Gender),
-                    InstantiatePart(PartType.ArmUpperRight, visible.ArmUpperRight, data.Gender),
-                    InstantiatePart(PartType.ArmUpperLeft, visible.ArmUpperLeft, data.Gender),
-                    InstantiatePart(PartType.ArmLowerRight, visible.ArmLowerRight, data.Gender),
-                    InstantiatePart(PartType.ArmLowerLeft, visible.ArmLowerLeft, data.Gender),
-                    InstantiatePart(PartType.HandRight, visible.HandRight, data.Gender),
-                    InstantiatePart(PartType.HandLeft, visible.HandLeft, data.Gender),
-                    InstantiatePart(PartType.Hips, visible.Hips, data.Gender),
-                    InstantiatePart(PartType.LegRight, visible.LegRight, data.Gender),
-                    InstantiatePart(PartType.LegLeft, visible.LegLeft, data.Gender),
-                    InstantiatePart(PartType.HeadCoverings, visible.HeadCoverings, data.Gender),
-                    InstantiatePart(PartType.Ear, visible.Ear, data.Gender),
-                    InstantiatePart(PartType.HelmetAttachment, visible.HelmetAttachment, data.Gender),
-                    InstantiatePart(PartType.BackAttachment, visible.BackAttachment, data.Gender),
-                    InstantiatePart(PartType.ShoulderAttachRight, visible.ShoulderAttachRight, data.Gender),
-                    InstantiatePart(PartType.ShoulderAttachLeft, visible.ShoulderAttachLeft, data.Gender),
-                    InstantiatePart(PartType.ElbowAttachRight, visible.ElbowAttachRight, data.Gender),
-                    InstantiatePart(PartType.ElbowAttachLeft, visible.ElbowAttachLeft, data.Gender),
-                    InstantiatePart(PartType.KneeAttachRight, visible.KneeAttachRight, data.Gender),
-                    InstantiatePart(PartType.KneeAttachLeft, visible.KneeAttachLeft, data.Gender),
-                    InstantiatePart(PartType.HipsAttachment, visible.HipsAttachment, data.Gender)
-                );
+                bool fullRebuild = _lastAppliedVisible.Gender != data.Gender; // 성별이 다를 때만 풀빌드,
+                                                                              // 같은 성별인채 파츠만 바뀌면 개별 빌드
+                var tasks = new List<UniTask>();
+                foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
+                {
+                    // 성별같고, 바꾸려는 파츠 번호도 직전과 같고, 안 입는 자리이거나 실제로 그 파츠가 이미 꽂혀 있다 -> 유지
+                    bool same = !fullRebuild && visible[part] == _lastAppliedVisible[part]
+                                && (visible[part] == -1 || _activePartInstances.ContainsKey(part));
+                    if (same) continue;
+                    tasks.Add(ReplacePartInstance(part, visible[part], data.Gender));
+                }
+
+                // WhenAll로 동시 로드
+                await UniTask.WhenAll(tasks);
 
                 _lastAppliedVisible = visible;
                 ReapplyColors();
                 OnAppearanceChanged();
                 AppearanceApplied?.Invoke();
+                Debug.Log($"[CustomizerBase] ✅ ApplyAppearance 완료! 인스턴스화된 파츠 수={_activePartInstances.Count}");
             }
             finally
             {
@@ -211,48 +239,14 @@ namespace MySecondWorld.Customization
         public void SetColor(ColorTarget target, Color color)
         {
             // SetColor는 한 번 호출에 하나의 ColorTarget만 처리
-            switch (target)
-            {
-                case ColorTarget.Primary: _currentAppearance.PrimaryColor = color; break;
-                case ColorTarget.Secondary: _currentAppearance.SecondaryColor = color; break;
-                case ColorTarget.LeatherPrimary: _currentAppearance.LeatherPrimaryColor = color; break;
-                case ColorTarget.LeatherSecondary: _currentAppearance.LeatherSecondaryColor = color; break;
-                case ColorTarget.MetalPrimary: _currentAppearance.MetalPrimaryColor = color; break;
-                case ColorTarget.MetalSecondary: _currentAppearance.MetalSecondaryColor = color; break;
-                case ColorTarget.MetalDark: _currentAppearance.MetalDarkColor = color; break;
-                case ColorTarget.Hair: _currentAppearance.HairColor = color; break;
-                case ColorTarget.Skin: _currentAppearance.SkinColor = color; break;
-                case ColorTarget.Stubble: _currentAppearance.StubbleColor = color; break;
-                case ColorTarget.Scar: _currentAppearance.ScarColor = color; break;
-                case ColorTarget.Eyes: _currentAppearance.EyesColor = color; break;
-                case ColorTarget.BodyArt: _currentAppearance.BodyArtColor = color; break;
-            }
-
+            _currentAppearance[target] = color;
             // prop 셰이더 코드 안의 프로퍼티 이름
-            var prop = target switch
-            {
-                ColorTarget.Primary => "_Color_Primary",
-                ColorTarget.Secondary => "_Color_Secondary",
-                ColorTarget.LeatherPrimary => "_Color_Leather_Primary",
-                ColorTarget.LeatherSecondary => "_Color_Leather_Secondary",
-                ColorTarget.MetalPrimary => "_Color_Metal_Primary",
-                ColorTarget.MetalSecondary => "_Color_Metal_Secondary",
-                ColorTarget.MetalDark => "_Color_Metal_Dark",
-                ColorTarget.Hair => "_Color_Hair",
-                ColorTarget.Skin => "_Color_Skin",
-                ColorTarget.Stubble => "_Color_Stubble",
-                ColorTarget.Scar => "_Color_Scar",
-                ColorTarget.Eyes => "_Color_Eyes",
-                ColorTarget.BodyArt => "_Color_BodyArt",
-                _ => null
-            };
-
-            if (prop == null) return;
-
+            if (!ColorProps.TryGetValue(target, out var prop)) return;
+            
             foreach (var instance in _activePartInstances.Values)
             {
-                if (instance == null) continue;
-                var smr = instance.GetComponent<SkinnedMeshRenderer>();
+                if (instance.Instance == null) continue;
+                var smr = instance.Instance.GetComponent<SkinnedMeshRenderer>();
                 if (smr != null)
                     smr.material.SetColor(prop, color);
             }
@@ -260,19 +254,21 @@ namespace MySecondWorld.Customization
 
         private void ReapplyColors()
         {
-            SetColor(ColorTarget.Primary, _currentAppearance.PrimaryColor);
-            SetColor(ColorTarget.Secondary, _currentAppearance.SecondaryColor);
-            SetColor(ColorTarget.LeatherPrimary, _currentAppearance.LeatherPrimaryColor);
-            SetColor(ColorTarget.LeatherSecondary, _currentAppearance.LeatherSecondaryColor);
-            SetColor(ColorTarget.MetalPrimary, _currentAppearance.MetalPrimaryColor);
-            SetColor(ColorTarget.MetalSecondary, _currentAppearance.MetalSecondaryColor);
-            SetColor(ColorTarget.MetalDark, _currentAppearance.MetalDarkColor);
-            SetColor(ColorTarget.Hair, _currentAppearance.HairColor);
-            SetColor(ColorTarget.Skin, _currentAppearance.SkinColor);
-            SetColor(ColorTarget.Stubble, _currentAppearance.StubbleColor);
-            SetColor(ColorTarget.Scar, _currentAppearance.ScarColor);
-            SetColor(ColorTarget.Eyes, _currentAppearance.EyesColor);
-            SetColor(ColorTarget.BodyArt, _currentAppearance.BodyArtColor);
+            foreach (var instance in _activePartInstances.Values)
+            {
+                if (instance.Instance != null)
+                    ApplyColorsTo(instance.Instance);
+            }
+        }
+
+        // 파츠 하나에 현재 색을 즉시 입힌다 (생성 직후 기본 색이 보이는 구간을 없앰)
+        private void ApplyColorsTo(GameObject instance)
+        {
+            var smr = instance.GetComponent<SkinnedMeshRenderer>();
+            if (smr == null) return;
+            var mat = smr.material;   // 인스턴스 머티리얼을 한 번만 얻는다
+            foreach(var kv in ColorProps)
+                mat.SetColor(kv.Value, _currentAppearance[kv.Key]);
         }
 
         public CharacterAppearanceData GetCurrentAppearance() => _currentAppearance;
@@ -287,27 +283,51 @@ namespace MySecondWorld.Customization
         private async UniTask InstantiatePart(PartType part, int index, Gender gender)
         {
             var candidates = _avatarPartKeyTable.GetCandidates(part, gender);
-            if (index < 0 || index >= candidates.Count) return; // "인덱스가 리스트 안에 있냐"만 봄. 리스트 안의 항목이 빈 항목인지는 구분 못함
-            if (!candidates[index].RuntimeKeyIsValid()) return; // "인덱스는 유효하지만 내용물이 빈 참조"인 경우를 걸러냄
+            if (index < 0 || index >= candidates.Count) // "인덱스가 리스트 안에 있냐"만 봄. 리스트 안의 항목이 빈 항목인지는 구분 못함
+            {
+                // -1(None)이 아닌데 인덱스 범위 초과면 경고
+                if (index != -1) Debug.LogWarning($"[CustomizerBase] {part} 인덱스 범위 벗어남 (index={index}, count={candidates.Count})");
+                return;
+            }
 
-            var instance = await Addressables.InstantiateAsync(candidates[index], _partRoot).ToUniTask();
-            _activePartInstances[part] = instance;
+            if (!candidates[index].RuntimeKeyIsValid()) // "인덱스는 유효하지만 내용물이 빈 참조"인 경우를 걸러냄
+            {
+                // 0번은 "맨몸/기본 상태" — 악세사리는 0번이 의도적으로 비어 있어 정상이다
+                if (index != 0)
+                    Debug.LogWarning($"[CustomizerBase] {part} candidates[{index}] RuntimeKey 유효하지 않음!");
+                return;
+            }
 
-            OnPartInstantiated(instance);
+            try
+            {
+                var handle = Addressables.InstantiateAsync(candidates[index], _partRoot);
+                var instance = await handle.ToUniTask();
+                _activePartInstances[part] = new PartInstance(instance, handle);
+                ApplyColorsTo(instance);
 
-            var smr = instance.GetComponent<SkinnedMeshRenderer>();
-            var partBoneNames = instance.GetComponent<PartBoneNames>();
+                OnPartInstantiated(instance);
 
-            if (smr != null && partBoneNames != null)
-                RemapBones(smr, partBoneNames);
+                var smr = instance.GetComponent<SkinnedMeshRenderer>();
+                var partBoneNames = instance.GetComponent<PartBoneNames>();
+
+                if (smr != null && partBoneNames != null)
+                    RemapBones(smr, partBoneNames);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[CustomizerBase] {part} InstantiateAsync 실패: {ex.Message}");
+            }
         }
 
-        private void ReleasePartInstance(PartType part)
+        // 인스턴스 하나를 해제하는 함수
+        private void ReleaseInstance(PartType part, PartInstance old)
         {
-            if (_activePartInstances.TryGetValue(part, out var old) && old != null)
+            if (old.Handle.IsValid())
+                    Addressables.ReleaseInstance(old.Handle); // 저장해 둔 핸들로 해제 — 오브젝트 파괴도 Addressables가 함
+            else
             {
-                Addressables.ReleaseInstance(old);
-                _activePartInstances.Remove(part);
+                Debug.LogWarning($"[ReleasePartInstance] 핸들 무효 → Destroy: {part} {old.Instance.name}");
+                Destroy(old.Instance);                        // 핸들이 이미 없을 때만 안전망
             }
         }
 
@@ -315,19 +335,24 @@ namespace MySecondWorld.Customization
         // 나중에 같은 subtype 안에서 하나를 자동으로 골라야 할 때(예: 헬멧 벗고 얼굴 되돌리기),
         // 아무거나 첫 번째를 고르지 않고 이 선택 기록을 먼저 확인해서 쓴다.
         // 이 기록은 오직 여기서만 바뀐다 — 계산만 하는 순수 함수들(ApplyDirectSelectionRules,
-        // ComputeVisibleAppearance)은 이 기록을 읽기만 하고 절대 고치지 않는다.
+        // ComputeVisibleAppearance은 이 기록을 읽기만 하고 절대 고치지 않는다.
         private void RecordLastSelected(PartType part, int index, Gender gender)
         {
             var subtype = _avatarPartKeyTable.GetSubType(part, gender, index);
             _lastSelectedIndexByPartAndSubtype[(part, subtype)] = index;
         }
 
-        // 딱 하나의 파츠만 지우고 다시 만드는 함수. 다른 파츠는 절대 안 건드린다.
+        // 딱 하나의 파츠만 교체하는 함수. 다른 파츠는 절대 안 건드린다.
+        // 새 파츠가 뜰 때까지 옛 파츠를 화면에 남겨 두었다가, 뜬 뒤에 옛 파츠를 지워 빈 구간이 생기지 않게 한다.
         // 그래서 이 함수를 여러 번 연달아 불러도 서로 꼬이거나 겹칠 일이 없다.
         private async UniTask ReplacePartInstance(PartType part, int index, Gender gender)
         {
-            ReleasePartInstance(part);
-            await InstantiatePart(part, index, gender);
+            bool hadOld = _activePartInstances.TryGetValue(part, out var old);
+            if (hadOld) _activePartInstances.Remove(part);   // 장부에서만 빼고, 화면에는 새 파츠가 뜰 때까지 남겨 둔다
+
+            await InstantiatePart(part, index, gender);      // 새 파츠가 장부에 들어감
+
+            if (hadOld) ReleaseInstance(part, old);          // 새 파츠가 뜬 뒤에 옛 파츠를 지움
         }
         #endregion
 

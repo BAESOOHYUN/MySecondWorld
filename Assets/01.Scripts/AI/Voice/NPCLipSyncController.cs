@@ -2,33 +2,80 @@ using Cysharp.Threading.Tasks;
 using System.Threading;
 using UnityEngine;
 using VContainer;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.AI.Voice
 {
     public class NPCLipSyncController : MonoBehaviour
     {
-        [SerializeField] private MeshRenderer[] _facePlates;
+        // --- 인스펙터 ---
+        [SerializeField] private MeshRenderer[] _facePlates; // [0]=Female, [1]=Male 순서에 의존
         [SerializeField] private Material _neutral;
         [SerializeField] private Material _mouthSmall;
         [SerializeField] private Material _mouthMid;
         [SerializeField] private Material _mouthOpen;
 
+        // --- 튜닝 상수 ---
+        private const int FemaleIdx = 0;
+        private const int MaleIdx = 1;
+
+        [Header("튜닝")]
+        [Tooltip("입이 소리를 따라가는 속도. 낮을수록 느려 입이 늦는다")]
+        [SerializeField, Range(1f, 30f)] private float _smoothSpeed = 25f;
+        [Tooltip("입 모양을 바꾼 뒤 최소로 유지하는 시간(초)")]
+        [SerializeField, Range(0.01f, 0.2f)] private float _holdTime = 0.02f;
+
+        [Header("입 모양 경계 (진폭)")]
+        [Tooltip("이 값 미만 = 입 닫힘")][SerializeField] private float _neutralMax = 0.004f;
+        [Tooltip("이 값 미만 = AEI (작게)")][SerializeField] private float _smallMax = 0.009f;
+        [Tooltip("이 값 미만 = O, 이상 = A")][SerializeField] private float _midMax = 0.014f;
+
+        // --- 주입받은 참조 ---
         private AudioSource[] _sources;
+        private NPCCharacterCustomizer _customizer;
+
+        // --- 진폭 샘플링 상태 ---
         //오디오는 초당 44,100개의 샘플(44.1kHz)로 이루어진 연속 스트림
         //지금 막 재생된 256개 묶음 (5.8ms, 0.0058초)   → "지금 얼마나 큰 소리인가"
         private readonly float[] _samples = new float[256];
         private float _smoothedAmplitude;
-        private const float SMOOTH_SPEED = 5f;  // 낮출수록 더 느리게 반응
         private float _holdTimer;
-        private const float HOLD_TIME = 0.05f; // 80ms 유지
+
+        // --- 립싱크 상태 ---
+        private MeshRenderer _activeFacePlate; // 지금 성별에 맞게 켜 둔 판때기
         private CancellationTokenSource _lipSyncCts;
 
         [Inject]
-        private void Construct(NPCVoicePlayer voicePlayer)
+        private void Construct(NPCVoicePlayer voicePlayer, NPCCharacterCustomizer customizer)
         {
+            _customizer = customizer;
+            _customizer.AppearanceApplied += ApplyFacePlateByGender;
             _sources = voicePlayer.Sources;
             voicePlayer.OnSpeakStarted += StartLipSync;
             voicePlayer.OnSpeakFinished += StopLipSync;
+            ShowFacePlate(-1); // 외형이 적용되기 전에는 얼굴 판때기를 숨긴다 (성별이 정해지면 하나만 켠다)
+        }
+
+        private void OnDestroy()
+        {
+            if (_customizer != null) // 서버의 NPC에게서도 아래 적용
+                _customizer.AppearanceApplied -= ApplyFacePlateByGender; // 옷 적용 알림 연결 해제
+        }
+
+        // active 인덱스의 판때기만 켠다. -1이면 전부 끈다.
+        private void ShowFacePlate(int active)
+        {
+            for (int i = 0; i < _facePlates.Length; i++)
+                _facePlates[i].gameObject.SetActive(i == active); // 인덱스가 active인 판때기만 켜고 나머지는 끔
+
+            _activeFacePlate = active >= 0 ? _facePlates[active] : null;  // int로 active 된 플레이트를 대입, -1이면 전부 끔
+        }
+
+        private void ApplyFacePlateByGender()
+        {
+            bool female = _customizer.GetCurrentAppearance().Gender == Gender.Female;
+            ShowFacePlate(female ? FemaleIdx : MaleIdx);
+            SetMaterial(_neutral);
         }
 
         private void StartLipSync()
@@ -57,19 +104,19 @@ namespace MySecondWorld.AI.Voice
             while (!ct.IsCancellationRequested)
             {
                 float raw = IsAnySourcePlaying() ? SampleAmplitude() : 0f;
-                _smoothedAmplitude = Mathf.Lerp(_smoothedAmplitude, raw, Time.deltaTime * SMOOTH_SPEED);
+                _smoothedAmplitude = Mathf.Lerp(_smoothedAmplitude, raw, Time.deltaTime * _smoothSpeed);
                 //Debug.Log($"smoothed={_smoothedAmplitude:F4}");
 
                 _holdTimer -= Time.deltaTime;
                 if (_holdTimer <= 0)
                 {
                     Material next;
-                    if (_smoothedAmplitude < 0.02f) next = _neutral;      // _
-                    else if (_smoothedAmplitude < 0.05f) next = _mouthSmall;   // AEI
-                    else if (_smoothedAmplitude < 0.10f) next = _mouthMid;     // O
+                    if (_smoothedAmplitude < _neutralMax) next = _neutral;      // _
+                    else if (_smoothedAmplitude < _smallMax) next = _mouthSmall;   // AEI
+                    else if (_smoothedAmplitude < _midMax) next = _mouthMid;     // O
                     else next = _mouthOpen;    // A
                     SetMaterial(next);
-                    _holdTimer = HOLD_TIME;
+                    _holdTimer = _holdTime;
                 }
 
                 await UniTask.Yield(cancellationToken: ct);
@@ -88,13 +135,8 @@ namespace MySecondWorld.AI.Voice
 
         private void SetMaterial(Material mat)
         {
-            foreach (var facePlate in _facePlates)
-            {
-                if (facePlate != null)
-                {
-                    facePlate.material = mat;
-                }
-            }
+            if (_activeFacePlate != null)
+                _activeFacePlate.material = mat;
         }
 
         private float SampleAmplitude()

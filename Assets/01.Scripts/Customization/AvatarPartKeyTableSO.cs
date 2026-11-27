@@ -14,6 +14,8 @@ namespace MySecondWorld.Customization
                      menuName = "Character/Avatar Part Key Table")]
     public class AvatarPartKeyTableSO : ScriptableObject
     {
+        // PartType은 25개. List<PartEntry>().Count = 25개
+        // 몸 파츠 14개(Hair~LegRight)에 공용 액세서리 11개(Ear~HipsAttachment)를 더한 수
         [Serializable]
         public class PartEntry
         {
@@ -83,6 +85,53 @@ namespace MySecondWorld.Customization
 
         public int GetCount(PartType part, Gender gender) => GetCandidates(part, gender).Count;
 
+        // 이 후보(index)가 성별 전용인지 공용(AllGender)인지 알려 준다.
+        // 목록은 "성별 전용 → 공용" 순서라서, 전용 개수보다 작으면 전용이다.
+        // true = 특정 성별 전용, false = 공용
+        public bool IsGenderSpecific(PartType part, Gender gender, int index)
+        {
+            var entry = Entries.Find(e => e.PartType == part);
+            if (entry == null) return false;
+            int specificCount = (gender == Gender.Male ? entry.MaleParts : entry.FemaleParts).Count;
+            return index >= 0 && index < specificCount;
+        }
+
+        // ── 성별 번호 대응 ──────────────────────────────────────────────
+        // 같은 옷이 남자 목록과 여자 목록에서 다른 번호를 가질 수 있어, 성별을 바꿀 때 번호를 환산한다.
+        //
+        // 목록은 "성별 전용(맨몸 포함) → 공용" 순서다. 예) 남자 전용 4칸, 여자 전용 3칸, 공용 2개
+        //
+        //  번호 | 남자 목록   | 여자 목록
+        //  -----+-------------+-------------
+        //   0   | 맨몸        | 맨몸
+        //   1   | 남 전용 A   | 여 전용 A
+        //   2   | 남 전용 B   | 여 전용 B
+        //   3   | 남 전용 C   | 공용 X
+        //   4   | 공용 X      | 공용 Y
+        //   5   | 공용 Y      | (없음)
+        //
+        // 전용 칸 수(fromCount/toCount)는 맨몸 칸을 포함해서 센다. 위 예: 남 4, 여 3.
+        // from = 지금 번호가 속한 성별, to = 옮겨 갈 성별
+        //
+        // 규칙 (남자 → 여자로 바꾼다면)
+        //  - 번호 >= fromCount (공용): 앞의 전용 칸 수가 달라 밀린다 → index - fromCount + toCount
+        //      남 4(X) → 4 - 4 + 3 = 여 3,  남 5(Y) → 5 - 4 + 3 = 여 4
+        //  - 번호 < fromCount (전용): 여자 전용에도 그 번호가 있으면(번호 < toCount) 같은 번호, 없으면 -1
+        //      남 1(A) → 여 1,  남 2(B) → 여 2,  남 3(C) → -1 (여자엔 짝이 없음)
+        //  - 0(맨몸)·-1(없음), 성별이 같을 때: 그대로
+        public int MapIndexToGender(PartType part, Gender from, Gender to, int index)
+        {
+            if (index <= 0 || from == to) return index;       // 맨몸·없음, 같은 성별은 환산 불필요
+
+            var entry = Entries.Find(e => e.PartType == part); // 이 파츠 종류의 남/여/공용 목록 묶음
+            if (entry == null) return -1;
+
+            int fromCount = (from == Gender.Male ? entry.MaleParts : entry.FemaleParts).Count; // 출발 쪽 전용 칸 수
+            int toCount = (to == Gender.Male ? entry.MaleParts : entry.FemaleParts).Count;     // 도착 쪽 전용 칸 수
+
+            if (index >= fromCount) return index - fromCount + toCount; // 공용: 공용 안 순서를 도착 쪽 공용 시작 위치에 얹는다
+            return index < toCount ? index : -1;                        // 전용: 같은 번호, 도착 쪽에 없으면 -1
+        }
 
         // ─────── 인덱스 하나로 콕 집어 조회하기 (실제 장착/적용 시점에 씀) ─────── 
 
@@ -113,7 +162,8 @@ namespace MySecondWorld.Customization
 
         // "이 파츠 후보를 쓰려면 인벤토리에 어떤 아이템을 갖고 있어야 하는가"를 조회하는 함수
         // GetCandidates/GetAssetReference와 동일 순서(전용 + AllGender)로 요구 아이템 반환
-        // null이면 해당 인덱스는 무료 착용(요구 아이템 없음)
+        // GetRequiredItem은 범위를 벗어나도 예외 없이 null을 돌려준다.
+        // 범위를 벗어난 번호는 null → "요구 아이템 없음" → 무료로 통과
         public EquipmentItem GetRequiredItem(PartType part, Gender gender, int index)
         {
             var entry = Entries.Find(e => e.PartType == part);
@@ -152,6 +202,32 @@ namespace MySecondWorld.Customization
             return false;
         }
 
+        /// <summary>
+        /// 해당 아이템이 특정 성별의 캐릭터에게 적합한지 확인한다.
+        /// 반대 성별 전용 요구 아이템 목록에 포함되어 있다면 false를 반환한다.
+        /// </summary>
+        public bool IsItemMatchingGender(EquipmentItem item, Gender gender)
+        {
+            var g = GetItemGender(item); return g == null || g == gender;
+        }
+
+        // 이 아이템이 어느 성별 전용인지 알려 준다. 공용·무기·못 찾으면 null.
+        public Gender? GetItemGender(EquipmentItem item)
+        {
+            if (item == null) return null;
+            foreach (var entry in Entries)
+            {
+                // Exists를 쓰려면 리스트 타입이 List<EquipmentItem>이어야 함
+                if (entry.MaleRequiredItems != null && entry.MaleRequiredItems.Exists(x => SameItem(x, item))) return Gender.Male;
+                if (entry.FemaleRequiredItems != null && entry.FemaleRequiredItems.Exists(x => SameItem(x, item))) return Gender.Female;
+            }
+            return null;
+        }
+
+        // 참조가 달라도(빌드에서 SO가 복제됨) DbKey가 같으면 같은 아이템으로 본다
+        private static bool SameItem(EquipmentItem a, EquipmentItem b)
+            => a != null && b != null && (a == b || a.GetDbKey() == b.GetDbKey());
+
 #if UNITY_EDITOR
         [ContextMenu("Auto-Populate Thumbnail Names")]
         private void AutoPopulateThumbnailNames()
@@ -175,6 +251,48 @@ namespace MySecondWorld.Customization
             var path = UnityEditor.AssetDatabase.GUIDToAssetPath(r.AssetGUID);
             return System.IO.Path.GetFileNameWithoutExtension(path);
         }
+
+        // 에디터에서 우클릭 메뉴로 실행. EquipmentSlotMap의 HeadCoverings 슬롯이 기대는 약속을 확인한다.
+        [ContextMenu("Validate Bare Head Has No Required Item")]
+        private void ValidateBareHeadHasNoRequiredItem()
+        {
+            var entry = Entries.Find(e => e.PartType == PartType.Head);
+            if (entry == null) { Debug.LogWarning("[AvatarPartKeyTable] Head 항목이 없음", this); return; }
+
+            int bad = CountBareFacesWithRequiredItem(entry.MalePartSubTypes, entry.MaleRequiredItems, "Male")
+                    + CountBareFacesWithRequiredItem(entry.FemalePartSubTypes, entry.FemaleRequiredItems, "Female")
+                    + CountBareFacesWithRequiredItem(entry.AllGenderPartSubTypes, entry.AllGenderRequiredItems, "AllGender");
+
+            if (bad == 0) Debug.Log("[AvatarPartKeyTable] 맨얼굴 요구 아이템 점검 통과", this);
+
+
+        }
+        // 맨얼굴(서브타입 All_Elements)인데 요구 아이템이 연결된 칸을 세어 경고한다. 0이면 정상.
+        //
+        // 맨얼굴은 누구나 쓰는 무료 얼굴형이라 요구 아이템이 없어야(null) 한다.
+        // 요구 아이템이 있는 건 투구(No_Elements)뿐이다.
+        // EquipmentSlotMap.HeadCoverings 슬롯은 이 약속(맨얼굴 = 아이템 없음)에 기대고 있다.
+        //
+        // subTypes[i]와 required[i]는 같은 번호끼리 한 후보를 이룬다. (AvatarPartKeyTableSO의 남/여/공용 목록 공통 규칙)
+        // label은 어느 목록인지(Male/Female/AllGender) 로그에 보여 주는 이름이다.
+        // 리스트 하나를 검사해 문제 개수를 돌려주는 함수
+        // 서브타입 목록과 요구 아이템 목록을 같은 번호끼리 짝지어, 맨얼굴인데 요구 아이템이 달린 칸을 센다.
+        // label은 어느 목록인지(Male/Female/AllGender) 로그에 보여 주기 위한 이름.
+        private int CountBareFacesWithRequiredItem(IReadOnlyList<string> subTypes,
+                            IReadOnlyList<EquipmentItem> required, string label)
+        {
+            int bad = 0;
+            for (int i = 0; i < subTypes.Count && i < required.Count; i++)
+            {
+                if (subTypes[i] == PartSubTypes.HeadAllElements && required[i] != null)
+                {
+                    Debug.LogWarning($"[AvatarPartKeyTable] 맨얼굴(Head {label}[{i}])에 요구 아이템이 달려 있음: {required[i].name}", this);
+                    bad++;
+                }
+            }
+            return bad;
+        }
+
 #endif
     }
 }

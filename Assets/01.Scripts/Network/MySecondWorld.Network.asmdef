@@ -11,6 +11,7 @@
         "Unity.Addressables",
         "Unity.ResourceManager",
         "MySecondWorld.Foundation",
+        "MySecondWorld.Utils",
         "MySecondWorld.Bundle",
         "MySecondWorld.Save",
         "MySecondWorld.Customization",
@@ -23,7 +24,8 @@
         "Cleverous.VaultInventory",
         "MySecondWorld.Inventory.Items",
         "MySecondWorld.Inventory",
-        "Cleverous.VaultSystem"
+        "Cleverous.VaultSystem",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

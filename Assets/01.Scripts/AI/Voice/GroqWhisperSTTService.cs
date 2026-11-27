@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
+using MySecondWorld.AI;
 
 namespace MySecondWorld.AI.Voice
 {
@@ -14,8 +15,8 @@ namespace MySecondWorld.AI.Voice
     /// 마이크 녹음 → WAV 인코딩 → Groq HTTP POST → 텍스트 반환.
     public class GroqWhisperSTTService : MonoBehaviour, ISTTService
     {
-        private const string API_KEY = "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";
-        private const string MODEL = "whisper-large-v3";
+        private static string API_KEY { get; set; }
+        private const string MODEL = "whisper-large-v3-turbo";
         [SerializeField] private int _sampleRate = 16000;
         [SerializeField] private int _maxDurationSec = 30;
         private bool _isListening;
@@ -23,6 +24,8 @@ namespace MySecondWorld.AI.Voice
 
         private async void Start()
         {
+            if (API_KEY == null)
+                API_KEY = SecretKeyLoader.Load("groq_api_key");
             // 마이크 권한 요청 — WhisperSTTService와 동일 패턴
             await Application.RequestUserAuthorization(UserAuthorization.Microphone);
             if (!Application.HasUserAuthorization(UserAuthorization.Microphone))
@@ -93,7 +96,7 @@ namespace MySecondWorld.AI.Voice
 
         /// <summary>
         /// WAV bytes를 Groq에 전송하고 텍스트를 반환한다.
-        /// UniTask.SwitchToThreadPool()으로 메인스레드 블로킹 방지.
+        /// UnityWebRequest(비동기)로 전송하므로 메인스레드를 막지 않는다.
         /// </summary>
         private async UniTask<string> TranscribeAsync(byte[] wavBytes, CancellationToken ct)
         {
@@ -213,6 +216,5 @@ namespace MySecondWorld.AI.Voice
 //  TrimClip() → 무음 30초 방지
 //  EncodeToWav() → float → short → RIFF 헤더
 //  TranscribeAsync()
-//    SwitchToThreadPool() → SDK 동기 호출 (HTTP POST to Groq)
-//    SwitchToMainThread() → 복귀
+//    UnityWebRequest.SendWebRequest() → HTTP POST to Groq (await, 스레드 전환 없음)
 //결과 텍스트 반환
