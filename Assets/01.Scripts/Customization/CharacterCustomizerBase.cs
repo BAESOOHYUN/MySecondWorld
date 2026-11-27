@@ -37,6 +37,7 @@ namespace MySecondWorld.Customization
         private readonly HashSet<PartType> _loadingParts = new(); //연타방지
         private readonly SemaphoreSlim _appearanceLock = new(1, 1); //동시에 ApplyAppearance/SetPart가 겹쳐 돌지 못하게 세마포어로 직렬화
                                                                     //(처음 허용 수, 최대 허용 수)한 번에 한 작업만 들어가고 나머지는 줄을 섬
+        private int _applyTicket;   // 가장 최근 ApplyAppearance 요청의 번호
         public event System.Action AppearanceApplied;    // 파츠 인스턴스화 완료 시점 알림 — 초상화 캡처처럼 "완성된 모습"이 필요한 쪽에서 구독
         
         // 파츠별 subtype 후보가 여러 개일 때, 사용자가 마지막으로 직접 고른 인덱스를 기억 —
@@ -94,10 +95,11 @@ namespace MySecondWorld.Customization
         public async UniTask ApplyAppearance(CharacterAppearanceData data)
         {
             Debug.Log($"[CustomizerBase] ApplyAppearance 시작! Gender={data.Gender}, Head={data.Head}, Torso={data.Torso}, Hair={data.Hair}, Table={(_avatarPartKeyTable != null ? "OK" : "NULL")}, PartRoot={(_partRoot != null ? _partRoot.name : "NULL")}");
-
+            int ticket = ++_applyTicket;
             await _appearanceLock.WaitAsync(); //레이스컨디션을 막음
             try
             {
+                if (ticket != _applyTicket) return;   // 기다리는 동안 더 새 요청이 왔으니 건너뛴다
                 _currentAppearance = data;                  // desired 통째로 교체
                 _lastSelectedIndexByPartAndSubtype.Clear(); // 세션 캐시 리셋 (기존과 동일)
 

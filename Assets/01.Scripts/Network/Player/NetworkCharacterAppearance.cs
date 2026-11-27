@@ -17,14 +17,16 @@ namespace MySecondWorld.Network
     //
     // 외형이 바뀌는 길:
     // [Client] CharacterCustomizeUI / CharacterAppearanceService
-    //    │  CmdSetAppearance(data)
+    //    │  내 화면에 먼저 입히고(예측), 요청 번호(seq)를 붙여 CmdSetAppearance(data, seq)
     //    ▼  [Command]
     // [Server] CmdSetAppearance: 성별 검증 + 25개 파츠 클램프 + 미보유 파츠 롤백
     //    │  _serverAppearance = data   (SyncVar 대입)
+    //    ├─▶ [Owner Client] TargetConfirmAppearance(seq, 확정값) : 값이 안 바뀌어도 항상 답한다
     //    ▼
-    // [Mirror] SyncVar 변경 감지 → 모든 클라이언트에 자동 전송
+    // [Mirror] SyncVar 값이 바뀌었으면 → 모든 클라이언트에 자동 전송
     //    ▼
     // [All Clients] OnAppearanceChanged 훅 → _customizer.ApplyAppearance(next) → 모델에 파츠를 입힌다
+    //               (내 캐릭터는 마지막 요청의 답을 기다리는 동안 훅을 무시한다)
     [RequireComponent(typeof(Inventory))]
     public class NetworkCharacterAppearance : NetworkBehaviour, IUseInventory
     {
@@ -78,7 +80,8 @@ namespace MySecondWorld.Network
         private LocalAppearanceCache _appearanceCache;
         private CharacterAppearanceService _appearanceService;
         private IPublisher<RequestInitialCustomizeEvent> _initialCustomizePublisher;
-        private readonly List<CharacterAppearanceData> _recentSent = new();
+        private int _sentSeq;   // [클라] 내가 서버로 마지막으로 보낸 외형 요청의 번호
+        private int _ackedSeq;  // [클라] 서버의 답을 받은 마지막 요청 번호. _sentSeq와 다르면 답을 기다리는 중
 
         [Inject]
         public void Construct(
@@ -113,20 +116,14 @@ namespace MySecondWorld.Network
             {
                 if (!isLocalPlayer) return; // 내 캐릭터일 때만 반응
 
-                // 외형 조립 후 HUD 얼굴 캡처 신호 발송
+                // 서버 답을 기다리지 않고 내 화면에 먼저 입힌다(예측). 다 입히면 HUD 얼굴 캡처 신호 발송
                 ApplyAndNotify(evt.Data).Forget();
-
-                // 낡은 반사 무시 (버튼 연타시 버벅임 현상)
-                // 서버가 마지막 값을 반사하지 않는 경우(서버 값이 이미 같을 때 등)에는
-                // 기록이 비워지지 않고 남는다. (최대 8개까지만 쌓임)
-                // 새 값이 올 때마다 최신 값 비교가 먼저
-                _recentSent.Add(evt.Data);
-                if (_recentSent.Count > 8) _recentSent.RemoveAt(0);
 
                 // 보내는 순서가 중요! 외형 -> 칸 순서
 
                 // 외형을 서버에 보낸다. 서버가 검증해서 확정하면 SyncVar로 다른 유저들에게도 퍼진다.
-                CmdSetAppearance(evt.Data);
+                // 요청 번호는 1 올린 값을 보낸다. 서버가 같은 번호로 답해서, 어느 요청의 답인지 알 수 있다.
+                CmdSetAppearance(evt.Data, ++_sentSeq);
 
                 // 칸 번호는 외형 다음에 보낸다. 서버 검증이 방금 확정된 외형을 쓰기 때문이다.
                 // 칸 번호 없이 오는 이벤트(커스터마이징 창 저장 등)는 null이라 보내지 않는다.
@@ -301,7 +298,7 @@ namespace MySecondWorld.Network
         {
             if (_equippedPartSlots == null) return;        // 서버가 기억한 입은 칸이 없으면 검사할 것도 없다
 
-            var next = _serverAppearance;                        // 외형의 복사본. [SyncVar]는 통째로 대입해야 변경이 전파된다
+            var next = _serverAppearance;                  // 외형의 복사본. [SyncVar]는 통째로 대입해야 변경이 전파된다
             bool changed = false;                          // 하나라도 벗겼는가
 
             for (int i = 0; i < _equippedPartSlots.Length; i++) // 파츠 25개를 하나씩 본다 (i = PartType 번호)
@@ -355,8 +352,7 @@ namespace MySecondWorld.Network
             TargetSetUnlockedKeys(connectionToClient, ServerGetUnlockedKeys());
         }
 
-        // 서버 → 이 캐릭터의 클라이언트에서 실행된다.
-        // 클라이언트에서 실행된다. 받은 칸 번호를 서비스에 후보로 넘긴다.
+        // 서버 → 이 캐릭터의 클라이언트에서 실행된다. 받은 칸 번호를 서비스에 후보로 넘긴다.
         // 서비스는 인벤토리를 열 때 그 칸에 정말 그 옷이 있는지 확인한 뒤 쓴다.
         [TargetRpc]
         private void TargetSetEquippedPartSlots(NetworkConnectionToClient target, int[] slots)
@@ -380,8 +376,9 @@ namespace MySecondWorld.Network
         // 클라 → 서버
         // 클라가 보낸 외형을 받았을 때, 각 파츠 인덱스마다 "이거 살 자격 있어?"를 서버가 재검증한다.
         // 자격이 없으면 그 필드만 이전 값으로 되돌린다. 이게 진짜 권위 있는 검증이다 (클라 UI는 속여도 여기는 못 속인다).
+        // seq = 클라의 요청 번호. 서버는 저장하지 않고 답에 그대로 실어 보낸다.
         [Command]
-        public void CmdSetAppearance(CharacterAppearanceData data)
+        public void CmdSetAppearance(CharacterAppearanceData data, int seq)
         {
             _hasServerAppearance = true;
             try
@@ -424,10 +421,13 @@ namespace MySecondWorld.Network
             catch (System.Exception ex)
             {
                 Debug.LogError($"[NetAppearance] [Server] CmdSetAppearance 처리 중 예외 발생: {ex}");
-                // 예외가 발생하더라도 최소한 데이터는 대입하여 SyncVar 전송 보장
-                // 여기서 대입하며 [SyncVar] 훅 발동 → OnAppearanceChanged 실행
+                // 예외가 발생해도 데이터는 대입한다. (검증을 끝내지 못한 값일 수 있다)
+                // 값이 바뀌면 Mirror가 전송하고, 클라에서 OnAppearanceChanged가 실행된다
                 _serverAppearance = data;
             }
+
+            // 값이 그대로면(거절 등) SyncVar는 전송되지 않으므로, 요청한 본인에게는 확정값을 항상 따로 답한다
+            TargetConfirmAppearance(seq, _serverAppearance);
         }
 
         // 클라가 장착 칸 번호 배열을 서버로 보낸다. 서버가 검증기로 거른 뒤 '맞는 것만 기억'한다.
@@ -481,46 +481,44 @@ namespace MySecondWorld.Network
 
         #endregion
 
-        #region SyncVar 훅
+        #region 서버 → 클라: SyncVar 훅 · 요청 응답
+        // 답을 처리하는 TargetConfirmAppearance와, 답을 기다리는 동안 SyncVar를 무시하는
+        // OnAppearanceChanged는 짝으로 동작한다.
 
-        // _appearance가 바뀌면 모든 클라이언트에서 불린다 → 모델에 파츠를 다시 입힌다 (서버 빌드는 건너뜀)
+        // _serverAppearance의 SyncVar 훅. 값이 바뀌면 모든 클라이언트에서 불린다 → 모델에 파츠를 다시 입힌다 (서버 빌드는 건너뜀)
         private void OnAppearanceChanged(CharacterAppearanceData old, CharacterAppearanceData next)
         {
 #if !UNITY_SERVER
-            if (isLocalPlayer && IsStaleEcho(next)) return; // 낡은 반사는 캐시에도 화면에도 반영하지 않는다
-            if (isLocalPlayer) _appearanceCache.Set(next); // 서버가 확정한 값으로 이 클라의 기억을 맞춘다
-            ApplyAndNotify(next).Forget();
+            if (isLocalPlayer && _sentSeq != _ackedSeq) return; // 마지막 요청의 답이 아직 없으면 캐시에도 화면에도 반영하지 않는다
+            if (isLocalPlayer) 
+                _appearanceCache.Set(next); // 서버가 확정한 값으로 이 클라의 기억을 맞춘다
+            
+            ApplyAndNotify(next).Forget(); // 남의 캐릭터는 위 두 조건을 건너뛰고 옷 입히기만 한다
+#endif
+        }
+
+        // 서버 → 요청한 본인 클라: CmdSetAppearance의 답. SyncVar와 달리 값이 안 바뀌어도 온다.
+        // seq = 어느 요청의 답인지, confirmed = 그 요청을 처리한 뒤의 서버 확정값
+        [TargetRpc]
+        private void TargetConfirmAppearance(int seq, CharacterAppearanceData confirmed)
+        {
+            if (seq != _sentSeq) return; // 이 답 뒤에 더 새 요청을 보냈으니, 지난 답은 적용하지 않는다
+            _ackedSeq = seq;
+#if !UNITY_SERVER
+            _appearanceService.ApplyServerAppearance(confirmed, _inventory);
+            ApplyAndNotify(confirmed).Forget();
 #endif
         }
 
         #endregion
 
         #region 헬퍼 메서드
-        // 서버 반사(next)가 "내가 이미 지나온 옛날 상태의 반사"인지 판정한다. stale = 한물간, 낡은
-        //   true  = 낡은 반사 → 무시
-        //   false = 적용
-        // _recentSent: 내가 서버로 보낸 값의 장부. 0번이 가장 오래된 것, 맨 뒤가 가장 최근 것.
-        // next: 지금 막 도착한 서버 반사
-        // 서버는 보낸 순서대로 돌려주므로 앞쪽부터 짝을 찾는다.
-        private bool IsStaleEcho(CharacterAppearanceData next)
-        {
-            for (int i = 0; i < _recentSent.Count; i++)
-            {
-                if (!_recentSent[i].Equals(next)) continue;  // 이 칸은 짝이 아니니 다음 칸을 본다
-
-                // 짝을 찾았다. 그 칸이 맨 뒤면 "내가 마지막으로 보낸 값"의 반사다.
-                bool isLatest = (i == _recentSent.Count - 1);
-
-                _recentSent.RemoveRange(0, i + 1);           // 짝 칸과 그보다 오래된 칸은 답이 왔으니 장부에서 뺀다
-                return !isLatest;                            // 마지막이면 false(적용), 중간이면 true(무시)
-            }
-            return false;  // 어느 칸과도 안 맞음 = 서버가 값을 고침(거절 등) → 적용
-        }
-
+        
         // 외형을 모델에 입히고, 다 입혀지면 얼굴 사진(HUD 썸네일) 촬영 신호를 보낸다
         private async UniTaskVoid ApplyAndNotify(CharacterAppearanceData next)
         {
             await _customizer.ApplyAppearance(next); // 모든 파츠 로딩 대기
+
             if (isLocalPlayer)
             {
                 LocalAppearanceReady?.Invoke(); // 완벽하게 다 입혀진 순간 사진(썸네일) 촬영

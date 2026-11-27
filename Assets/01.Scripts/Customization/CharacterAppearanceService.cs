@@ -95,6 +95,25 @@ namespace MySecondWorld.Customization
             OnAppearanceChanged?.Invoke();
         }
 
+        // 서버가 확정한 외형을 받는다. 보낸 것과 다르면 입은 칸 기록과 화면 표시도 되돌린다.
+        public void ApplyServerAppearance(CharacterAppearanceData confirmed, Inventory inventory)
+        {
+            var before = _appearanceCache.Get();                  // 덮어쓰기 전 = 내가 예측한 값
+            _appearanceCache.Set(confirmed);
+
+            bool changed = false;
+            foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
+            {
+                if (before[part] == confirmed[part]) continue;
+                _equippedInventorySlotIndexByPart.Remove(part);   // 거절된 파츠의 칸 기록을 지움
+                changed = true;
+            }
+            if (!changed) return;                                 // 그대로 승인됨
+
+            RestoreEquippedInventorySlots(inventory);             // 원래 옷의 칸을 다시 찾음
+            OnAppearanceChanged?.Invoke();                        // 가방·페이퍼돌 다시 그림
+        }
+
         // 입고 있는 옷이 가방 몇 번 칸 것인지 딕셔너리에 적는다. 인벤토리를 열 때 부른다.
         // 서버가 알려 준 칸이 맞으면 그 칸을, 아니면 가방을 0번부터 훑어 처음 만난 같은 옷의 칸을 적는다.
         // 무기(NetworkWeaponEquip)의 FindInventorySlotOf(칸을 모를 때 첫 칸을 찾는 부분)에 해당
