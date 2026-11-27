@@ -80,6 +80,8 @@ namespace MySecondWorld.Customization
             if (anim != null)
                 anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
+            if (_defaultAppearanceSO == null) return; // 옷 데이터를 못 받았으면(서버 NPC) 옷을 입히지 않는다
+            
             // 디폴트 SO로 외형 적용
             ApplyAppearance(_defaultAppearanceSO.DefaultAppearance).Forget();
         }

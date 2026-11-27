@@ -58,7 +58,8 @@ namespace MySecondWorld.AI.Voice
 
         private void OnDestroy()
         {
-            _customizer.AppearanceApplied -= ApplyFacePlateByGender;
+            if (_customizer != null) // 서버의 NPC에게서도 아래 적용
+                _customizer.AppearanceApplied -= ApplyFacePlateByGender; // 옷 적용 알림 연결 해제
         }
 
         // active 인덱스의 판때기만 켠다. -1이면 전부 끈다.

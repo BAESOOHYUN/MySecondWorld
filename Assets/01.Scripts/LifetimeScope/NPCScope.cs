@@ -22,6 +22,9 @@ namespace MySecondWorld.AI
 
         protected override void Configure(IContainerBuilder builder)
         {
+            // NPCScope가 신청하는 것은 모두 대화·화면·소리용. 화면이 없는 서버에 UI를 만드는 셈
+            // 서버 빌드가 아니거나, 에디터일 때만 신청
+#if !UNITY_SERVER || UNITY_EDITOR
             Debug.Log($"[NPCScope] {name}: Configure 시작");
             var brain = GetComponent<NPCBrain>();
             var interactable = GetComponent<NPCInteractable>();
@@ -72,6 +75,8 @@ namespace MySecondWorld.AI
             var tts = gameObject.AddComponent<TypecastTTSService>();
             tts.Init(brain != null && brain.SystemPrompt != null ? brain.SystemPrompt.VoiceId : null);
             builder.RegisterInstance(tts).As<ITTSService>();
+
+#endif
         }
     }
 }

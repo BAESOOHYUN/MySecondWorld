@@ -241,7 +241,7 @@ namespace MySecondWorld.AI
             _playerInProximity = false;
             _highlightUI?.SetActive(false);
             SafeFire(NpcTrigger.PlayerLeft);
-            _stopTTSPub.Publish(new NPCStopTTSEvent(SessionKey));   // 범위를 벗어나면 말을 멈춘다
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));   // 범위를 벗어나면 말을 멈춘다
         }
         #endregion
 
