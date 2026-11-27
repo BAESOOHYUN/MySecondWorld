@@ -94,7 +94,8 @@ namespace MySecondWorld.AI
 
         public async UniTask<string> ExtractFactAsync(string prompt, CancellationToken ct)
         {
-            string json = BuildJson(prompt);
+            // 사실 추출에는 NPC 성격과 상품 목록이 필요 없다
+            string json = BuildJson(prompt, systemPrompt: "너는 대화에서 사실을 뽑는 도구다. " + _rules.LanguageRule);
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try
@@ -104,10 +105,10 @@ namespace MySecondWorld.AI
                         return string.Empty;
 
                     // 429 = HTTP "Too Many Requests". Groq는 분당 요청 수·토큰 수 제한이 있고, 넘으면 429로 거절한다.
-                    // 잠깐 기다리면 풀리는 오류라 바로 포기하지 않고 1초 → 2초 → 4초(2^attempt) 간격으로 대기 후 재시도한다.
+                    // 잠깐 기다리면 풀리는 오류라 바로 포기하지 않고 5초 → 10초 간격으로 대기 후 재시도한다.
                     if (raw == "RATE_LIMIT")
                     {
-                        await UniTask.Delay(TimeSpan.FromSeconds(Mathf.Pow(2, attempt)), cancellationToken: ct);
+                        await UniTask.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), cancellationToken: ct);   // 5초 → 10초 뒤 다시
                         continue;
                     }
                     string content = ParseContent(raw);
@@ -144,6 +145,11 @@ namespace MySecondWorld.AI
             catch (OperationCanceledException) { throw; }
             catch (Exception e)
             {
+                if (req.responseCode == 429)
+                {
+                    Debug.LogWarning("[GroqLLM] 429 분당 한도 초과");
+                    return "RATE_LIMIT";   // 호출한 쪽이 기다렸다가 다시 보낸다
+                }
                 Debug.LogError($"[GroqLLM] 통신 연결 실패/타임아웃: {e.Message}");
                 return null; // 실패 시 즉시 null 반환 -> ChatAsync가 string.Empty 반환
             }
@@ -158,7 +164,7 @@ namespace MySecondWorld.AI
         }
 
         // 대화의 연속성을 위한 메서드. 이전 대화의 흐름을 기억하고 현재 대화에 반영한다.
-        private string BuildJson(string userInput, IReadOnlyList<(string user, string npc)> history = null)
+        private string BuildJson(string userInput, IReadOnlyList<(string user, string npc)> history = null, string systemPrompt = null)
         {
             using var sb = ZString.CreateStringBuilder();
             // NPC 성격, 규칙, 기억 요약
@@ -166,7 +172,7 @@ namespace MySecondWorld.AI
             sb.Append("\",\"stream\":false,\"max_tokens\":"); sb.Append(_maxTokens);
             sb.Append(_rules.SamplingJson);
             sb.Append(",\"messages\":[{\"role\":\"system\",\"content\":\"");
-            sb.Append(EscapeJson(_systemPrompt)); sb.Append("\"}");
+            sb.Append(EscapeJson(systemPrompt ?? _systemPrompt)); sb.Append("\"}"); // 따로 주지 않으면 NPC 프롬프트
 
             if (history != null)
                 foreach (var (u, n) in history)
