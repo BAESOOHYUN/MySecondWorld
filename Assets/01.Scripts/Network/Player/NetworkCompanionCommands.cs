@@ -1,3 +1,4 @@
+using UnityEngine;
 using Mirror;
 
 namespace MySecondWorld.Network.Player
@@ -7,10 +8,10 @@ namespace MySecondWorld.Network.Player
         private static GameNetworkManager Manager => (GameNetworkManager)NetworkManager.singleton;
 
         public void RequestRecruit(string companionId) { if (isOwned) CmdRecruit(companionId); }
+        [ContextMenu("테스트/컴패니언 처치")] // 플레이 중 컴포넌트 우클릭 메뉴에서 실행
         public void RequestKill() { if (isOwned) CmdKill(); }
         public void RequestRevive() { if (isOwned) CmdRevive(); }
         public void RequestDismiss() { if (isOwned) CmdDismiss(); }
-        public void RequestSummon() { if (isOwned) CmdSummon(); }
         public void RequestToggleFollow() { if (isOwned) CmdToggleFollow(); }
 
         [Command]
@@ -24,9 +25,6 @@ namespace MySecondWorld.Network.Player
 
         [Command]
         private void CmdDismiss() => Manager.CompanionService.Dismiss(connectionToClient);
-
-        [Command]
-        private void CmdSummon() => Manager.CompanionService.Summon(connectionToClient);
 
         [Command]
         private void CmdToggleFollow() => Manager.CompanionService.ToggleFollow(connectionToClient);

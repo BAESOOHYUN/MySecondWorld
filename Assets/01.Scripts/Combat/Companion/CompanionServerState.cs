@@ -160,8 +160,32 @@ namespace MySecondWorld.Combat.Companion
 
         // CompanionAI.PlayDeathSequence()가 사망 애니메이션 재생 완료 후 호출 — 실전투 사망.
         // 재접속 시 "죽은 채로 재소환"을 재현할 때도 재사용한다(애니메이션 없이 즉시).
+        // 부르는 곳이 두 군데다
+        // ① 전투 사망(CompanionAI.PlayDeathSequence): 애니메이션이 끝난 뒤 호출. HP는 이미 0
+        // ② 재소환·재접속(ServerSessionService.RecruitCompanion): 
+        //    애니메이션·이펙트 없이 바로 사망 처리한다. 새로 만들면 풀피라서, HP를 0으로 맞춘다
         [Server]
-        public void MarkDead() => _isAlive = false;
+        public void MarkDead()
+        {
+            // 재소환 때 조용히 죽이는 경로는 HP가 남아 있으므로 0으로 맞춘다 (전투 사망은 이미 0)
+            _health.SetCurrentHP(0f);
+            _currentHP = 0f;
+            SetAlive(false);
+        }
+
+        // 서버에서 생사를 바꾸는 통로. 전용 서버는 SyncVar 훅이 안 불려서 직접 부른다
+        [Server]
+        private void SetAlive(bool alive)
+        {
+            if (_isAlive == alive) return;
+            _isAlive = alive;// 바뀐 값은 클라에 전송되고, 클라에서는 훅(OnAliveChanged)이 불린다
+
+            // 서버 쪽 처리(AliveChanged 알림, AI·히트박스 켜고 끄기)를 실행한다.
+            // 전용 서버: 위 대입으로는 훅이 안 불리므로 직접 호출
+            // 호스트   : 위 대입에서 이미 불렸으므로 건너뜀 (또 부르면 두 번 실행)
+            if (!NetworkServer.activeHost)
+                OnAliveChanged(!alive, alive);
+        }
 
         // 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다
         [Server]
@@ -183,57 +207,7 @@ namespace MySecondWorld.Combat.Companion
 
             _health.ReviveFull();          // 실제 Health 내부 HP도 복구
             _currentHP = _health.CurrentHP; // SyncVar는 그 결과를 그대로 반영
-            _isAlive = true;
-            _isPresent = true; // 소환해제된 채로 부활 요청이 와도 보이도록
-        }
-
-        // 초상화 클릭 소환해제 — 생사와 무관하게 그냥 감춘다. 애니메이션도 HP 변화도 없다.
-        [Server]
-        public void Dismiss()
-        {
-            _isPresent = false;
-
-            // 서버에서도 즉시 타겟 불가 처리 및 AI/히트박스/이동 완전 중단
-            if (_health == null) _health = GetComponent<Health>();
-            _health.SetTargetable(false);
-            if (TryGetComponent(out CompanionAI ai))
-            {
-                ai.ResetToFollow(); // 전투 상태 즉시 해제
-                ai.enabled = false;
-            }
-            if (TryGetComponent(out CompanionHitbox hitbox))
-            {
-                hitbox.enabled = false;
-            }
-            if (TryGetComponent(out UnityEngine.AI.NavMeshAgent agent))
-            {
-                if (agent.isOnNavMesh) agent.isStopped = true;
-            }
-
-            OnPresenceChanged?.Invoke(false);
-        }
-
-        // 초상화 클릭 재소환 — 감췄던 걸 내 위치로 다시 보여준다. 죽어있었다면 죽은 채로 나온다.
-        [Server]
-        public void Summon(Vector3 position)
-        {
-            _isPresent = true;
-            if (_health == null) _health = GetComponent<Health>();
-            _health.SetTargetable(true);
-
-            if (TryGetComponent(out CompanionAI ai))
-            {
-                ai.enabled = _isAlive;
-            }
-            if (TryGetComponent(out CompanionHitbox hitbox))
-            {
-                hitbox.enabled = _isAlive;
-            }
-
-            // 1. Warp를 호출하면 내부의 CompanionAI가 플레이어 우측 후방 1.5m 안전 지면을 찾아 이동
-            Warp(position);
-
-            OnPresenceChanged?.Invoke(_isAlive);
+            SetAlive(true);
         }
 
         // 포탈/낙하 구조 시 서버 AI 이동 + 네트워크 텔레포트 + 클라이언트 스냅 동기화

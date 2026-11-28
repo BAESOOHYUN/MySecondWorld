@@ -381,7 +381,9 @@ namespace MySecondWorld.Network
 
             if (session.companionIdentity == null) return; // 스폰 실패
 
-            // 마지막 기록이 죽음이면, 방금 만든 컴패니언을 애니메이션 없이 바로 죽은 상태로 만든다
+            Debug.Log($"[재소환] 영입이력={alreadyRecruited}, 생존={session.companionAlive}, HP={session.companionHP}");
+
+            // 마지막 기록이 죽음이면, 방금 만든 컴패니언을 애니메이션 없이 바로 죽은 상태(피 0)로 만든다
             if (!session.companionAlive &&
                 session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
             {
