@@ -1,6 +1,7 @@
 using UnityEngine;
 using Mirror;
 using MySecondWorld.Combat.Companion;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network.Companion
 {
@@ -93,6 +94,17 @@ namespace MySecondWorld.Network.Companion
             if (session.companionIdentity == null) return;
             if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
                 serverState.ToggleFollowPaused();
+        }
+
+        // 컴패니언 포션: 서버가 이 접속의 컴패니언을 찾아, 플레이어 가방의 포션을 쓴다
+        public void UsePotion(NetworkConnectionToClient conn)
+        {
+            if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;  // 세션이 없는 접속
+            if (session.companionIdentity == null) return;                                          //소환 안 함
+            if (!session.companionIdentity.TryGetComponent(out IHealable healable)) return;         // 그 컴패니언에서 회복 가능한 컴포넌트(IHealable)를 못찾음
+
+            if (conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions))
+                inventoryActions.TryUseHealItemOn(healable);
         }
     }
 }

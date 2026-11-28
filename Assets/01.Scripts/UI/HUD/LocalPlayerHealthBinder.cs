@@ -14,8 +14,8 @@ namespace MySecondWorld.UI
         private void OnEnable()
         {
             // HUD가 먼저 살아 있을 수도, 플레이어가 이미 스폰돼 있을 수도 있다. 양쪽 다 처리한다.
-            if (PlayerHealthState.Local != null) _bar.Bind(PlayerHealthState.Local);
             PlayerHealthState.LocalReady += Bind;
+            if (PlayerHealthState.Local != null) _bar.Bind(PlayerHealthState.Local);
         }
 
         private void OnDisable()

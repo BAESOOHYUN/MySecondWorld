@@ -13,6 +13,7 @@ namespace MySecondWorld.Network.Player
         public void RequestRevive() { if (isOwned) CmdRevive(); }
         public void RequestDismiss() { if (isOwned) CmdDismiss(); }
         public void RequestToggleFollow() { if (isOwned) CmdToggleFollow(); }
+        public void RequestUsePotion() { if (isOwned) CmdUsePotion(); }
 
         [Command]
         private void CmdRecruit(string companionId) => Manager.CompanionService.Recruit(connectionToClient, companionId);
@@ -28,5 +29,8 @@ namespace MySecondWorld.Network.Player
 
         [Command]
         private void CmdToggleFollow() => Manager.CompanionService.ToggleFollow(connectionToClient);
+
+        [Command]
+        private void CmdUsePotion() => Manager.CompanionService.UsePotion(connectionToClient);
     }
 }

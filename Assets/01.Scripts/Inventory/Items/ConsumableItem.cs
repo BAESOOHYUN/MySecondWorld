@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Cleverous.NetworkImposter;
 using Cleverous.VaultInventory;
 using UnityEngine;
 
@@ -20,9 +19,9 @@ namespace MySecondWorld.Inventory.Items
             if (ConsumeSound != null)
                 AudioSource.PlayClipAtPoint(ConsumeSound, user.MyTransform.position, 0.7f);
 
-            if (NetworkPipeline.StaticIsServer())
-            {
-                user.Inventory.DoTake(this, 1);
+            if (Mirror.NetworkServer.active)   // 서버가 돌고 있을 때만 차감
+            { 
+                user.Inventory.DoTake(this, 1); // this(= 지금 쓴 소모품)를 가방에서 1개 뺀다
             }
         }
 

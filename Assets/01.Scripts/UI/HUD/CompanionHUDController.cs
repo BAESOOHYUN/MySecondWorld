@@ -1,14 +1,19 @@
 using UnityEngine;
 using UnityEngine.UI;
 using Mirror;
+using TMPro;
 using MySecondWorld.Combat.Companion;
+using MySecondWorld.Combat.Player;
 using MySecondWorld.Network.Player;
-using MySecondWorld.Customization;
 
 namespace MySecondWorld.UI
 {
+    using Inventory = Cleverous.VaultInventory.Inventory;
+
     public class CompanionHUDController : MonoBehaviour
     {
+        #region 필드
+
         [SerializeField] private string _recruitCompanionId = "Ari"; // 컴패니언 선택 UI 생기기 전까지 고정값
 
         [SerializeField] private RawImage _portraitImage;
@@ -16,8 +21,19 @@ namespace MySecondWorld.UI
         [SerializeField] private float _faceHeight = 1.6f;
         [SerializeField] private float _distance = 0.6f;
 
+        [Header("포션·부활 버튼")]
+        [SerializeField] private Button _potionButton;
+        [SerializeField] private TMP_Text _potionCountText;
+
+        private CompanionServerState _companion; // 이벤트를 구독해 둔 컴패니언
+        private Inventory _inventory;            // 이벤트를 구독해 둔 내 가방
+
         private RenderTexture _portraitRT;
         private MySecondWorld.Customization.CharacterCustomizerBase _companionCustomizer;
+
+        #endregion
+
+        #region 생명주기
 
         private void Awake()
         {
@@ -25,13 +41,14 @@ namespace MySecondWorld.UI
             if (_portraitImage != null) _portraitImage.texture = _portraitRT;
         }
 
-        private void OnDestroy()
-        {
-            if (_portraitRT != null) _portraitRT.Release();
-        }
-
         private void OnEnable()
         {
+            // HUD가 켜질 때 내 가방을 구독해야 한다. 그때 내 캐릭터가 있을지 없을지 몰라서 두 줄이 필요하다
+            PlayerHealthState.LocalReady += BindInventory; // 캐릭터 생기기 전이면 등록하여 후에 Invoke하여 처리.
+            if (PlayerHealthState.Local != null) 
+                BindInventory(PlayerHealthState.Local); // 캐릭터가 이미 등장한 경우는 지금 처리
+            RefreshButtons();
+
             CompanionServerState.LocalCompanionReady += HandleCompanionReady;
             CompanionServerState.LocalCompanionLost += HandleCompanionLost;
 
@@ -43,42 +60,26 @@ namespace MySecondWorld.UI
         {
             CompanionServerState.LocalCompanionReady -= HandleCompanionReady;
             CompanionServerState.LocalCompanionLost -= HandleCompanionLost;
+
+            PlayerHealthState.LocalReady -= BindInventory;
+            UnbindInventory();
+            UnbindCompanion();
         }
-        private void HandleCompanionReady(CompanionServerState state)
+
+        private void OnDestroy()
         {
-            if (state.TryGetComponent(out _companionCustomizer))
-                _companionCustomizer.AppearanceApplied += HandleAppearanceApplied;
-
-            // 혹시 이미 조립이 끝난 뒤라면(구독이 늦은 경우) 지금 바로 한 번 시도
-            PortraitCapture.Instance?.Capture(state.Anchor, _portraitRT, _faceHeight, _distance);
+            if (_portraitRT != null) _portraitRT.Release();
         }
 
-        private void HandleAppearanceApplied()
-        {
-            var companion = CompanionServerState.LocalCompanion;
-            if (companion != null)
-                PortraitCapture.Instance?.Capture(companion.Anchor, _portraitRT, _faceHeight, _distance);
-        }
+        #endregion
 
-        private void HandleCompanionLost()
-        {
-            if (_companionCustomizer != null)
-            {
-                _companionCustomizer.AppearanceApplied -= HandleAppearanceApplied;
-                _companionCustomizer = null;
-            }
+        #region 버튼 진입점 (OnClick에서 호출)
 
-            if (_portraitRT == null) return;
-            var prev = RenderTexture.active;
-            RenderTexture.active = _portraitRT;
-            GL.Clear(true, true, Color.clear);
-            RenderTexture.active = prev;
-        }
-
-        #region 버튼 진입점
-       
         // 따라다니기
         public void OnToggleFollowClicked() => WithLocalPlayer(c => c.RequestToggleFollow());
+
+        // 포션
+        public void OnPotionClicked() => WithLocalPlayer(c => c.RequestUsePotion());
 
         // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 컴패니언이 없으면 영입(재소환 포함), 있으면 해제(서버가 Destroy).
         public void OnSummonToggleClicked()
@@ -106,6 +107,112 @@ namespace MySecondWorld.UI
             }
             action(cmds);
         }
+
+        #endregion
+
+        #region 컴패니언 연결 · 초상화
+
+        private void HandleCompanionReady(CompanionServerState state)
+        {
+            BindCompanion(state);
+
+            if (state.TryGetComponent(out _companionCustomizer))
+                _companionCustomizer.AppearanceApplied += HandleAppearanceApplied;
+
+            // 혹시 이미 조립이 끝난 뒤라면(구독이 늦은 경우) 지금 바로 한 번 시도
+            PortraitCapture.Instance?.Capture(state.Anchor, _portraitRT, _faceHeight, _distance);
+        }
+
+        private void HandleCompanionLost()
+        {
+            UnbindCompanion();
+            RefreshButtons();
+
+            if (_companionCustomizer != null)
+            {
+                _companionCustomizer.AppearanceApplied -= HandleAppearanceApplied;
+                _companionCustomizer = null;
+            }
+
+            if (_portraitRT == null) return;
+            var prev = RenderTexture.active;
+            RenderTexture.active = _portraitRT;
+            GL.Clear(true, true, Color.clear);
+            RenderTexture.active = prev;
+        }
+
+        private void BindCompanion(CompanionServerState companion)
+        {
+            UnbindCompanion();
+            _companion = companion;
+            _companion.HPChanged += RefreshButtons;
+            _companion.AliveChanged += HandleAliveChanged;
+            RefreshButtons();
+        }
+
+        private void UnbindCompanion()
+        {
+            if (_companion != null)
+            {
+                _companion.HPChanged -= RefreshButtons;
+                _companion.AliveChanged -= HandleAliveChanged;
+            }
+            _companion = null;
+        }
+
+        // 이벤트마다 넘겨주는 값이 달라서, 받아서 버리고 갱신만 부른다
+        private void HandleAliveChanged(bool alive) => RefreshButtons();
+
+        private void HandleAppearanceApplied()
+        {
+            var companion = CompanionServerState.LocalCompanion;
+            if (companion != null)
+                PortraitCapture.Instance?.Capture(companion.Anchor, _portraitRT, _faceHeight, _distance);
+        }
+
+        #endregion
+
+        #region 가방 연결
+
+        private void BindInventory(PlayerHealthState player)
+        {
+            UnbindInventory();  // 두 번 구독하지 않게 먼저 푼다
+            if (player.TryGetComponent(out _inventory))
+                _inventory.OnChanged += HandleInventoryChanged;
+            RefreshButtons();
+        }
+
+        private void UnbindInventory()
+        {
+            if (_inventory != null)
+                _inventory.OnChanged -= HandleInventoryChanged;
+            _inventory = null;
+        }
+
+        // 이벤트마다 넘겨주는 값이 달라서, 받아서 버리고 갱신만 부른다
+        private void HandleInventoryChanged(int slotIndex) => RefreshButtons();
+
+        #endregion
+
+        #region 포션·부활 버튼 갱신
+
+        // 두 버튼을 지금 값에 맞춘다
+        private void RefreshButtons()
+        {
+            RefreshPotionButton();
+        }
+
+        // 포션: 소환됨 + 살아 있음 + HP가 덜 참 + 1개 이상
+        private void RefreshPotionButton()
+        {
+            int potions = LocalItemCounter.Count(item => item.HealAmount > 0f);
+            if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
+            if (_potionButton != null)
+                _potionButton.interactable = _companion != null && _companion.IsAlive
+                                            && _companion.CurrentHP > 0f && _companion.CurrentHP < _companion.MaxHP
+                                            && potions > 0;
+        }
+
         #endregion
     }
 }

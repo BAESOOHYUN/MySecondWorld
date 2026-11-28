@@ -12,7 +12,7 @@ namespace MySecondWorld.Combat.Companion
 {
     [RequireComponent(typeof(NetworkIdentity))]
     [RequireComponent(typeof(NetworkMatch))]
-    public class CompanionServerState : NetworkBehaviour, ICompanionServerState, IHealthView
+    public class CompanionServerState : NetworkBehaviour, ICompanionServerState, IHealthView, IHealable
     {
         [Header("VFX")]
         [SerializeField] private CombatVfxDefaultsSO _vfxDefaults;
@@ -193,6 +193,20 @@ namespace MySecondWorld.Combat.Companion
         {
             _health.SetCurrentHP(hp);
             _currentHP = _health.CurrentHP;
+        }
+
+        // 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
+        [Server]
+        public bool TryHeal(float amount)
+        {
+            // 죽음 검사가 두 개인 이유:
+            // _health.IsDead : HP는 0인데 사망 애니메이션 중이라 _isAlive가 아직 true인 구간
+            // !_isAlive      : 재접속 때 MarkDead()로 죽여서 Health의 HP는 남아 있는 경우
+            if (_health.IsDead || !_isAlive) return false;
+            if (_currentHP >= _health.MaxHP) return false;      // 이미 가득 참
+            _health.SetCurrentHP(_health.CurrentHP + amount);   // 최대치 넘는 값은 Health가 잘라 준다
+            _currentHP = _health.CurrentHP;                     // SyncVar → 클라 HP바 갱신
+            return true;
         }
 
         // 부활 — 생사를 되돌리고 HP를 가득 채운다

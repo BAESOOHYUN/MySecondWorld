@@ -6,6 +6,7 @@ using Cleverous.VaultSystem;
 using Cleverous.VaultInventory;
 using MySecondWorld.Customization;
 using MySecondWorld.Inventory.Items;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network
 {
@@ -22,7 +23,7 @@ namespace MySecondWorld.Network
         #region 필드
 
         [SerializeField] private GameObject _floorItemPrefab; // 버리기 시 바닥에 스폰할 순수 프리팹 (스크립트는 FloorItemFactory가 스폰 시점에 부착)
-       
+
         [Header("상점 거래")]
         [Tooltip("구매·판매의 대가(통화) 아이템. ShopUI의 Cost Item과 같은 에셋을 연결한다")]
         [SerializeField] private RootItem _currencyItem;
@@ -156,6 +157,7 @@ namespace MySecondWorld.Network
         }
 
         // 소모품 사용. slotIndex는 사용할 인벤토리 칸 번호.
+        // 플레이어를 회복시킴
         [Command]
         private void CmdUseItem(int slotIndex)
         {
@@ -164,13 +166,14 @@ namespace MySecondWorld.Network
             var stack = _inventory.Get(slotIndex);
             if (stack?.Source is not ConsumableItem consumable) return;
 
-            consumable.UseBegin(_useInventory);
+            TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
+            TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
         }
 
         #endregion
 
         #region 서버 전용 헬퍼
-        
+
         // 인벤토리의 빈 칸을 메워 아이템을 앞쪽으로 당긴다. 장착한 무기·파츠의 칸 번호도 같이 옮긴다.
         // 아이템의 순서는 바뀌지 않고, 빈 칸만 뒤로 밀려난다.
         [Server]
@@ -246,6 +249,39 @@ namespace MySecondWorld.Network
                 if (receive != _currencyItem) { Debug.LogWarning("[Trade] 거부: 판매 보상이 통화가 아님"); return false; }
                 if (pay is not EquipmentItem) { Debug.LogWarning("[Trade] 거부: 판매 불가 아이템(장비만 판매 가능)"); return false; }
             }
+            return true;
+        }
+
+        // 가방을 앞 칸부터 뒤져서, 회복량이 있는 첫 소모품을 target에게 쓴다
+        // 받은 대상(컴패니언)을 회복
+        [Server]
+        public bool TryUseHealItemOn(IHealable target)
+        {
+            if (_inventory == null || _useInventory == null) return false;
+
+            for (int i = 0; i < _inventory.MaxSlots; i++)
+            {
+                if (_inventory.Get(i)?.Source is ConsumableItem consumable && consumable.HealAmount > 0f)
+                    return TryConsume(consumable, target);
+            }
+            return false; // 회복 아이템이 없음
+        }
+
+
+        // 플레이어·컴패니언 공용: 회복 → 성공했을 때만 1개 소모 → 빈 칸 메우기
+        [Server]
+        private bool TryConsume(ConsumableItem consumable, IHealable target)
+        {
+
+            // 회복 포션은 회복에 성공했을 때만 소모한다
+            if (consumable.HealAmount > 0f)
+            {
+                if (target == null || !target.TryHeal(consumable.HealAmount))
+                    return false;
+            }
+
+            consumable.UseBegin(_useInventory);  // 플레이어 가방에서 1개 차감
+            CompactInventory();                  // 버리기·판매처럼, 비게 된 칸을 앞으로 당긴다
             return true;
         }
 

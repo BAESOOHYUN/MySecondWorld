@@ -15,7 +15,7 @@ namespace MySecondWorld.Combat.Player
     /// </summary>
     [RequireComponent(typeof(Health))]
     [DisallowMultipleComponent]
-    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable
+    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable
     {
         #region Constants & Statics
 
@@ -25,7 +25,7 @@ namespace MySecondWorld.Combat.Player
         private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         public static PlayerHealthState Local { get; private set; }
-        public static event Action<PlayerHealthState> LocalReady;
+        public static event Action<PlayerHealthState> LocalReady; // "내 캐릭터가 생겼다"는 알림
 
         // Mirror를 참조하지 않는 어셈블리(AI/Camera)용 접근자.
         // Local.transform은 NetworkBehaviour 상속 멤버라 Mirror 참조가 없으면 CS0012가 난다.
@@ -135,8 +135,8 @@ namespace MySecondWorld.Combat.Player
 
         public override void OnStartLocalPlayer()
         {
-            Local = this;
-            LocalReady?.Invoke(this);
+            Local = this;              // 내 캐릭터를 기억해 두고
+            LocalReady?.Invoke(this);  // 등록해 둔 함수들을 지금 한 번 부른다
         }
 
         public override void OnStopClient()
@@ -236,6 +236,16 @@ namespace MySecondWorld.Combat.Player
             }
             catch (OperationCanceledException) { }
         }
+
+        [Server]
+        public bool TryHeal(float amount)
+        {
+            if (_health.IsDead || _health.CurrentHP >= _health.MaxHP) return false;
+            _health.SetCurrentHP(_health.CurrentHP + amount); // 최대치를 넘으면 잘린다
+            _currentHP = _health.CurrentHP; // _health.CurrentHP(서버의 진짜 HP (데미지·회복이 여기서 계산됨))가 클라에 보내려고 만든 복사본 _currentHP에 동기화 
+            return true;
+        }
+
         #endregion
 
         #region 사망 시퀀스
