@@ -41,6 +41,8 @@ namespace MySecondWorld.UI
         {
             _portraitRT = new RenderTexture(_portraitSize, _portraitSize, 16);
             if (_portraitImage != null) _portraitImage.texture = _portraitRT;
+            if (_potionButton != null) _potionButton.onClick.AddListener(OnPotionClicked);
+            if (_reviveButton != null) _reviveButton.onClick.AddListener(OnReviveClicked);
         }
 
         private void OnEnable()
@@ -70,6 +72,8 @@ namespace MySecondWorld.UI
 
         private void OnDestroy()
         {
+            if (_potionButton != null) _potionButton.onClick.RemoveListener(OnPotionClicked);
+            if (_reviveButton != null) _reviveButton.onClick.RemoveListener(OnReviveClicked);
             if (_portraitRT != null) _portraitRT.Release();
         }
 
