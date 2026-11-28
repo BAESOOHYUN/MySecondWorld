@@ -48,12 +48,12 @@ namespace MySecondWorld.UI
 
         // ── 카탈로그·슬롯 ──
         private readonly List<ShopSlotButton> _spawnedSlots = new();
-        private IReadOnlyList<EquipmentItem> _lastCatalog; // 상점이 열려있는 동안 토글이 바뀌면 이 원본 카탈로그를 다시 필터링
+        private IReadOnlyList<RootItem> _lastCatalog; // 상점이 열려있는 동안 토글이 바뀌면 이 원본 카탈로그를 다시 필터링
 
         // ── 거래 대기 (확인 팝업에서 "확정"을 누를 때까지 기억) ──
-        private EquipmentItem _pendingPurchase; // 구매 대기중인 장비 아이템
+        private RootItem _pendingPurchase; // 구매 대기중인 아이템
         private uint _pendingPurchaseShopNetId;   // 구매 확인 팝업을 띄운 시점에 확정한 상점 netId
-        private EquipmentItem _pendingSale; // 판매 대기중인 장비 아이템
+        private RootItem _pendingSale; // 판매 대기중인 아이템
         private int _pendingSaleSlotIndex = -1;
         private uint _shopNetId;   // 지금 열려 있는 상점 NPC의 netId (거래 요청 때 서버에 보낸다)
 
@@ -138,7 +138,7 @@ namespace MySecondWorld.UI
 
         #region 열기·닫기
 
-        public void Open(IReadOnlyList<EquipmentItem> catalog, uint shopNetId)
+        public void Open(IReadOnlyList<RootItem> catalog, uint shopNetId)
         {
             _openedFrame = Time.frameCount;
             _canvas.enabled = true;
@@ -196,7 +196,7 @@ namespace MySecondWorld.UI
 
         #region 카탈로그
 
-        private void RefreshCatalog(IReadOnlyList<EquipmentItem> catalog)
+        private void RefreshCatalog(IReadOnlyList<RootItem> catalog)
         {
             ClearSlots();
 
@@ -228,7 +228,7 @@ namespace MySecondWorld.UI
         #region 구매·판매
 
         // 상점 카탈로그 항목 클릭 → 구매 확인 팝업 표시
-        public void RequestPurchase(EquipmentItem item, uint shopNetId)
+        public void RequestPurchase(RootItem item, uint shopNetId)
         {
             if (item == null) return;
 
@@ -253,9 +253,10 @@ namespace MySecondWorld.UI
         }
 
         // 인벤토리 가방 아이템 클릭 → 판매 확인 팝업 표시
-        public void RequestSell(EquipmentItem item, int inventorySlotIndex)
+        public void RequestSell(RootItem item, int inventorySlotIndex)
         {
             if (item == null) return;
+            if (item == _costItem) { ShowUnsellable(item); return; }   // 돈은 못 판다
             _pendingPurchase = null;
             _pendingSale = item;
             _pendingSaleSlotIndex = inventorySlotIndex;   // 서버에 보낼 판매 칸 번호 기억
@@ -304,12 +305,12 @@ namespace MySecondWorld.UI
             _shopTabMaleToggle?.SetIsOnWithoutNotify(current == CharacterGenderFilter.Male);
         }
 
-        private IReadOnlyList<EquipmentItem> FilterCatalogByGender(IReadOnlyList<EquipmentItem> catalog)
+        private IReadOnlyList<RootItem> FilterCatalogByGender(IReadOnlyList<RootItem> catalog)
         {
             if (_genderFilterService == null || _genderFilterService.CurrentFilter == CharacterGenderFilter.All)
                 return catalog;
 
-            var filtered = new List<EquipmentItem>();
+            var filtered = new List<RootItem>();
             foreach (var item in catalog)
             {
                 if (item == null) continue;

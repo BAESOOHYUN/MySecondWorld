@@ -248,7 +248,7 @@ namespace MySecondWorld.Network
             else   // 판매: 보상은 통화로만, 파는 것은 장비만
             {
                 if (receive != _currencyItem) { Debug.LogWarning("[Trade] 거부: 판매 보상이 통화가 아님"); return false; }
-                if (pay is not EquipmentItem) { Debug.LogWarning("[Trade] 거부: 판매 불가 아이템(장비만 판매 가능)"); return false; }
+                if (pay == _currencyItem) { Debug.LogWarning("[Trade] 거부: 통화는 판매 불가"); return false; }
             }
             return true;
         }

@@ -7,6 +7,7 @@ using R3;        // (구 UniRX)
 using Stateless; // .NET용 상태머신 라이브러리
 using MessagePipe;
 using VContainer;
+using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Interaction;
 using MySecondWorld.Combat.Player;
@@ -76,7 +77,7 @@ namespace MySecondWorld.AI
 
         [Header("상점")]
         [Tooltip("이 NPC가 판매하는 아이템 목록 — 비워두면 상점 선택 시 빈 카탈로그가 열림")]
-        [SerializeField] private List<EquipmentItem> _shopCatalog;
+        [SerializeField] private List<RootItem> _shopCatalog;
         #endregion
 
         #region 필드 — 주입 의존성
@@ -132,8 +133,8 @@ namespace MySecondWorld.AI
 
         //------------------------상점-----------------------------------------
         // 서버가 거래를 검증할 때 읽는 카탈로그 (IShopVendor)
-        // _shopCatalog가 List<EquipmentItem>이라 IReadOnlyList로 바로 반환된다.
-        public IReadOnlyList<EquipmentItem> ShopCatalog => _shopCatalog;
+        // _shopCatalog가 List<RootItem>이라 IReadOnlyList로 바로 반환된다.
+        public IReadOnlyList<RootItem> ShopCatalog => _shopCatalog;
         // 클라가 거래 요청에 싣는 이 NPC의 netId. 서버·클라가 같은 값이다 (SessionKey와 달리)
         public uint ShopNetId => ShopVendor.GetNetId(gameObject);
 

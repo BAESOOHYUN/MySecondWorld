@@ -215,9 +215,10 @@ namespace MySecondWorld.AI
             var catalog = _interactable != null ? _interactable.ShopCatalog : null;
             if (catalog == null) return "";
 
+            // 상점에는 포션(소모품)이 보이지만 AI NPC는 장비만 추천한다.
             foreach (var item in catalog)
-                if (item != null && (_appearance == null || _appearance.IsItemMatchingGender(item)))
-                    _recommendable.Add(item);
+                if (item is EquipmentItem equipment && (_appearance == null || _appearance.IsItemMatchingGender(equipment)))
+                    _recommendable.Add(equipment);
             if (_recommendable.Count == 0) return "";
 
             using var sb = ZString.CreateStringBuilder();

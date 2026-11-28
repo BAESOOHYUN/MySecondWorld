@@ -430,12 +430,9 @@ namespace MySecondWorld.UI
                    isEquipped,
                    onDiscard: () =>
                    {
-                       if (isShopMode)                                   // ← 상점 모드
+                       if (isShopMode) // ← 상점 모드. 코인 빼고 전부 판매
                        {
-                           if (stack.Source is EquipmentItem eqItem)     // 장비일 때 버리기 버튼 누르면 '판매 팝업'
-                               _activeShop.RequestSell(eqItem, capturedIndex);
-                           else                                          // 코인,소모품 등 재화일 때 버리기 버튼 누르면 '판매불가 팝업'
-                               _activeShop.ShowUnsellable(stack.Source);
+                           _activeShop.RequestSell(stack.Source, capturedIndex);
                            return;
                        }
 

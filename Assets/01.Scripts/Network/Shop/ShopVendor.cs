@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Mirror;
+using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.Network
@@ -9,7 +10,7 @@ namespace MySecondWorld.Network
     // 서버가 "이 NPC가 뭘 파는가"를 읽을 통로를 인터페이스로 만든다
     public interface IShopVendor
     {
-        IReadOnlyList<EquipmentItem> ShopCatalog { get; }
+        IReadOnlyList<RootItem> ShopCatalog { get; }
     }
 
     public static class ShopVendor

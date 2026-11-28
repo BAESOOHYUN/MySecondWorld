@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using R3;
+using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.AI
@@ -12,8 +13,8 @@ namespace MySecondWorld.AI
     {
         Observable<Unit> OnClose { get; }
         // shopNetId: 이 상점 NPC의 netId. 거래 요청에 실려 서버가 "어느 상점인가"를 검증하는 데 쓴다
-        void Open(IReadOnlyList<EquipmentItem> catalog, uint shopNetId);
+        void Open(IReadOnlyList<RootItem> catalog, uint shopNetId);
         void Close();
-        void RequestPurchase(EquipmentItem item, uint shopNetId); // 구매요청 (NPC Dialogue UI에서 LLM이 요구)
+        void RequestPurchase(RootItem item, uint shopNetId); // 구매요청 (NPC Dialogue UI에서 LLM이 요구)
     }
 }
