@@ -1,3 +1,5 @@
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 namespace MySecondWorld.CameraSystem
@@ -10,5 +12,7 @@ namespace MySecondWorld.CameraSystem
     {
         void FocusOnNPC(Transform npcTransform, Transform playerTransform = null);
         void ReleaseFocus();
+        UniTask WaitForFocusCompleteAsync(CancellationToken ct = default);
+        bool IsFullyFocused { get; }
     }
 }

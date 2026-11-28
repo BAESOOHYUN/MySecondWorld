@@ -40,6 +40,9 @@ namespace MySecondWorld.UI
         [SerializeField] private Button _sttButton;
         [SerializeField] private Button _ttsStopButton;
 
+        [Header("Floating Audio HUD (NPC 주변)")]
+        [SerializeField] private GameObject _floatingAudioHud;
+
         [Header("Tabs & Sections")]
         [SerializeField] private Button _tabHistoryBtn;      // 왼쪽 탭: 대화 기록
         [SerializeField] private Button _tabMemoryBtn;       // 오른쪽 탭: 기억
@@ -216,13 +219,10 @@ namespace MySecondWorld.UI
 
             if (_sttButton != null)
             {
-                var trigger = _sttButton.GetComponent<EventTrigger>() ?? _sttButton.gameObject.AddComponent<EventTrigger>();
-                var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-                down.callback.AddListener(_ => StartSTT());
-                trigger.triggers.Add(down);
-                var up = new EventTrigger.Entry {  eventID= EventTriggerType.PointerUp };
-                up.callback.AddListener(_ => _stt?.StopListening());
-                trigger.triggers.Add(up);
+                // 모바일 터치 개선: 누르고 있기(Hold) 대신 탭-토글(Tap-to-Speak) 방식 지원
+                _sttButton.OnClickAsObservable()
+                    .Subscribe(_ => ToggleSTT())
+                    .AddTo(destroyCancellationToken);
             }
         }
 
@@ -323,8 +323,12 @@ namespace MySecondWorld.UI
                 _currentMemory.OnMemoryChanged += OnMemoryStateChanged;
 
             gameObject.SetActive(true);
+            // 시네마틱 카메라 연동: 카메라가 NPC를 완전히 비출 때까지 UI 숨김 유지
             if (_canvas != null)
-                _canvas.SetActive(true);
+                _canvas.SetActive(false);
+            if (_floatingAudioHud != null)
+                _floatingAudioHud.SetActive(false);
+
             _playerInputField.text = string.Empty;
 
             // 같은 npc → 히스토리 유지, 다른 NPC → 초기화 후 이전 대화 기록 복원
@@ -345,6 +349,25 @@ namespace MySecondWorld.UI
 
             UpdateMemoryView(memory, systemPrompt);
             SwitchTab(isMemoryTab: false); // 대화창 열릴 때 기본으로 [대화 기록] 탭 켜기
+
+            // 카메라가 완전히 NPC를 비춘 후 UI 등장
+            WaitCameraAndShowUIAsync(destroyCancellationToken).Forget();
+        }
+
+        private async UniTaskVoid WaitCameraAndShowUIAsync(CancellationToken ct)
+        {
+            if (DialogueCameraController.Instance != null)
+            {
+                await DialogueCameraController.Instance.WaitForFocusCompleteAsync(ct);
+            }
+
+            if (ct.IsCancellationRequested) return;
+
+            if (_canvas != null)
+                _canvas.SetActive(true);
+            if (_floatingAudioHud != null)
+                _floatingAudioHud.SetActive(true);
+
             _playerInputField.ActivateInputField();
         }
 
@@ -355,10 +378,22 @@ namespace MySecondWorld.UI
             if (_currentMemory != null)
                 _currentMemory.OnMemoryChanged -= OnMemoryStateChanged;
 
+            // STT 진행 중이었다면 취소
+            if (_stt != null && _stt.IsListening)
+            {
+                _stt.StopListening();
+                SetSTTVisual(false);
+            }
+
             _closeSubject.OnNext(Unit.Default);
             DialogueCameraController.Instance?.ReleaseFocus();
+
+            // 대화 종료 시 즉시 모든 UI 숨김 -> 카메라가 빠져나갈 때는 깨끗한 화면 유지
             if (_canvas != null)
                 _canvas.SetActive(false);
+            if (_floatingAudioHud != null)
+                _floatingAudioHud.SetActive(false);
+
             gameObject.SetActive(false);
         }
 
@@ -414,6 +449,14 @@ namespace MySecondWorld.UI
         {
             _playerInputField.interactable = enabled;
             _submitButton.interactable = enabled;
+            if (_sttButton != null)
+                _sttButton.interactable = enabled;
+
+            if (!enabled && _stt != null && _stt.IsListening)
+            {
+                _stt.StopListening();
+                SetSTTVisual(false);
+            }
         }
 
         public void ClearInput()
@@ -565,32 +608,73 @@ namespace MySecondWorld.UI
         #endregion
 
         #region STT 헬퍼 메서드
+        /// <summary>
+        /// 모바일 친화적 탭-토글 방식: 탭하면 녹음 시작, 다시 탭하면 즉시 전송
+        /// </summary>
+        private void ToggleSTT()
+        {
+            if (_stt == null) return;
+
+            if (_stt.IsListening)
+            {
+                _stt.StopListening();
+                SetSTTVisual(false);
+            }
+            else
+            {
+                StartSTT();
+            }
+        }
+
         private void StartSTT()
         {
-            if (_stt.IsListening) return;   // 이미 녹음 중이면 두 번째 호출은 무시 (PointerDown이 중복 전달돼도 안전)
-            if (!_submitButton.interactable) return; // 응답 생성·재생 중에는 녹음 시작 안 함. 버튼을 회색으로 만들어 막음
-            _sttCts?.Cancel(); // 작업 멈춤
-            _sttCts?.Dispose(); // 리소스 해제
-            // CreateLinkedTokenSource : 두 개의 CancellationToken을 하나로 묶는 것
-            //  - _sttCts.Cancel() 사용자가 대화창 닫음
-            //  - destroyCancellationToken GameObject가 파괴됨 (씬 전환 등)
-            // 둘 중 하나라도 취소되면 _sttCts.Token(ListenAsync의 ct)이 취소
+            if (_stt == null || _stt.IsListening) return;
+            if (!_submitButton.interactable) return; // 응답 생성·재생 중에는 녹음 시작 안 함
+
+            SetSTTVisual(true);
+
+            _sttCts?.Cancel();
+            _sttCts?.Dispose();
             _sttCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
             RecordAndFill(_sttCts.Token).Forget();
         }
 
         private async UniTaskVoid RecordAndFill(CancellationToken ct)
         {
-            var text = await _stt.ListenAsync(ct);
-            if (!string.IsNullOrEmpty(text) && !ct.IsCancellationRequested)
+            try
             {
-                _playerInputField.text = text;
-                // 제출 직전에 한 번 더 버튼 확인 (녹음 중에 응답이 시작된 경우 대비)
-                if (!_submitButton.interactable) return;
-                _submitButton.onClick.Invoke();
+                var text = await _stt.ListenAsync(ct);
+                if (!string.IsNullOrEmpty(text) && !ct.IsCancellationRequested)
+                {
+                    _playerInputField.text = text;
+                    if (_submitButton.interactable)
+                        _submitButton.onClick.Invoke();
+                }
             }
-            _sttCts?.Dispose();
-            _sttCts = null;
+            finally
+            {
+                SetSTTVisual(false);
+                _sttCts?.Dispose();
+                _sttCts = null;
+            }
+        }
+
+        private void SetSTTVisual(bool isListening)
+        {
+            if (_sttButton == null) return;
+
+            var img = _sttButton.GetComponent<Image>();
+            if (img != null)
+            {
+                img.color = isListening ? new Color(1f, 0.45f, 0.45f, 1f) : Color.white;
+            }
+
+            var txt = _sttButton.GetComponentInChildren<TextMeshProUGUI>();
+            if (txt != null)
+            {
+                txt.text = isListening ? "듣는 중" : "음성";
+                txt.color = isListening ? new Color(1f, 0.95f, 0.7f, 1f) : Color.white;
+            }
         }
 
         /// <summary>

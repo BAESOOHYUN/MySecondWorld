@@ -34,6 +34,8 @@ namespace MySecondWorld.EditorTools
         private const string TabInactiveBtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Dark/Btn_MenuButton_Rectangle00_n.png";
         private const string NavyRectBtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Dark/Btn_Rectangle04_Navy.png";
         private const string DarkSquareBtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Dark/Btn_IconButton_Square.png";
+        private const string DarkCircle105BtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Dark/Btn_IconButton_Circle_105.png";
+        private const string DarkCircle90BtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Dark/Btn_IconButton_Circle_90.png";
         private const string YellowBtnPath = "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Button/Button_Demo_Common/Btn_Rectangle00_n_Yellow.png";
 
         // Picto Icons
@@ -59,6 +61,8 @@ namespace MySecondWorld.EditorTools
             var tabInactiveSprite = AssetDatabase.LoadAssetAtPath<Sprite>(TabInactiveBtnPath);
             var navyRectBtnSprite = AssetDatabase.LoadAssetAtPath<Sprite>(NavyRectBtnPath);
             var darkSquareBtnSprite = AssetDatabase.LoadAssetAtPath<Sprite>(DarkSquareBtnPath);
+            var darkCircle105Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(DarkCircle105BtnPath);
+            var darkCircle90Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(DarkCircle90BtnPath);
             var yellowBtnSprite = AssetDatabase.LoadAssetAtPath<Sprite>(YellowBtnPath);
 
             var iconMic = AssetDatabase.LoadAssetAtPath<Sprite>(IconMicPath);
@@ -108,13 +112,22 @@ namespace MySecondWorld.EditorTools
                 }
 
                 // =========================================================================
-                // 1. DialoguePanel (Width: 440, Height: 전체의 92%)
+                // 0. CanvasScaler 설정 (반응형 1920x1080 Match Height)
+                // =========================================================================
+                var scaler = root.GetComponent<CanvasScaler>() ?? root.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+                scaler.matchWidthOrHeight = 1.0f;
+
+                // =========================================================================
+                // 1. DialoguePanel (Width: 660, 1920x1080 기준 34.4%, Height: 전체의 92%)
                 // =========================================================================
                 dialoguePanelTrans.anchorMin = new Vector2(1f, 0.04f);
                 dialoguePanelTrans.anchorMax = new Vector2(1f, 0.96f);
                 dialoguePanelTrans.pivot = new Vector2(1f, 0.5f);
-                dialoguePanelTrans.anchoredPosition = new Vector2(-28f, 0f);
-                dialoguePanelTrans.sizeDelta = new Vector2(440f, 0f);
+                dialoguePanelTrans.anchoredPosition = new Vector2(-32f, 0f);
+                dialoguePanelTrans.sizeDelta = new Vector2(660f, 0f);
 
                 var panelImg = dialoguePanelTrans.GetComponent<Image>();
                 if (panelImg != null && popupFrame != null)
@@ -281,8 +294,8 @@ namespace MySecondWorld.EditorTools
                     scrollTrans.anchorMin = new Vector2(0f, 0f);
                     scrollTrans.anchorMax = new Vector2(1f, 1f);
                     scrollTrans.pivot = new Vector2(0.5f, 0.5f);
-                    scrollTrans.offsetMin = new Vector2(24f, 166f);
-                    scrollTrans.offsetMax = new Vector2(-24f, 0f);
+                    scrollTrans.offsetMin = new Vector2(28f, 104f);
+                    scrollTrans.offsetMax = new Vector2(-28f, 0f);
 
                     var scrollImg = scrollTrans.GetComponent<Image>();
                     if (scrollImg != null && chatFrame != null)
@@ -313,20 +326,42 @@ namespace MySecondWorld.EditorTools
                     }
                 }
 
-                // 4-B. 하단 입력 영역 (높이 60px 큼직한 버튼 3개 + 58px 입력창)
+                // 4-B. 하단 입력 영역 (1단 구성: 452px 입력창 + 12px 여백 + 140px 전송 버튼)
                 var inputTrans = (dialoguePanelTrans.Find("PlayerInputField") ?? chatSectionRect.Find("PlayerInputField")) as RectTransform;
                 var submitTrans = (dialoguePanelTrans.Find("SubmitBtn") ?? chatSectionRect.Find("SubmitBtn")) as RectTransform;
-                var sttTrans = (dialoguePanelTrans.Find("STTBtn") ?? chatSectionRect.Find("STTBtn")) as RectTransform;
-                var ttsStopTrans = (dialoguePanelTrans.Find("TTSStopBtn") ?? chatSectionRect.Find("TTSStopBtn")) as RectTransform;
 
+                // 전송 버튼: 우측 고정 (140 × 64px)
+                if (submitTrans != null)
+                {
+                    submitTrans.SetParent(chatSectionRect, false);
+                    submitTrans.anchorMin = new Vector2(1f, 0f);
+                    submitTrans.anchorMax = new Vector2(1f, 0f);
+                    submitTrans.pivot = new Vector2(1f, 0f);
+                    submitTrans.anchoredPosition = new Vector2(-28f, 20f);
+                    submitTrans.sizeDelta = new Vector2(140f, 64f);
+
+                    var btnImg = submitTrans.GetComponent<Image>();
+                    btnImg.color = Color.white;
+                    if (yellowBtnSprite != null)
+                    {
+                        btnImg.sprite = yellowBtnSprite;
+                        btnImg.type = Image.Type.Sliced;
+                    }
+
+                    var tmp = GetOrCreateCenterTMP(submitTrans, "Text (TMP)", "전송 ↗", 19, fontBold);
+                    tmp.gameObject.SetActive(true);
+                    tmp.color = new Color(0.14f, 0.11f, 0.06f, 1f);
+                }
+
+                // 텍스트 입력창: 좌측부터 전송버튼 앞까지 넉넉하게 확장 (너비 ~452px)
                 if (inputTrans != null)
                 {
                     inputTrans.SetParent(chatSectionRect, false);
                     inputTrans.anchorMin = new Vector2(0f, 0f);
                     inputTrans.anchorMax = new Vector2(1f, 0f);
-                    inputTrans.pivot = new Vector2(0.5f, 0f);
-                    inputTrans.anchoredPosition = new Vector2(0f, 88f);
-                    inputTrans.sizeDelta = new Vector2(-48f, 58f);
+                    inputTrans.pivot = new Vector2(0f, 0f);
+                    inputTrans.anchoredPosition = new Vector2(28f, 20f);
+                    inputTrans.sizeDelta = new Vector2(-208f, 64f); // 좌 28 + 우 180 (140+12+28) = 208
 
                     var inputImg = inputTrans.GetComponent<Image>();
                     if (inputImg != null && innerFrame != null)
@@ -342,22 +377,34 @@ namespace MySecondWorld.EditorTools
                     if (placeholder != null) placeholder.fontSize = 19;
                 }
 
-                // 아랫줄 1번: TTSStopBtn (읽기 중지 -> 스피커 뮤트 아이콘: 60 × 60px 왼쪽 배치)
+                // =========================================================================
+                // 4-C. FloatingAudioHUD (화면 중앙-좌하단 NPC 주변 플로팅 오디오 HUD)
+                // =========================================================================
+                var floatingHudGo = GetOrCreateChild(root.transform, "FloatingAudioHUD");
+                var floatingHudRect = floatingHudGo.GetComponent<RectTransform>();
+                floatingHudRect.anchorMin = new Vector2(0.5f, 0f);
+                floatingHudRect.anchorMax = new Vector2(0.5f, 0f);
+                floatingHudRect.pivot = new Vector2(0.5f, 0f);
+                floatingHudRect.anchoredPosition = new Vector2(-240f, 40f);
+                floatingHudRect.sizeDelta = new Vector2(170f, 90f);
+
+                // 1. TTSStopBtn (음소거 버튼: 지름 56px 원형 버튼)
+                var ttsStopTrans = (dialoguePanelTrans.Find("TTSStopBtn") ?? chatSectionRect.Find("TTSStopBtn") ?? floatingHudRect.Find("TTSStopBtn")) as RectTransform;
                 if (ttsStopTrans != null)
                 {
-                    ttsStopTrans.SetParent(chatSectionRect, false);
-                    ttsStopTrans.anchorMin = new Vector2(0f, 0f);
-                    ttsStopTrans.anchorMax = new Vector2(0f, 0f);
-                    ttsStopTrans.pivot = new Vector2(0f, 0f);
-                    ttsStopTrans.anchoredPosition = new Vector2(24f, 16f);
-                    ttsStopTrans.sizeDelta = new Vector2(60f, 60f);
+                    ttsStopTrans.SetParent(floatingHudRect, false);
+                    ttsStopTrans.anchorMin = new Vector2(0f, 0.5f);
+                    ttsStopTrans.anchorMax = new Vector2(0f, 0.5f);
+                    ttsStopTrans.pivot = new Vector2(0f, 0.5f);
+                    ttsStopTrans.anchoredPosition = new Vector2(0f, 0f);
+                    ttsStopTrans.sizeDelta = new Vector2(56f, 56f);
 
                     var btnImg = ttsStopTrans.GetComponent<Image>();
                     btnImg.color = Color.white;
-                    if (navyRectBtnSprite != null)
+                    if (darkCircle90Sprite != null)
                     {
-                        btnImg.sprite = navyRectBtnSprite;
-                        btnImg.type = Image.Type.Sliced;
+                        btnImg.sprite = darkCircle90Sprite;
+                        btnImg.type = Image.Type.Simple;
                     }
 
                     var oldTmp = ttsStopTrans.GetComponentInChildren<TextMeshProUGUI>();
@@ -369,7 +416,7 @@ namespace MySecondWorld.EditorTools
                     iconRect.anchorMin = new Vector2(0.5f, 0.5f);
                     iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                     iconRect.pivot = new Vector2(0.5f, 0.5f);
-                    iconRect.sizeDelta = new Vector2(30f, 30f);
+                    iconRect.sizeDelta = new Vector2(28f, 28f);
                     iconRect.anchoredPosition = Vector2.zero;
 
                     var iconImg = iconGo.GetComponent<Image>() ?? iconGo.AddComponent<Image>();
@@ -380,22 +427,23 @@ namespace MySecondWorld.EditorTools
                     }
                 }
 
-                // 아랫줄 2번: STTBtn (음성 마이크 -> 118 × 60px 대형 음성 입력 버튼으로 확대!)
+                // 2. STTBtn (음성 마이크 버튼: 지름 76px 대형 원형 버튼, 모바일 터치 최적화)
+                var sttTrans = (dialoguePanelTrans.Find("STTBtn") ?? chatSectionRect.Find("STTBtn") ?? floatingHudRect.Find("STTBtn")) as RectTransform;
                 if (sttTrans != null)
                 {
-                    sttTrans.SetParent(chatSectionRect, false);
-                    sttTrans.anchorMin = new Vector2(0f, 0f);
-                    sttTrans.anchorMax = new Vector2(0f, 0f);
-                    sttTrans.pivot = new Vector2(0f, 0f);
-                    sttTrans.anchoredPosition = new Vector2(92f, 16f);
-                    sttTrans.sizeDelta = new Vector2(118f, 60f);
+                    sttTrans.SetParent(floatingHudRect, false);
+                    sttTrans.anchorMin = new Vector2(0f, 0.5f);
+                    sttTrans.anchorMax = new Vector2(0f, 0.5f);
+                    sttTrans.pivot = new Vector2(0f, 0.5f);
+                    sttTrans.anchoredPosition = new Vector2(74f, 0f);
+                    sttTrans.sizeDelta = new Vector2(76f, 76f);
 
                     var btnImg = sttTrans.GetComponent<Image>();
                     btnImg.color = Color.white;
-                    if (navyRectBtnSprite != null)
+                    if (darkCircle105Sprite != null)
                     {
-                        btnImg.sprite = navyRectBtnSprite;
-                        btnImg.type = Image.Type.Sliced;
+                        btnImg.sprite = darkCircle105Sprite;
+                        btnImg.type = Image.Type.Simple;
                     }
 
                     var iconGo = GetOrCreateChild(sttTrans, "Icon");
@@ -404,8 +452,8 @@ namespace MySecondWorld.EditorTools
                     iconRect.anchorMin = new Vector2(0.5f, 0.5f);
                     iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                     iconRect.pivot = new Vector2(0.5f, 0.5f);
-                    iconRect.sizeDelta = new Vector2(26f, 26f);
-                    iconRect.anchoredPosition = new Vector2(-24f, 0f);
+                    iconRect.sizeDelta = new Vector2(34f, 34f);
+                    iconRect.anchoredPosition = new Vector2(0f, 8f);
 
                     var iconImg = iconGo.GetComponent<Image>() ?? iconGo.AddComponent<Image>();
                     if (iconMic != null)
@@ -414,39 +462,18 @@ namespace MySecondWorld.EditorTools
                         iconImg.color = Color.white;
                     }
 
-                    var txt = GetOrCreateCenterTMP(sttTrans, "Text (TMP)", "음성", 17, fontBold);
+                    var txt = GetOrCreateCenterTMP(sttTrans, "Text (TMP)", "음성", 13, fontBold);
                     txt.gameObject.SetActive(true);
                     txt.color = new Color(0.96f, 0.95f, 0.91f, 1f);
                     var txtRect = txt.rectTransform;
-                    txtRect.anchorMin = new Vector2(0.5f, 0.5f);
-                    txtRect.anchorMax = new Vector2(0.5f, 0.5f);
-                    txtRect.pivot = new Vector2(0.5f, 0.5f);
-                    txtRect.anchoredPosition = new Vector2(18f, 0f);
-                    txtRect.sizeDelta = new Vector2(56f, 32f);
+                    txtRect.anchorMin = new Vector2(0.5f, 0f);
+                    txtRect.anchorMax = new Vector2(0.5f, 0f);
+                    txtRect.pivot = new Vector2(0.5f, 0f);
+                    txtRect.anchoredPosition = new Vector2(0f, 10f);
+                    txtRect.sizeDelta = new Vector2(50f, 18f);
                 }
 
-                // SubmitBtn (전송 ↗: 196 × 60px 피그마 골드 옐로우 버튼)
-                if (submitTrans != null)
-                {
-                    submitTrans.SetParent(chatSectionRect, false);
-                    submitTrans.anchorMin = new Vector2(1f, 0f);
-                    submitTrans.anchorMax = new Vector2(1f, 0f);
-                    submitTrans.pivot = new Vector2(1f, 0f);
-                    submitTrans.anchoredPosition = new Vector2(-24f, 16f);
-                    submitTrans.sizeDelta = new Vector2(196f, 60f);
-
-                    var btnImg = submitTrans.GetComponent<Image>();
-                    btnImg.color = Color.white;
-                    if (yellowBtnSprite != null)
-                    {
-                        btnImg.sprite = yellowBtnSprite;
-                        btnImg.type = Image.Type.Sliced;
-                    }
-
-                    var tmp = GetOrCreateCenterTMP(submitTrans, "Text (TMP)", "전송 ↗", 19, fontBold);
-                    tmp.gameObject.SetActive(true);
-                    tmp.color = new Color(0.14f, 0.11f, 0.06f, 1f);
-                }
+                floatingHudGo.SetActive(false);
 
                 // =========================================================================
                 // 5. MemorySection (호감도 + 첫만남 + KnownFacts 스크롤뷰)
@@ -696,6 +723,7 @@ namespace MySecondWorld.EditorTools
                 // =========================================================================
                 var so = new SerializedObject(dialogueUI);
                 BindField(so, "_canvas", dialoguePanelTrans.gameObject);
+                BindField(so, "_floatingAudioHud", floatingHudGo);
                 BindField(so, "_npcNameText", nameTrans?.GetComponent<TextMeshProUGUI>());
                 BindField(so, "_chatContent", chatSectionRect.Find("Scroll View/Viewport/Content")?.GetComponent<RectTransform>());
                 BindField(so, "_playerInputField", inputTrans?.GetComponent<TMP_InputField>());

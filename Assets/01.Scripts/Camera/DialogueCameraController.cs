@@ -1,3 +1,5 @@
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using Unity.Cinemachine;
 
@@ -40,6 +42,10 @@ namespace MySecondWorld.CameraSystem
         [SerializeField] private float _lateralOffset = 0f;
         [SerializeField] private float _verticalOffset = 0.05f;
 
+        private CinemachineBrain _brain;
+        private bool _isFullyFocused;
+        public bool IsFullyFocused => _isFullyFocused;
+
         private void Awake()
         {
             if (_instance != null && _instance != this)
@@ -60,6 +66,11 @@ namespace MySecondWorld.CameraSystem
 
         private void EnsureCameraSetup()
         {
+            if (_brain == null)
+            {
+                _brain = Object.FindFirstObjectByType<CinemachineBrain>();
+            }
+
             if (_dialogueCamera == null)
             {
                 _dialogueCamera = GetComponentInChildren<CinemachineCamera>();
@@ -79,6 +90,7 @@ namespace MySecondWorld.CameraSystem
         public void FocusOnNPC(Transform npcTransform, Transform playerTransform = null)
         {
             if (npcTransform == null) return;
+            _isFullyFocused = false;
             EnsureCameraSetup();
 
             // 1. 머리/상체 위치 계산 (발끝 메쉬 오브젝트(로컬 0,0,0) 오검색 방지 및 높이 1.2m 보정)
@@ -143,12 +155,65 @@ namespace MySecondWorld.CameraSystem
 
         public void ReleaseFocus()
         {
+            _isFullyFocused = false;
             if (_dialogueCamera == null) return;
 
             _dialogueCamera.Priority = _inactivePriority;
-            _dialogueCamera.gameObject.SetActive(false);
+            DisableDialogueCameraAfterBlendAsync().Forget();
 
-            Debug.Log("[DialogueCameraController] NPC 대화 카메라 해제 -> 원래 3인칭 뷰로 복귀");
+            Debug.Log("[DialogueCameraController] NPC 대화 카메라 해제 -> 원래 3인칭 뷰로 부드럽게 복귀 시작");
+        }
+
+        private async UniTaskVoid DisableDialogueCameraAfterBlendAsync()
+        {
+            await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate);
+            if (_brain != null)
+            {
+                float elapsed = 0f;
+                while (_brain.IsBlending && elapsed < 2.5f)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                    elapsed += Time.deltaTime;
+                }
+            }
+
+            if (_dialogueCamera != null && _dialogueCamera.Priority == _inactivePriority)
+            {
+                _dialogueCamera.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// 카메라가 NPC 클로즈업 위치로 완전히 이동(Cinemachine Blend)할 때까지 대기합니다.
+        /// 블렌딩이 진행 중인 동안에는 UI를 띄우지 않도록 제어하는 데 사용됩니다.
+        /// </summary>
+        public async UniTask WaitForFocusCompleteAsync(CancellationToken ct = default)
+        {
+            if (_dialogueCamera == null || !_dialogueCamera.gameObject.activeSelf)
+            {
+                _isFullyFocused = true;
+                return;
+            }
+
+            EnsureCameraSetup();
+
+            // 최소 1~2 프레임 대기하여 Cinemachine LateUpdate가 블렌드를 시작하도록 보장
+            await UniTask.Yield(PlayerLoopTiming.LastPostLateUpdate, ct);
+
+            if (_brain != null)
+            {
+                float elapsed = 0f;
+                const float timeout = 2.5f;
+
+                while (_brain.IsBlending && elapsed < timeout && !ct.IsCancellationRequested)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update, ct);
+                    elapsed += Time.deltaTime;
+                }
+            }
+
+            _isFullyFocused = true;
+            Debug.Log("[DialogueCameraController] NPC 대화 카메라 클로즈업 도착 완료");
         }
 
         private Transform FindBoneRecursive(Transform parent, string boneName)
