@@ -7,6 +7,8 @@ using MySecondWorld.Network;
 
 namespace MySecondWorld.UI
 {
+    using Inventory = Cleverous.VaultInventory.Inventory;
+
     // CombatHUDCanvas/PlayerHUD/PlayerInfo에 붙는다. 로컬 플레이어 스폰 시 얼굴을 한 번 캡처한다.
     public class PlayerHUDController : MonoBehaviour
     {
@@ -15,8 +17,15 @@ namespace MySecondWorld.UI
         [SerializeField] private int _portraitSize = 256;
         [SerializeField] private float _faceHeight = 1.6f;
         [SerializeField] private float _distance = 0.6f;
+        
+        [Header("포션 퀵슬롯")]
+        [SerializeField] private Button _potionButton;
+        [SerializeField] private TMP_Text _potionCountText;
 
+        private PlayerHealthState _player;   // 이벤트를 구독해 둔 내 캐릭터
+        private Inventory _inventory;        // 이벤트를 구독해 둔 내 가방
         private RenderTexture _portraitRT;
+
 
         private void Awake()
         {
@@ -27,6 +36,8 @@ namespace MySecondWorld.UI
                 var userObj = transform.Find("UserName");
                 if (userObj != null) _usernameText = userObj.GetComponent<TextMeshProUGUI>();
             }
+
+            if (_potionButton != null) _potionButton.onClick.AddListener(OnPotionClicked);
         }
 
         private void Start()
@@ -38,16 +49,24 @@ namespace MySecondWorld.UI
         {
             MySecondWorld.Network.NetworkCharacterAppearance.LocalAppearanceReady += HandleAppearanceReady;
             UpdateUsername();
+
+            PlayerHealthState.LocalReady += BindPlayer;
+            if (PlayerHealthState.Local != null) BindPlayer(PlayerHealthState.Local);
+            RefreshPotionButton();
         }
 
         private void OnDisable()
         {
             MySecondWorld.Network.NetworkCharacterAppearance.LocalAppearanceReady -= HandleAppearanceReady;
+
+            PlayerHealthState.LocalReady -= BindPlayer;
+            UnbindPlayer();
         }
 
         private void OnDestroy()
         {
             if (_portraitRT != null) _portraitRT.Release();
+            if (_potionButton != null) _potionButton.onClick.RemoveListener(OnPotionClicked);
         }
 
         public void UpdateUsername()
@@ -79,5 +98,44 @@ namespace MySecondWorld.UI
             if (local != null)
                 PortraitCapture.Instance?.Capture(local.Anchor, _portraitRT, _faceHeight, _distance);
         }
+
+        #region 포션 퀵슬롯
+
+        private void BindPlayer(PlayerHealthState player)
+        {
+            UnbindPlayer();
+            _player = player;
+            _player.HPChanged += RefreshPotionButton;
+            if (_player.TryGetComponent(out _inventory))
+                _inventory.OnChanged += HandleInventoryChanged;
+            RefreshPotionButton();
+        }
+
+        private void UnbindPlayer()
+        {
+            if (_player != null) _player.HPChanged -= RefreshPotionButton;
+            if (_inventory != null) _inventory.OnChanged -= HandleInventoryChanged;
+            _player = null;
+            _inventory = null;
+        }
+
+        private void HandleInventoryChanged(int slotIndex) => RefreshPotionButton();
+
+        // 살아 있음 + HP가 덜 참 + 1개 이상일 때만 누를 수 있다
+        private void RefreshPotionButton()
+        {
+            int potions = LocalItemCounter.Count(item => item.HealAmount > 0f);
+            if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
+            if (_potionButton != null)
+                _potionButton.interactable = _player != null && _player.CurrentHP > 0f
+                                            && _player.CurrentHP < _player.MaxHP && potions > 0;
+        }
+
+        private void OnPotionClicked()
+        {
+            if (_player != null && _player.TryGetComponent(out NetworkInventoryActions actions))
+                actions.UseHealItem();
+        }
+        #endregion
     }
 }

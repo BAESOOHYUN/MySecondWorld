@@ -70,6 +70,7 @@ namespace MySecondWorld.Network
         public void TradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
             => CmdTradeItem(payItemDbKey, receiveItemDbKey, payInventorySlotIndex, shopNetId);
         public void UseItem(int slotIndex) => CmdUseItem(slotIndex);
+        public void UseHealItem() => CmdUseHealItem();
 
         #endregion
 
@@ -169,6 +170,14 @@ namespace MySecondWorld.Network
 
             TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
             TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
+        }
+
+        // 퀵슬롯: 가방의 첫 회복 포션을 내가 먹는다
+        [Command]
+        private void CmdUseHealItem()
+        {
+            if (TryGetComponent(out IHealable healable))   // 회복 대상 = 플레이어 자신
+                TryUseHealItemOn(healable);                // 풀피·사망이면 소모 안 됨
         }
 
         #endregion
