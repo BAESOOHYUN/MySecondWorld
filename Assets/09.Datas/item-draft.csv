@@ -111,8 +111,8 @@ SM_Item_Dish_07,FantasyKingdomItems,접시 7,Generic,Misc,Common,,Material,,,,,,
 SM_Item_Envelope_01,FantasyKingdomItems,편지 봉투,Generic,Misc,Common,,Material,,,,,,,,,,,,편지 봉투.,,FALSE
 SM_Item_Eye_01,FantasyKingdomItems,마법의 눈,Generic,Misc,Common,,Material,,,,,,,,,,,,마법의 눈.,,FALSE
 SM_Item_Eye_Straight_01,FantasyKingdomItems,눈 지팡이,Generic,Misc,Common,,Material,,,,,,,,,,,,눈 지팡이.,,FALSE
-SM_Item_Feather_01,FantasyKingdomItems,깃털,Generic,Misc,Common,,Material,,,,,,,,,,,,깃털.,,FALSE
-SM_Item_Feather_02,FantasyKingdomItems,깃털 2,Generic,Misc,Common,,Material,,,,,,,,,,,,깃털 2.,,FALSE
+SM_Item_Feather_01,FantasyKingdomItems,불사조 깃털,Consumable,Misc,Common,,Consumable,,,,,,,,,,,,행동 불능이 된 대상을 1회 부활 시킬 수 있다.,,TRUE
+SM_Item_Feather_02,FantasyKingdomItems,불사조의 깃털(파티),Consumable,Misc,Common,,Consumable,,,,,,,,,,,,행동 불능이 된 파티원 전원을 1회 부활 시킬 수 있다.,,TRUE
 SM_Item_Feather_Pen_01,FantasyKingdomItems,깃털 펜,Generic,Misc,Common,,Material,,,,,,,,,,,,깃털 펜.,,FALSE
 SM_Item_Feather_Pen_02,FantasyKingdomItems,깃털 펜 2,Generic,Misc,Common,,Material,,,,,,,,,,,,깃털 펜 2.,,FALSE
 SM_Item_File_01,FantasyKingdomItems,줄,Generic,Tool,Common,,Tool,,,,,,,,,,,,줄. 흔한 도구.,,TRUE

@@ -20,6 +20,11 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a58a0b4bd68c20343b2ecc2143a2db4d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Feather_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: b5fd3eeaec9edba4789338aafabe2a54
     m_Address: Assets/08.Atlas/ItemsThumbnails Sprite Atlas.spriteatlas
     m_ReadOnly: 0
