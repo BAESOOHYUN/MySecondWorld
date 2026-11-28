@@ -71,7 +71,6 @@ namespace MySecondWorld.Combat.Player
         #region Private Fields
 
         private Health _health;
-        private ServerZoneService _zoneService;
         private UniTaskCompletionSource _deathAnimationTcs;
         private float _lastHitTime = -999f;
         private bool _isStunned;
@@ -85,6 +84,8 @@ namespace MySecondWorld.Combat.Player
         public float MaxHP => _maxHP;
         public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
         public bool IsStunned => _isStunned;
+        // 서버의 GameNetworkManager가 가진 서비스. 서버에서 실행되는 [Command] 안에서만 쓴다
+        private ServerZoneService ZoneService => (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
         public event Action HPChanged;
         public event Action OnLocalDied;
         public event Action OnLocalRespawned;
@@ -112,14 +113,6 @@ namespace MySecondWorld.Combat.Player
             _health = GetComponent<Health>();
             _maxHP = _health.MaxHP;
             _currentHP = _health.CurrentHP;
-
-            // [Inject] 대신 여기서 꺼내는 이유 —
-            // ServerZoneService는 서버에만 있는데(GameNetworkManager.OnStartServer에서 new),
-            // PlayerScope는 서버·클라이언트 양쪽에서 만들어진다.
-            // 클라에서 없는 걸 요구하면 스코프가 통째로 깨진다.
-            // OnStartServer는 서버 전용 훅이라 이 줄에선 반드시 존재한다.
-            _zoneService = (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
-
             _health.OnDamaged += HandleDamaged;
             _health.OnDied += HandleDied;
         }
@@ -355,12 +348,17 @@ namespace MySecondWorld.Combat.Player
         {
             if (!_health.IsDead) return; // 살아있는데 리스폰 요청은 무시(조작 방지)
 
+            // 제자리 부활은 부활 아이템 1개가 든다
+            if (!toTown && !(TryGetComponent(out NetworkInventoryActions inventory) && inventory.TryConsumeReviveItem()))
+            {
+                TargetShowDeathScreen(); // 거절: 버튼을 다시 누를 수 있게 화면 갱신
+                return;
+            }
+
             _health.ReviveFull();
             _currentHP = _health.CurrentHP;
             // 1. 스폰 구역으로 텔레포트 (마을 부활 여부 전달)
-            if (_zoneService == null)
-                _zoneService = (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
-            _zoneService?.RespawnPlayer(connectionToClient, toTown);
+            ZoneService?.RespawnPlayer(connectionToClient, toTown);
             // 2. 물리 엔진에 텔레포트 위치 즉시 반영 (1프레임 간극 방지)
             Physics.SyncTransforms();
             // 3. 콜라이더 및 이동 락 해제
@@ -389,10 +387,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdRequestEscape()
         {
-            if (_zoneService == null)
-                _zoneService = (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
-
-            _zoneService?.RespawnPlayer(connectionToClient, toTown: true);
+            ZoneService?.RespawnPlayer(connectionToClient, toTown: true);
             Physics.SyncTransforms();
             if (_playerCollider != null) _playerCollider.enabled = true;
             if (_movement != null) _movement.MovementLocked = false;
@@ -405,11 +400,7 @@ namespace MySecondWorld.Combat.Player
         {
             var manager = NetworkManager.singleton as GameNetworkManager;
             if (manager == null) return;
-
-            if (_zoneService == null)
-                _zoneService = manager.ZoneService;
-
-            _zoneService?.TeleportToPoint(connectionToClient, manager.npcTeleportPoint, manager.defaultSubScene);
+            ZoneService?.TeleportToPoint(connectionToClient, manager.npcTeleportPoint, manager.defaultSubScene);
         }
 
         #endregion

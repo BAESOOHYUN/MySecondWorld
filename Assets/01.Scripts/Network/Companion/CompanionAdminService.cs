@@ -52,13 +52,17 @@ namespace MySecondWorld.Network.Companion
                 serverState.DebugKill();
         }
 
-        // F11 디버그 키 — 부활(생사만 되돌림)
+        // 부활: 죽은 컴패니언이 있고, 부활 아이템이 있을 때만
         public void Revive(NetworkConnectionToClient conn)
         {
-            if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
-            if (session.companionIdentity == null) return;
-            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
-                serverState.Revive(conn.identity.transform.position);
+            if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;  // 세션(서버가 가진 접속자 정보)이 없는 접속이면 무시
+            if (session.companionIdentity == null) return; // 컴패니언을 소환하지 않은 상태
+            if (!session.companionIdentity.TryGetComponent(out ICompanionServerState serverState)) return;  // 컴패니언에게서 생사를 다루는 컴포넌트를 못 찾음
+            if (serverState.IsAlive) return;  // 이미 살아 있음. 아이템이 낭비되지 않게 소모보다 먼저 검사한다
+            if (!conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions)) return;  // 플레이어에게 가방 담당 컴포넌트가 없음
+            if (!inventoryActions.TryConsumeReviveItem()) return;  // 부활 아이템이 없음. 있으면 이 줄에서 1개가 소모된다
+
+            serverState.Revive(conn.identity.transform.position); // 플레이어 곁에서 부활
         }
 
         // 초상화 클릭 소환해제: 남은 HP와 사망 여부를 세션에 적고 오브젝트를 지운다.

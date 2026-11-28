@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.UI
@@ -9,6 +10,7 @@ namespace MySecondWorld.UI
         [SerializeField] private GameObject _panel;
         [SerializeField] private Button _respawnButton;     // 제자리 부활
         [SerializeField] private Button _townRespawnButton; // 마을 부활
+        [SerializeField] private TMP_Text _reviveCountText; // 부활 아이템 개수
 
         private Canvas _canvas;
 
@@ -62,6 +64,7 @@ namespace MySecondWorld.UI
         {
             if (_canvas != null) _canvas.enabled = true;
             if (_panel != null) _panel.SetActive(true);
+            SetButtonsInteractable(true); // 화면이 뜰 때 개수를 다시 센다
         }
 
         private void HidePanel()
@@ -85,7 +88,10 @@ namespace MySecondWorld.UI
 
         private void SetButtonsInteractable(bool interactable)
         {
-            if (_respawnButton != null) _respawnButton.interactable = interactable;
+            int revives = LocalItemCounter.Count(item => item.CanRevive);
+            if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
+            // 제자리 부활은 아이템이 있어야 누를 수 있다
+            if (_respawnButton != null) _respawnButton.interactable = interactable && revives > 0;
             if (_townRespawnButton != null) _townRespawnButton.interactable = interactable;
         }
     }

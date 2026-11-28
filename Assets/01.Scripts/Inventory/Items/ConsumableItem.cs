@@ -9,6 +9,7 @@ namespace MySecondWorld.Inventory.Items
     {
         public AudioClip ConsumeSound;
         public float HealAmount; // (즉시 회복, 스탯 아님)
+        public bool CanRevive; // 부활 아이템이면 체크
         public List<StatModifier> BuffStats = new List<StatModifier>();
         public float BuffDuration; // (사용 시 일정 시간 버프)
 

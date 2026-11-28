@@ -24,6 +24,8 @@ namespace MySecondWorld.UI
         [Header("포션·부활 버튼")]
         [SerializeField] private Button _potionButton;
         [SerializeField] private TMP_Text _potionCountText;
+        [SerializeField] private Button _reviveButton;
+        [SerializeField] private TMP_Text _reviveCountText;
 
         private CompanionServerState _companion; // 이벤트를 구독해 둔 컴패니언
         private Inventory _inventory;            // 이벤트를 구독해 둔 내 가방
@@ -80,6 +82,9 @@ namespace MySecondWorld.UI
 
         // 포션
         public void OnPotionClicked() => WithLocalPlayer(c => c.RequestUsePotion());
+
+        // 부활
+        public void OnReviveClicked() => WithLocalPlayer(c => c.RequestRevive());
 
         // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 컴패니언이 없으면 영입(재소환 포함), 있으면 해제(서버가 Destroy).
         public void OnSummonToggleClicked()
@@ -200,6 +205,7 @@ namespace MySecondWorld.UI
         private void RefreshButtons()
         {
             RefreshPotionButton();
+            RefreshReviveButton();
         }
 
         // 포션: 소환됨 + 살아 있음 + HP가 덜 참 + 1개 이상
@@ -211,6 +217,16 @@ namespace MySecondWorld.UI
                 _potionButton.interactable = _companion != null && _companion.IsAlive
                                             && _companion.CurrentHP > 0f && _companion.CurrentHP < _companion.MaxHP
                                             && potions > 0;
+        }
+
+        // 부활: 소환됨 + 죽어 있음 + 1개 이상
+        private void RefreshReviveButton()
+        {
+            int revives = LocalItemCounter.Count(item => item.CanRevive);
+            if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
+            if (_reviveButton != null)
+                _reviveButton.interactable = _companion != null && !_companion.IsAlive
+                                            && revives > 0;
         }
 
         #endregion

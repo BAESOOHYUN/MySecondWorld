@@ -165,6 +165,7 @@ namespace MySecondWorld.Network
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
             var stack = _inventory.Get(slotIndex);
             if (stack?.Source is not ConsumableItem consumable) return;
+            if (consumable.CanRevive) return;        // 부활 아이템은 부활 버튼으로만 쓴다
 
             TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
             TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
@@ -267,6 +268,20 @@ namespace MySecondWorld.Network
             return false; // 회복 아이템이 없음
         }
 
+
+        // 부활 아이템 1개를 소모한다. false면 아이템이 없으니 부활시키면 안 된다
+        [Server]
+        public bool TryConsumeReviveItem()
+        {
+            if (_inventory == null || _useInventory == null) return false;
+
+            for (int i = 0; i < _inventory.MaxSlots; i++)
+            {
+                if (_inventory.Get(i)?.Source is ConsumableItem consumable && consumable.CanRevive)
+                    return TryConsume(consumable, null); // 회복량이 0이라 대상은 필요 없다
+            }
+            return false; // 회복 아이템이 없음
+        }
 
         // 플레이어·컴패니언 공용: 회복 → 성공했을 때만 1개 소모 → 빈 칸 메우기
         [Server]
