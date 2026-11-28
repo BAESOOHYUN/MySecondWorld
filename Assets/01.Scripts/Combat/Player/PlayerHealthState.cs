@@ -43,6 +43,9 @@ namespace MySecondWorld.Combat.Player
 
         #region Inspector Fields
 
+        [Header("스탯")]
+        [SerializeField] private PlayerCombatStatsSO _stats;
+
         [Header("사망 처리")]
         [SerializeField] private MovementController _movement;
         [SerializeField] private NetworkAnimator _networkAnimator;
@@ -77,7 +80,7 @@ namespace MySecondWorld.Combat.Player
 
         #region Properties & Events
 
-        public Transform Anchor => transform;      // 화면 고정 바에서는 안 쓰이지만 계약이라 채운다
+        public Transform Anchor => transform;      // IHealthView 구현체. 화면 고정 바에서는 안 쓰이지만 계약이라 채운다
         public float CurrentHP => _currentHP;
         public float MaxHP => _maxHP;
         public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
@@ -90,14 +93,20 @@ namespace MySecondWorld.Combat.Player
 
         #region Unity Lifecycle & Network Callbacks
 
+        // Awake()는 서버와 클라이언트 모두에서 실행됨
         private void Awake()
         {
             if (_animator == null) _animator = GetComponentInChildren<Animator>();
             if (_playerCollider == null) _playerCollider = GetComponent<Collider>();
             if (_movement == null) _movement = GetComponent<MovementController>();
             if (_health == null) _health = GetComponent<Health>();
+            if (_stats != null)
+                _health.Initialize(_stats.MaxHP);
+            else
+                Debug.LogError("PlayerCombatStatsSO가 비어 있음", this);
         }
 
+        // OnStartServer()는 Awake 뒤라 바뀐 값이 동기화 됨
         public override void OnStartServer()
         {
             _health = GetComponent<Health>();

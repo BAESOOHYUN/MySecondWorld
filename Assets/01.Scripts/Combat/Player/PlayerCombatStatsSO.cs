@@ -15,6 +15,9 @@ namespace MySecondWorld.Combat.Player
     {
         #region Inspector
 
+        [Header("체력")]
+        [SerializeField] private float _maxHP = 200f;
+
         [Header("근접 판정")]
         [SerializeField] private float _attackRadius = 1.5f; // 공격 반경
 
@@ -64,6 +67,8 @@ namespace MySecondWorld.Combat.Player
         #endregion
 
         #region Property
+
+        public float MaxHP => _maxHP;
         public float AttackRadius => _attackRadius;
         public float MeleeFacingRange => _meleeFacingRange;
         public float UnarmedAttack => _unarmedAttack;
