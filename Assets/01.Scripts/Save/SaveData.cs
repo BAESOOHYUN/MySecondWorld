@@ -8,6 +8,8 @@ namespace MySecondWorld.Save
     {
         public string[] lastSceneNames;
         public Vector3 lastPosition;
+        public bool hasPlayerHP; // HP를 저장한 적 있는가 (옛 세이브는 false → 풀피)
+        public float playerHP;   // 0이면 죽은 채로 끊은 것
 
         // 컴패니언
         public string[] recruitedCompanionIds;

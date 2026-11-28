@@ -15,7 +15,7 @@ namespace MySecondWorld.Combat.Player
     /// </summary>
     [RequireComponent(typeof(Health))]
     [DisallowMultipleComponent]
-    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable
+    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable, ISavableHealth
     {
         #region Constants & Statics
 
@@ -246,6 +246,16 @@ namespace MySecondWorld.Combat.Player
             return true;
         }
 
+
+        // 접속할 때 저장해 둔 HP를 되돌려 넣는다
+        [Server]
+        public void RestoreHP(float hp)
+        {
+            _health.SetCurrentHP(hp);
+            _currentHP = _health.CurrentHP; // 클라 HP바에 동기화
+            if (_health.IsDead) EnterDeadState(); // 죽은 채로 끊었으면 다시 사망 상태로
+        }
+
         #endregion
 
         #region 사망 시퀀스
@@ -265,13 +275,21 @@ namespace MySecondWorld.Combat.Player
         [Server]
         private void HandleDied()
         {
+            RpcPlayDeathVfx(transform.position);  // 이펙트는 실제로 죽는 순간에만
+            EnterDeadState();
+        }
+
+        // HP가 0이 된 뒤의 처리: 이동·충돌 막기 → 사망 모션 → 사망 화면
+        // 전투 중 사망(HandleDied)과 죽은 채 접속(RestoreHP) 둘 다 여기를 거친다
+        [Server]
+        private void EnterDeadState()
+        {
             if (_movement != null) _movement.MovementLocked = true;
             if (_playerCollider != null) _playerCollider.enabled = false;
-            RpcPlayDeathVfx(transform.position);
             PlayDeathSequence().Forget();
         }
 
-        [ClientRpc]
+       [ClientRpc]
         private void RpcPlayDeathVfx(Vector3 position)
         {
             if (_vfxDefaults == null || _vfxDefaults.DeathVfxPrefab == null) return;

@@ -8,9 +8,10 @@ using Mirror;
 using Cleverous.VaultInventory;
 using Cleverous.VaultSystem;
 using MySecondWorld.Save;
-using MySecondWorld.Combat.Companion;
 using MySecondWorld.Customization;
+using MySecondWorld.Combat.Companion;
 using MySecondWorld.Network.Companion;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network
 {
@@ -229,7 +230,7 @@ namespace MySecondWorld.Network
             GameObject player = MySecondWorld.Network.Player.PlayerFactory.Create(_manager.playerPrefab, spawnPos, Quaternion.identity);
             if (player == null)
                 return;
-            
+
             if (!session.isNewPlayer && player.TryGetComponent(out NetworkCharacterAppearance appearance))
             {
                 var saved = _saveManager.Load(session.playerId);
@@ -253,6 +254,7 @@ namespace MySecondWorld.Network
                 RestoreInventory(conn, session);
                 RestoreEquippedPartSlots(conn, session); // 인벤토리가 채워진 뒤여야 칸 번호 번역이 맞는다
                 RestoreUnlockedKeys(conn, session);      // 도감을 복원한다.
+                RestorePlayerHP(conn, session);          // HP를 복원한다.
             }
 
             // 신규 플레이어는 시작 골드 지급 후, 기존 플레이어는 세이브 복원 후에 해금 목록 전체를 클라에 처음 보낸다.
@@ -295,7 +297,7 @@ namespace MySecondWorld.Network
             else
             {
                 // session.roomId는 Guid.Empty 그대로 — 던전 방이 아니니까
-                conn.GetPlayerComponent<NetworkMatch>().matchId 
+                conn.GetPlayerComponent<NetworkMatch>().matchId
                     = SceneMatchId.GetMatchIdFromScene(session.currentScene);
                 conn.GetPlayerComponent<RoomIdDisplay>()?.SetRoom(Guid.Empty, session.currentScene);
             }
@@ -374,7 +376,7 @@ namespace MySecondWorld.Network
             bool alreadyRecruited = session.recruitedCompanionIds != null &&
                                     Array.IndexOf(session.recruitedCompanionIds, companionId) >= 0;
             SpawnCompanionFor(session, conn, speciesPrefab);
-            if (!alreadyRecruited) 
+            if (!alreadyRecruited)
                 session.companionAlive = true;
 
             session.companionPresent = true;
@@ -457,7 +459,7 @@ namespace MySecondWorld.Network
                 };
             }
             // [송신: 서버 → 클라] 요청한 클라(conn)에게만 대화 기록을 답장
-            conn.Send(new NpcMemoryResponseMessage{ memory = memory });
+            conn.Send(new NpcMemoryResponseMessage { memory = memory });
         }
 
         // [수신: 클라 → 서버] 클라가 보낸 NpcMemoryAppendMessage를 서버가 받는 핸들러
@@ -480,17 +482,17 @@ namespace MySecondWorld.Network
             if (!memories.TryGetValue(msg.npcKey, out var memory))  // 처음 보는 NPC면
             {
                 if (memories.Count >= MaxNpcKeys) return;           // 이미 64명이면 새 NPC는 받지 않음
-                memory = new NpcMemorySave 
+                memory = new NpcMemorySave
                 {
                     npcKey = msg.npcKey,                            // 새 NPC의 빈 기억(요약 필드는 기본값 0/빈 값) — 아래에서 대화를 채운 뒤 memories에 넣는다
                     dialogue = Array.Empty<NpcDialoguePairSave>()
-                };              
+                };
             }
 
             // 배열(dialogue)은 Add/RemoveAt이 안 되므로 List로 복사해 고친 뒤, 끝에서 다시 배열로 바꿔 넣는다
             // list = 서버가 들고 있는 "이 플레이어와 이 NPC의 대화 기록"
             var list = new List<NpcDialoguePairSave>(memory.dialogue ?? Array.Empty<NpcDialoguePairSave>());
-            
+
             // msg.pair는 클라가 방금 보낸 새 대화 한 쌍
             // 이미 저장된 pairId면 건너뛰어 중복 저장을 막는다
             if (!list.Exists(p => p.pairId == msg.pair.pairId))
@@ -616,11 +618,14 @@ namespace MySecondWorld.Network
                     var prev = _saveManager.Load(session.playerId);                   // 서버 디스크의 지난번 세이브 전체(없으면 null)
                     bool hadSaved = prev?.hasAppearance ?? false;                     // 그 prev 중 외형이 예전 디스크 세이브에 있었는지만 뽑은 bool
                     bool hasCurrent = BuildAppearanceSave(conn, out var currentApp);  // 지금 떠있는 서버 메모리에 외형이 있는지
+                    float? currentHP = BuildHPSave(conn);
 
                     _saveManager.Save(session.playerId, new SaveData
                     {
                         lastSceneNames = new string[] { session.currentScene },
                         lastPosition = posToSave,
+                        hasPlayerHP = currentHP.HasValue || (prev?.hasPlayerHP ?? false),
+                        playerHP = currentHP ?? prev?.playerHP ?? 0f,
                         recruitedCompanionIds = session.recruitedCompanionIds,
                         companionAlive = session.companionAlive,
                         companionPresent = session.companionPresent,
@@ -653,6 +658,15 @@ namespace MySecondWorld.Network
 
             if (count > 0)
                 Debug.Log($"[Save] 주기 저장 {count}명");
+        }
+
+        // 저장할 HP (죽었으면 0). 못 읽으면 null → 이전 세이브 값을 유지
+        private float? BuildHPSave(NetworkConnectionToClient conn)
+        {
+            if (conn.identity == null || !conn.identity.TryGetComponent(out ISavableHealth health))
+                return null; // 못 읽으면 이전 세이브 값을 유지
+
+            return health.CurrentHP;
         }
 
         // 인벤토리를 읽어 InventorySlotSave[] 를 돌려줌
@@ -775,6 +789,14 @@ namespace MySecondWorld.Network
             if (loaded == null) return;
             conn.GetPlayerComponent<NetworkCharacterAppearance>()?.
                 ServerRestoreUnlockedKeys(loaded.Value.unlockedItemDbKeys);// null(옛 세이브)이면 함수가 알아서 건너뜀
+        }
+
+        private void RestorePlayerHP(NetworkConnectionToClient conn, PlayerSession session)
+        {
+            if (conn.identity == null || !conn.identity.TryGetComponent(out ISavableHealth health)) return;
+            var loaded = _saveManager.Load(session.playerId);
+            if (loaded?.hasPlayerHP != true) return; // HP 기록 없음 → 풀피 유지
+            health.RestoreHP(loaded.Value.playerHP);
         }
 
         // 저장할 때의 칸 번호를 복원 후의 칸 번호로 바꾼다.(-1은 그대로 -1)
