@@ -50,6 +50,7 @@ namespace MySecondWorld.Combat.Monster
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         private static readonly int IsMoving = Animator.StringToHash(nameof(IsMoving));
         // (만약 나중에 float Speed를 사용한다면: private static readonly int Speed = Animator.StringToHash("Speed");)
+        private const float TokenWaitDistance = 4f; // 토큰이 없을 때 대기하는 거리
 
         #endregion
 
@@ -519,10 +520,22 @@ namespace MySecondWorld.Combat.Monster
                     _target = nearest;
             }
 
-            _agent.SetDestination(_target.position);
             float distance = Vector3.Distance(transform.position, _target.position);
-            if (distance <= _stats.AttackRange)
+            bool hasToken = HasAttackToken();
+
+            // 토큰이 없으면 거리를 두고 바라보며 대기
+            if (!hasToken && distance <= TokenWaitDistance)
+            {
+                _agent.isStopped = true;
+                RotateTowardsTarget();
+                return;
+            }
+            _agent.isStopped = false;
+            _agent.SetDestination(_target.position);
+
+            if (hasToken && distance <= _stats.AttackRange)
                 SafeFire(MonsterTrigger.TargetInRange);
+
         }
 
         private void UpdateAttack()
@@ -547,6 +560,13 @@ namespace MySecondWorld.Combat.Monster
                 var nearest = ChooseNearestTarget();
                 if (nearest != null && nearest != _target)
                     _target = nearest;
+            }
+
+            // 대상을 바꿨는데 토큰이 없으면 대기로 돌아간다.
+            if (!HasAttackToken())
+            {
+                SafeFire(MonsterTrigger.TargetOutOfRange);
+                return;
             }
 
             float distance = Vector3.Distance(transform.position, _target.position);
@@ -971,7 +991,13 @@ namespace MySecondWorld.Combat.Monster
 
 
         // 그냥 발동만 시키고 잊어도 되는 경우(공격류)용 — FaceTarget()이 이미 isStopped를 관리해주기 때문에 별도 뒤처리 불필요.
-        protected void LockUntilAnimationFinishes() => WaitForCurrentAnimationToFinish().Forget();
+        protected void LockUntilAnimationFinishes() => AttackThenReturnToken().Forget();
+
+        private async UniTaskVoid AttackThenReturnToken()
+        {
+            await WaitForCurrentAnimationToFinish();
+            ReturnAttackToken();
+        }
 
         #endregion
 
@@ -988,6 +1014,35 @@ namespace MySecondWorld.Combat.Monster
         protected virtual void OnIdleUpdate() { }
         protected virtual void OnEnterIdle() { }
         protected virtual void OnPlayerFirstDetected() { }
+
+        // 토큰이 있어야 공격할 수 있는 몬스터인가?
+        // 원거리 몹은 후퇴 동작이 막히지 않도록 토큰 제도에서 뺀다.
+        // false는 "공격 금지"가 아니라 "토큰 없이 공격해도 된다"는 뜻
+        // 근접	true	토큰을 받아야 공격
+        // 원거리	false	토큰 없이 공격
+        // 보스	false (BossAI에서 override)	토큰 없이 공격
+        protected virtual bool UsesAttackToken => _stats is not RangedMonsterStatsSO;
+
+        public bool IsEngaging(Transform target) => isActiveAndEnabled && !_health.IsDead && _target == target &&
+            (_stateMachine.State == MonsterState.Chase || _stateMachine.State == MonsterState.Attack);
+
+        private bool HasAttackToken()
+        {
+            if (!UsesAttackToken) return true; // 토큰이 필요 없으면 바로 통과
+
+            // 아직 휘두를 수 없으면 토큰을 요청하지 않는다.
+            if (_skillSelector is MeleeMobSkillSelector melee && !melee.IsReady) return false;
+
+            if (!_target.TryGetComponent(out AttackTokenPool pool))
+                pool = _target.gameObject.AddComponent<AttackTokenPool>();
+            return pool.TryAcquire(this);
+        }
+
+        private void ReturnAttackToken()
+        {
+            if (_target != null && _target.TryGetComponent(out AttackTokenPool pool))
+                pool.Release(this);
+        }
 
         #endregion
     }

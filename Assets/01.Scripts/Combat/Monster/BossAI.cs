@@ -236,6 +236,8 @@ namespace MySecondWorld.Combat.Monster
             PlayTauntSequence().Forget();
         }
 
+        protected override bool UsesAttackToken => false;
+
         private async UniTaskVoid PlayTauntSequence()
         {
             _agent.updateRotation = false;

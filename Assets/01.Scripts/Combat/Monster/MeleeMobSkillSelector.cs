@@ -9,6 +9,8 @@ namespace MySecondWorld.Combat.Monster
     {
         private readonly float _cooldown;
         private float _nextAttackTime;
+        public bool IsReady => Time.time >= _nextAttackTime;
+
 
         public MeleeMobSkillSelector(float cooldown)
         {
