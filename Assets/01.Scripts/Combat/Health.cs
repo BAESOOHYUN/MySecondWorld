@@ -9,7 +9,7 @@ namespace MySecondWorld.Combat
         [SerializeField] private float _maxHP = 100f;
         [SerializeField] private CombatFaction _faction = CombatFaction.Player;
         public float MaxHP => _maxHP; 
-        public float CurrentHP { get; private set; }
+        public float CurrentHP { get; private set; } // 서버의 진짜 HP
         public bool IsDead => CurrentHP <= 0f;
         public CombatFaction Faction => _faction;
         public event Action OnDied;
