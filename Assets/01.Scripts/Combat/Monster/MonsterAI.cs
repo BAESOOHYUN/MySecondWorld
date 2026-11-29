@@ -526,10 +526,12 @@ namespace MySecondWorld.Combat.Monster
 
             // 멀리 있는 몬스터가 토큰을 선점하지 않도록 한다
             float distance = Vector3.Distance(transform.position, _target.position);
-            bool hasToken = distance <= TokenWaitDistance && HasAttackToken();
-
+            bool inWaitRange = distance <= TokenWaitDistance;
+            // 토큰을 안 쓰는 몬스터(원거리·보스)는 거리와 상관없이 통과
+            bool hasToken = !UsesAttackToken || (inWaitRange && HasAttackToken());
+            
             // 토큰이 없으면 거리를 두고 바라보며 대기
-            if (!hasToken && distance <= TokenWaitDistance)
+            if (!hasToken && inWaitRange)
             {
                 _agent.isStopped = true;
                 RotateTowardsTarget();
