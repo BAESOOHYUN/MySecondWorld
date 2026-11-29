@@ -140,13 +140,14 @@ namespace MySecondWorld.Network
             CompactInventory();   // 코인 칸이 비었으면 메운다
         }
 
-        // 판매: 지정한 칸의 장비 1개를 내고 코인 1개를 받는다
+        // 판매: 지정한 칸의 아이템 1개를 내고 코인 1개를 받는다
         [Command]
         private void CmdSellItem(int slotIndex, uint shopNetId)
         {
             if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return;
-            if (_inventory.Get(slotIndex)?.Source is not EquipmentItem) return;   // 파는 것은 장비만
+            var item = _inventory.Get(slotIndex)?.Source;
+            if (item == null || item == _currencyItem) return;   // 빈 칸과 코인은 못 판다
 
             if (_inventory.DoAdd(new RootItemStack(_currencyItem, 1)) > 0) return; // 코인 넣을 자리 없음
             _inventory.DoTake(slotIndex, 1);
