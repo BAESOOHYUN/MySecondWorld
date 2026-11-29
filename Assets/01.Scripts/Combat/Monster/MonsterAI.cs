@@ -50,7 +50,11 @@ namespace MySecondWorld.Combat.Monster
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         private static readonly int IsMoving = Animator.StringToHash(nameof(IsMoving));
         // (만약 나중에 float Speed를 사용한다면: private static readonly int Speed = Animator.StringToHash("Speed");)
+
+        // 공격 토큰
         private const float TokenWaitDistance = 4f; // 토큰이 없을 때 대기하는 거리
+        private static readonly int IdleStateHash = Animator.StringToHash("Idle");
+        private static readonly int MoveStateHash = Animator.StringToHash("Move");
 
         #endregion
 
@@ -520,8 +524,9 @@ namespace MySecondWorld.Combat.Monster
                     _target = nearest;
             }
 
+            // 멀리 있는 몬스터가 토큰을 선점하지 않도록 한다
             float distance = Vector3.Distance(transform.position, _target.position);
-            bool hasToken = HasAttackToken();
+            bool hasToken = distance <= TokenWaitDistance && HasAttackToken();
 
             // 토큰이 없으면 거리를 두고 바라보며 대기
             if (!hasToken && distance <= TokenWaitDistance)
@@ -957,7 +962,9 @@ namespace MySecondWorld.Combat.Monster
                     await UniTask.Yield(token);
                     // Base Layer(레이어 인덱스 0)에서 실제로 재생 중인 상태를 읽어서 그 이름의 해시값을 저장
                     enteredStateHash = _animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
-                    if (enteredStateHash != baselineHash)
+                    // Idle/Move는 공격 전에 거쳐 가는 상태라서, 공격 상태에 들어갈 때까지 더 기다린다
+                    bool isLocomotion = enteredStateHash == IdleStateHash || enteredStateHash == MoveStateHash;
+                    if (enteredStateHash != baselineHash && !isLocomotion)
                         break;
                 }
 
