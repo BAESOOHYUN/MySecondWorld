@@ -47,6 +47,13 @@ namespace MySecondWorld.Combat.Companion
         [SyncVar(hook = nameof(OnOwnerChanged))]
         private uint _ownerNetId;
 
+        [SyncVar(hook = nameof(OnCombatChanged))]
+        private bool _isInCombat;   // 서버가 적고 클라가 읽는다
+
+        [Server]
+        public void SetInCombat(bool value) => _isInCombat = value;
+
+
         private CharacterCustomizerBase _customizer; // 컴패니언 외형 담당 컴포넌트를 기억
         private Health _health;
 
@@ -55,6 +62,7 @@ namespace MySecondWorld.Combat.Companion
         public float MaxHP => _maxHP;
         public bool IsAlive => _isAlive;
         public bool IsDown => _health.IsDead || !_isAlive; // 쓰러졌는가 (사망 모션 중 포함)
+        public bool IsInCombat => _isInCombat;
         public bool IsPresent => _isPresent;
 
         // 내 컴패니언인가
@@ -63,6 +71,7 @@ namespace MySecondWorld.Combat.Companion
 
         public event Action HPChanged;
         public event Action<bool> AliveChanged;
+        public event Action<bool> CombatChanged;
         public event Action<bool> OnPresenceChanged; // 소환/소환해제 상태가 바뀔 때마다 알림 (AI 쪽 NPCBrain 등이 구독)
 
         #endregion
@@ -336,6 +345,8 @@ namespace MySecondWorld.Combat.Companion
             if (ai != null) ai.enabled = activeState;
             if (hitbox != null) hitbox.enabled = activeState;
         }
+
+        private void OnCombatChanged(bool oldValue, bool newValue) => CombatChanged?.Invoke(newValue);
 
         // 화면 표시만 담당 — gameObject는 항상 active로 유지한다.
         // SetActive(false)로 껐다 켜면 Health.OnEnable()이 HP를 리셋해버려서 "죽은 채 재소환"이 깨진다.

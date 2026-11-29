@@ -68,6 +68,7 @@ namespace MySecondWorld.Combat.Companion
         private Transform _targetM;  // 감지된 몬스터
         private Health _targetMHealth; // 현재 감지된 몬스터의 Health — 사망을 직접 감지하기 위함
         private StateMachine<CompanionState, CompanionTrigger> _stateMachine;
+        private CompanionServerState _serverState;
         private float _lastAttackTime;
         private bool _followPaused;
         private Vector3 _lastFollowTarget;
@@ -78,7 +79,8 @@ namespace MySecondWorld.Combat.Companion
         private const float HitCooldown = 2f; // 피격 모션·경직은 2초에 한 번까지
         private const float FollowRecalcThreshold = 0.5f; // 이 거리 이상 움직였을 때만 재계산
 
-        public bool IsInCombat =>
+        // 서버에서만 맞는 판정: SyncVar에 적을 때만 쓴다
+        private bool IsFighting =>
             _stateMachine != null &&
             (_stateMachine.State == CompanionState.Chase || _stateMachine.State == CompanionState.Attack);
         public bool IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
@@ -91,8 +93,11 @@ namespace MySecondWorld.Combat.Companion
             CompanionServerState.LocalCompanion != null &&
             CompanionServerState.LocalCompanion.gameObject == gameObject;
 
-        // 쓰러졌는가 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
+        //  "쓰러졌는가?"    밖에서 읽는 값: 서버·클라 모두 맞다 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
         public bool IsDown => TryGetComponent(out CompanionServerState state) && state.IsDown;
+        //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식)
+        public bool IsInCombat => TryGetComponent(out CompanionServerState state) && state.IsInCombat;
+
 
         // 생사 변경 알림을 CompanionServerState에 그대로 연결해 준다
         // add/remove는 누가 +=, -= 할 때 실행되는 코드다. CompanionAI는 구독자를 보관하지 않고 원본 이벤트에 넘기기만 한다.
@@ -139,6 +144,7 @@ namespace MySecondWorld.Combat.Companion
             _agent = GetComponent<NavMeshAgent>();
             _health = GetComponent<Health>();
             _networkAnimator = GetComponent<NetworkAnimator>();
+            _serverState = GetComponent<CompanionServerState>();
 
             if (_animator == null) _animator = GetComponent<Animator>();
             if (_detectionTrigger == null) _detectionTrigger = GetComponent<SphereCollider>();
@@ -177,6 +183,7 @@ namespace MySecondWorld.Combat.Companion
         private void Update()
         {
             if (_owner == null) return;
+            _serverState.SetInCombat(IsFighting);   // 값이 바뀔 때만 전송된다
 
             if (MovementLocked)
             {
