@@ -234,7 +234,14 @@ namespace MySecondWorld.Combat.Companion
             _health.ReviveFull();          // 실제 Health 내부 HP도 복구
             _currentHP = _health.CurrentHP; // SyncVar는 그 결과를 그대로 반영
             SetAlive(true);
+
+            ResetDeathAnimation(); // 서버 Animator
+            RpcOnRevive();         // 클라 Animator
         }
+
+        [ClientRpc]
+        private void RpcOnRevive() => ResetDeathAnimation();
+
 
         // 포탈/낙하 구조 시 서버 AI 이동 + 네트워크 텔레포트 + 클라이언트 스냅 동기화
         [Server]
@@ -300,6 +307,30 @@ namespace MySecondWorld.Combat.Companion
             if (_vfxDefaults == null || _vfxDefaults.DeathVfxPrefab == null) return;
             CombatVfxSpawner.Spawn(_vfxDefaults.DeathVfxPrefab, position, Quaternion.identity);
         }
+
+        // 쓰러진 마지막 자세를 보여준다.
+        // 재소환은 MarkDead()로 애니메이션 없이 죽이기 때문에, 이게 없으면 죽은 채로 서 있다
+        private void ShowDeadPose()
+        {
+            if (!TryGetComponent(out Animator anim)) return;
+
+            // 전투 중 사망이라 이미 쓰러지는 중이면 건드리지 않는다
+            if (anim.GetCurrentAnimatorStateInfo(0).IsName("Death")
+                || anim.GetNextAnimatorStateInfo(0).IsName("Death")) return;
+
+            anim.ResetTrigger("DeathTrigger");
+            anim.ResetTrigger("HitTrigger");
+            anim.Play("Death", 0, 1f); // 1f = 마지막 프레임
+        }
+
+        // Death 상태는 나가는 전환이 없어서 직접 되돌린다
+        private void ResetDeathAnimation()
+        {
+            if (!TryGetComponent(out Animator anim)) return;
+            anim.ResetTrigger("DeathTrigger");
+            anim.ResetTrigger("HitTrigger");
+            anim.Play("MoveBlendTree", 0, 0f);
+        }
         #endregion
 
         #region SyncVar 훅
@@ -311,6 +342,8 @@ namespace MySecondWorld.Combat.Companion
         private void OnAliveChanged(bool oldValue, bool newValue)
         {
             AliveChanged?.Invoke(newValue);
+
+            if (!newValue) ShowDeadPose(); // 클라에서도 실행돼야 해서 isServer 검사보다 위에 둔다
 
             if (!isServer) return; // AI 판단은 서버 전용
 
@@ -384,9 +417,13 @@ namespace MySecondWorld.Combat.Companion
             }
         }
 
-        // 파츠 로딩이 끝나 새 렌더러가 켜진 채로 생겼을 때 다시 숨기는 역할
-        // 외형 파츠는 비동기로 늦게 생기고, 새 렌더러는 켜진 채로 태어난다 → 다 생긴 뒤 다시 맞춘다
-        private void HandleAppearanceApplied() => ApplyPresenceVisual(_isPresent);
+        // 외형 파츠는 비동기로 늦게 붙고, 새 렌더러는 켜진 채로 생긴다
+        // → 다 붙은 뒤 표시 상태와 죽은 자세를 다시 맞춘다
+        private void HandleAppearanceApplied()
+        {
+            ApplyPresenceVisual(_isPresent);
+            if (!_isAlive) ShowDeadPose();
+        }
 
         // "이 컴패니언 주인이 누군지 알게 되는 순간" 불리는 함수
         private void TryMarkLocal()
