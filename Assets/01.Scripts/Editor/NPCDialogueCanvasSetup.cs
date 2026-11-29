@@ -378,14 +378,14 @@ namespace MySecondWorld.EditorTools
                 }
 
                 // =========================================================================
-                // 4-C. FloatingAudioHUD (화면 중앙-좌하단 NPC 주변 플로팅 오디오 HUD)
+                // 4-C. FloatingAudioHUD (화면 좌상단 NPC 어깨/머리 옆 플로팅 오디오 HUD)
                 // =========================================================================
                 var floatingHudGo = GetOrCreateChild(root.transform, "FloatingAudioHUD");
                 var floatingHudRect = floatingHudGo.GetComponent<RectTransform>();
-                floatingHudRect.anchorMin = new Vector2(0.5f, 0f);
-                floatingHudRect.anchorMax = new Vector2(0.5f, 0f);
-                floatingHudRect.pivot = new Vector2(0.5f, 0f);
-                floatingHudRect.anchoredPosition = new Vector2(-240f, 40f);
+                floatingHudRect.anchorMin = new Vector2(0.5f, 0.5f);
+                floatingHudRect.anchorMax = new Vector2(0.5f, 0.5f);
+                floatingHudRect.pivot = new Vector2(0.5f, 0.5f);
+                floatingHudRect.anchoredPosition = new Vector2(-660f, 230f); // 좌상단 NPC 주변 빈 공간으로 상향 배치
                 floatingHudRect.sizeDelta = new Vector2(170f, 90f);
 
                 // 1. TTSStopBtn (음소거 버튼: 지름 56px 원형 버튼)
