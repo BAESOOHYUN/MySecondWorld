@@ -8,10 +8,9 @@ namespace MySecondWorld.Inventory.Items
     public class ConsumableItem : UseableItem
     {
         public AudioClip ConsumeSound;
-        public float HealAmount; // (즉시 회복, 스탯 아님)
-        public bool CanRevive; // 부활 아이템이면 체크
-        public List<StatModifier> BuffStats = new List<StatModifier>();
-        public float BuffDuration; // (사용 시 일정 시간 버프)
+
+        // 아이템이 가진 효과 목록 (힐, 부활, 버프, 디버프, 퀘스트 해금 등)
+        public List<ItemEffectSO> Effects = new();
 
         public override void UseBegin(IUseInventory user)
         {
@@ -34,6 +33,23 @@ namespace MySecondWorld.Inventory.Items
         public override void UseCancel(IUseInventory user)
         {
             throw new System.NotImplementedException();
+        }
+
+        // 가진 효과를 모두 실행. 하나라도 적용되면 true
+        public bool TryApplyEffects(GameObject target)
+        {
+            bool applied = false;
+            foreach (var effect in Effects)
+                if (effect != null) applied |= effect.TryApply(target);
+            return applied;
+        }
+
+        // 이 종류의 효과를 가졌는지 (포션 개수 세기, 포션 찾기용)
+        public bool HasEffect<T>() where T : ItemEffectSO
+        {
+            foreach (var effect in Effects)
+                if (effect is T) return true;
+            return false;
         }
     }
 }

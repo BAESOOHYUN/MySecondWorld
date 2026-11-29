@@ -1,9 +1,10 @@
 using UnityEngine;
 using Mirror;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network.Player
 {
-    public class NetworkCompanionCommands : NetworkBehaviour
+    public class NetworkCompanionCommands : NetworkBehaviour, ICompanionOwner
     {
         private static GameNetworkManager Manager => (GameNetworkManager)NetworkManager.singleton;
 
@@ -14,6 +15,10 @@ namespace MySecondWorld.Network.Player
         public void RequestDismiss() { if (isOwned) CmdDismiss(); }
         public void RequestToggleFollow() { if (isOwned) CmdToggleFollow(); }
         public void RequestUsePotion() { if (isOwned) CmdUsePotion(); }
+
+        public bool TryGetCompanion(out GameObject companion)
+            => Manager.CompanionService.TryGetCompanion(connectionToClient, out companion);
+
 
         [Command]
         private void CmdRecruit(string companionId) => Manager.CompanionService.Recruit(connectionToClient, companionId);

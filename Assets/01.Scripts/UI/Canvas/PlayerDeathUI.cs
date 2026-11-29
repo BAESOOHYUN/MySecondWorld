@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using MySecondWorld.Combat.Player;
+using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.UI
 {
@@ -88,7 +89,7 @@ namespace MySecondWorld.UI
 
         private void SetButtonsInteractable(bool interactable)
         {
-            int revives = LocalItemCounter.Count(item => item.CanRevive);
+            int revives = LocalItemCounter.Count(item => item.HasEffect<ReviveEffectSO>());
             if (_reviveCountText != null) _reviveCountText.SetText("제자리에서 부활 x{0}", revives);
             // 제자리 부활은 아이템이 있어야 누를 수 있다
             if (_respawnButton != null) _respawnButton.interactable = interactable && revives > 0;

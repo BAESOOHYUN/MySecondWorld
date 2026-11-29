@@ -1,7 +1,6 @@
 using UnityEngine;
 using Mirror;
 using MySecondWorld.Combat.Companion;
-using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network.Companion
 {
@@ -52,17 +51,23 @@ namespace MySecondWorld.Network.Companion
                 serverState.DebugKill();
         }
 
-        // 부활: 죽은 컴패니언이 있고, 부활 아이템이 있을 때만
+        // 부활: 가방의 부활 아이템을 내 컴패니언에게 쓴다
         public void Revive(NetworkConnectionToClient conn)
         {
-            if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;  // 세션(서버가 가진 접속자 정보)이 없는 접속이면 무시
-            if (session.companionIdentity == null) return; // 컴패니언을 소환하지 않은 상태
-            if (!session.companionIdentity.TryGetComponent(out ICompanionServerState serverState)) return;  // 컴패니언에게서 생사를 다루는 컴포넌트를 못 찾음
-            if (serverState.IsAlive) return;  // 이미 살아 있음. 아이템이 낭비되지 않게 소모보다 먼저 검사한다
-            if (!conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions)) return;  // 플레이어에게 가방 담당 컴포넌트가 없음
-            if (!inventoryActions.TryConsumeReviveItem()) return;  // 부활 아이템이 없음. 있으면 이 줄에서 1개가 소모된다
+            if (!TryGetCompanion(conn, out var companion)) return;
+            if (conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions))
+                inventoryActions.TryUseReviveItemOn(companion); // 살아 있으면 소모 안 됨
+        }
+        
+        // 컴패니언을 소환했나
+        public bool TryGetCompanion(NetworkConnectionToClient conn, out GameObject companion)
+        {
+            companion = null;
+            if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return false;
+            if (session.companionIdentity == null) return false;
 
-            serverState.Revive(conn.identity.transform.position); // 플레이어 곁에서 부활
+            companion = session.companionIdentity.gameObject;
+            return true;
         }
 
         // 초상화 클릭 소환해제: 남은 HP와 사망 여부를 세션에 적고 오브젝트를 지운다.
@@ -105,10 +110,9 @@ namespace MySecondWorld.Network.Companion
         {
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;  // 세션이 없는 접속
             if (session.companionIdentity == null) return;                                          //소환 안 함
-            if (!session.companionIdentity.TryGetComponent(out IHealable healable)) return;         // 그 컴패니언에서 회복 가능한 컴포넌트(IHealable)를 못찾음
-
+           
             if (conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions))
-                inventoryActions.TryUseHealItemOn(healable);
+                inventoryActions.TryUseHealItemOn(session.companionIdentity.gameObject);
         }
     }
 }

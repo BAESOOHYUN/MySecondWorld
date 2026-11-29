@@ -6,7 +6,8 @@
         "Cleverous.VaultInventory",
         "Cleverous.VaultSystem",
         "NetworkImposter",
-        "Mirror"
+        "Mirror",
+        "MySecondWorld.Foundation"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

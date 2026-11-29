@@ -15,7 +15,7 @@ namespace MySecondWorld.Combat.Player
     /// </summary>
     [RequireComponent(typeof(Health))]
     [DisallowMultipleComponent]
-    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable, ISavableHealth
+    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable, ISavableHealth, IRevivable
     {
         #region Constants & Statics
 
@@ -74,6 +74,7 @@ namespace MySecondWorld.Combat.Player
         private UniTaskCompletionSource _deathAnimationTcs;
         private float _lastHitTime = -999f;
         private bool _isStunned;
+        private bool _isDying; // 서버: 사망 모션이 끝나기 전
 
         #endregion
 
@@ -83,6 +84,7 @@ namespace MySecondWorld.Combat.Player
         public float CurrentHP => _currentHP;
         public float MaxHP => _maxHP;
         public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
+        public bool IsDown => IsDead;
         public bool IsStunned => _isStunned;
         // 서버의 GameNetworkManager가 가진 서비스. 서버에서 실행되는 [Command] 안에서만 쓴다
         private ServerZoneService ZoneService => (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
@@ -294,14 +296,18 @@ namespace MySecondWorld.Combat.Player
             var ct = this.GetCancellationTokenOnDestroy();
             try
             {
+                _isDying = true;
                 _deathAnimationTcs = new UniTaskCompletionSource();
 
                 // 1. 오너 클라이언트에게 사망 애니메이션 트리거 위임
                 TargetPlayDeathAnimation(connectionToClient);
+
                 // 2. 애니메이션 종료 또는 1.5초 타임아웃 대기
                 await UniTask.WhenAny(
                     _deathAnimationTcs.Task,
                     UniTask.Delay(TimeSpan.FromSeconds(DeathAnimationTimeoutSeconds), cancellationToken: ct));
+                _isDying = false; // 사망 화면 띄우기 직전
+
                 // 3. 사망 화면 UI 팝업 요청
                 TargetShowDeathScreen();
             }
@@ -346,26 +352,47 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdRequestRespawn(bool toTown)
         {
-            if (!_health.IsDead) return; // 살아있는데 리스폰 요청은 무시(조작 방지)
+            // !IsDead  : 살아있는데 리스폰 요청은 무시(조작 방지)
+            // _isDying : 사망 모션 중에는 마을 부활 요청도 막는다.
+            if (!_health.IsDead || _isDying) return;
 
-            // 제자리 부활은 부활 아이템 1개가 든다
-            if (!toTown && !(TryGetComponent(out NetworkInventoryActions inventory) && inventory.TryConsumeReviveItem()))
+            // 마을에서 부활
+            if (toTown)
             {
-                TargetShowDeathScreen(); // 거절: 버튼을 다시 누를 수 있게 화면 갱신
+                Respawn(true);
                 return;
             }
 
+            // 제자리 부활 = 부활 아이템을 나에게 쓰기
+            if (!(TryGetComponent(out NetworkInventoryActions inventory) && inventory.TryUseReviveItemOn(gameObject)))
+                TargetShowDeathScreen(); // 거절: 버튼을 다시 누를 수 있게 화면 갱신
+        }
+
+        [Server]
+        public bool TryRevive()
+        {
+            if (!_health.IsDead || _isDying) return false;
+            Respawn(false);
+            return true;
+        }
+
+        [Server]
+        private void Respawn(bool toTown)
+        {
             _health.ReviveFull();
-            _currentHP = _health.CurrentHP;
+            _currentHP = _health.CurrentHP; // 클라에 보내는 복사본(SyncVar)
+
             // 1. 스폰 구역으로 텔레포트 (마을 부활 여부 전달)
             ZoneService?.RespawnPlayer(connectionToClient, toTown);
+
             // 2. 물리 엔진에 텔레포트 위치 즉시 반영 (1프레임 간극 방지)
             Physics.SyncTransforms();
+
             // 3. 콜라이더 및 이동 락 해제
             if (_playerCollider != null) _playerCollider.enabled = true;
             if (_movement != null) _movement.MovementLocked = false;
             TargetHideDeathScreen();
-            RpcOnRespawn(); // (전체 클라이언트에 부활 애니메이션 브로드캐스트)
+            RpcOnRespawn(); // 전체 클라이언트에 부활 애니메이션 브로드캐스트
         }
 
         // 부활 시 눕는 모션에서 탈출하여 기본 이동 블렌드트리로 강제 복귀

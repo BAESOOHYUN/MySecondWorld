@@ -5,6 +5,7 @@ using TMPro;
 using MySecondWorld.Combat.Companion;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.Network.Player;
+using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.UI
 {
@@ -215,7 +216,7 @@ namespace MySecondWorld.UI
         // 포션: 소환됨 + 살아 있음 + HP가 덜 참 + 1개 이상
         private void RefreshPotionButton()
         {
-            int potions = LocalItemCounter.Count(item => item.HealAmount > 0f);
+            int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
             if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
             if (_potionButton != null)
                 _potionButton.interactable = _companion != null && _companion.IsAlive
@@ -226,7 +227,7 @@ namespace MySecondWorld.UI
         // 부활: 소환됨 + 죽어 있음 + 1개 이상
         private void RefreshReviveButton()
         {
-            int revives = LocalItemCounter.Count(item => item.CanRevive);
+            int revives = LocalItemCounter.Count(item => item.HasEffect<ReviveEffectSO>());
             if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
             if (_reviveButton != null)
                 _reviveButton.interactable = _companion != null && !_companion.IsAlive

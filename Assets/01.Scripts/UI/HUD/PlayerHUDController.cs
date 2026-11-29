@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using TMPro;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.Network;
+using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.UI
 {
@@ -124,7 +125,7 @@ namespace MySecondWorld.UI
         // 살아 있음 + HP가 덜 참 + 1개 이상일 때만 누를 수 있다
         private void RefreshPotionButton()
         {
-            int potions = LocalItemCounter.Count(item => item.HealAmount > 0f);
+            int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
             if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
             if (_potionButton != null)
                 _potionButton.interactable = _player != null && _player.CurrentHP > 0f

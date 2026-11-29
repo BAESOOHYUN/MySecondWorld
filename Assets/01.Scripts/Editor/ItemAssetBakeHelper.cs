@@ -169,7 +169,6 @@ namespace MySecondWorld.Editor
                     existingTitles.Add(restriction.Title);
             }
 
-            //
             AssetDatabase.StartAssetEditing();
             int created = 0;
             try
@@ -351,6 +350,9 @@ namespace MySecondWorld.Editor
             foreach (var subfolder in ItemTypeSubfolders.Values)
                 EditorFolderUtils.EnsureFolder($"{AssetOutputFolder}/{subfolder}");
 
+            EditorFolderUtils.EnsureFolder($"{AssetOutputFolder}/Effects");
+            var effectCache = new Dictionary<(Type, float), ItemEffectSO>();
+
             AssetDatabase.StartAssetEditing();
             try
             {
@@ -500,11 +502,9 @@ namespace MySecondWorld.Editor
                             }
                         case ConsumableItem consumable:
                             {
-                                consumable.BuffStats = ParseStats(cols, header);
-                                if (float.TryParse(cols[header["HealAmount"]], out var heal))
-                                    consumable.HealAmount = heal;
-                                if (float.TryParse(cols[header["BuffDuration"]], out var duration))
-                                    consumable.BuffDuration = duration;
+                                // CSV 열과 효과의 연결. 새 효과는 여기에 추가한다
+                                BakeEffect<HealEffectSO>(consumable, "Heal", cols[header["HealAmount"]],
+                                    (effect, amount) => effect.Setup(amount), effectCache);
                                 break;
                             }
                     }
@@ -531,6 +531,32 @@ namespace MySecondWorld.Editor
             Debug.Log(
                 $"생성 {created}개 / 갱신 {updated}개 / 건너뜀 {skipped}개 / 아이콘 없음 {missingIcon}개 / " +
                 $"로컬 프리팹 없음 {missingArtPrefab}개 / 원격 프리팹 없음 {missingRemotePrefab}개 → {AssetOutputFolder}");
+        }
+
+        // text에 값이 있으면 그 값의 효과 에셋(Heal_25 등)을 아이템에 연결한다
+        // 베이크하기 전에는 포션에 효과가 없어서 회복이 안 되므로 "기존 에셋 덮어쓰기"를 켜서 베이크
+        private static void BakeEffect<T>(ConsumableItem item, string name, string text,
+            Action<T, float> setup, Dictionary<(Type, float), ItemEffectSO> cache) where T : ItemEffectSO
+        {
+            item.Effects.RemoveAll(e => e == null || e is T);   // 같은 종류의 이전 효과 제거
+            if (!float.TryParse(text, out var value) || value <= 0f) return;
+
+            var key = (typeof(T), value);
+            // 일괄 처리 중에는 방금 만든 에셋이 바로 안 불러와질 수 있어서 캐시를 먼저 본다
+            if (!cache.TryGetValue(key, out var effect))
+            {
+                string path = $"{AssetOutputFolder}/Effects/{name}_{value}.asset";
+                var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+                if (asset == null)
+                {
+                    asset = ScriptableObject.CreateInstance<T>();
+                    setup(asset, value);
+                    AssetDatabase.CreateAsset(asset, path);
+                }
+                effect = asset;
+                cache[key] = effect;
+            }
+            item.Effects.Add(effect);
         }
 
         private static void RegisterWeaponModelsAddressable()

@@ -12,7 +12,7 @@ namespace MySecondWorld.Combat.Companion
 {
     [RequireComponent(typeof(NetworkIdentity))]
     [RequireComponent(typeof(NetworkMatch))]
-    public class CompanionServerState : NetworkBehaviour, ICompanionServerState, IHealthView, IHealable
+    public class CompanionServerState : NetworkBehaviour, ICompanionServerState, IHealthView, IHealable, IRevivable
     {
         [Header("VFX")]
         [SerializeField] private CombatVfxDefaultsSO _vfxDefaults;
@@ -40,6 +40,7 @@ namespace MySecondWorld.Combat.Companion
         public float CurrentHP => _currentHP;
         public float MaxHP => _maxHP;
         public bool IsAlive => _isAlive;
+        public bool IsDown => _health.IsDead || !_isAlive; // 쓰러졌는가 (사망 모션 중 포함)
         public bool IsPresent => _isPresent;
 
         public event Action HPChanged;
@@ -206,6 +207,17 @@ namespace MySecondWorld.Combat.Companion
             if (_currentHP >= _health.MaxHP) return false;      // 이미 가득 참
             _health.SetCurrentHP(_health.CurrentHP + amount);   // 최대치 넘는 값은 Health가 잘라 준다
             _currentHP = _health.CurrentHP;                     // SyncVar → 클라 HP바 갱신
+            return true;
+        }
+
+        // 부활 아이템(ReviveEffectSO)이 부른다. 죽어 있을 때만 주인 곁에서 부활
+        [Server]
+        public bool TryRevive()
+        {
+            if (_isAlive) return false; // 컴패니언이 죽었나 체크
+            if (!NetworkServer.spawned.TryGetValue(_ownerNetId, out var owner)) return false;
+
+            Revive(owner.transform.position);
             return true;
         }
 

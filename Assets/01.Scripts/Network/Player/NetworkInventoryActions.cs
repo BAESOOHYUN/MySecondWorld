@@ -210,8 +210,7 @@ namespace MySecondWorld.Network
         public void UseItem(int slotIndex) => CmdUseItem(slotIndex);
         public void UseHealItem() => CmdUseHealItem();
 
-        // 소모품 사용. slotIndex는 사용할 인벤토리 칸 번호.
-        // 플레이어를 회복시킴
+        // 소모품 사용. slotIndex는 사용할 인벤토리 칸 번호
         [Command]
         private void CmdUseItem(int slotIndex)
         {
@@ -219,65 +218,60 @@ namespace MySecondWorld.Network
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
             var stack = _inventory.Get(slotIndex);
             if (stack?.Source is not ConsumableItem consumable) return;
-            if (consumable.CanRevive) return;        // 부활 아이템은 부활 버튼으로만 쓴다
 
-            TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
-            TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
+            TryUseOn(consumable, gameObject);   // 무슨 일이 일어날지는 아이템이 안다
         }
 
-        // 퀵슬롯: 가방의 첫 회복 포션을 내가 먹는다
+        // 퀵슬롯: 가방의 첫 회복 아이템을 내가 먹는다
         [Command]
         private void CmdUseHealItem()
         {
-            if (TryGetComponent(out IHealable healable))   // 회복 대상 = 플레이어 자신
-                TryUseHealItemOn(healable);                // 풀피·사망이면 소모 안 됨
+            TryUseHealItemOn(gameObject); // 풀피·사망이면 소모 안 됨
         }
 
-        // 가방을 앞 칸부터 뒤져서, 회복량이 있는 첫 소모품을 target에게 쓴다
-        // 받은 대상(컴패니언)을 회복
+        // TODO: 다른 플레이어 살리기. 대상·거리 검사 후 TryUseReviveItemOn(상대) 호출
+       
+        // ── 다른 서버 컴포넌트가 부르는 함수 ──
+
+        // 가방을 앞 칸부터 뒤져서, 회복 효과가 있는 첫 소모품을 target에게 쓴다
+
         [Server]
-        public bool TryUseHealItemOn(IHealable target)
+        public bool TryUseHealItemOn(GameObject target) => TryUseFirstOn<HealEffectSO>(target);
+        [Server]
+        public bool TryUseReviveItemOn(GameObject target) => TryUseFirstOn<ReviveEffectSO>(target);
+
+        // ── 내부 공통 ──
+        
+        // 가방을 앞 칸부터 뒤져서, T 효과가 있는 첫 소모품을 target에게 쓴다
+        private bool TryUseFirstOn<T>(GameObject target) where T : ItemEffectSO
         {
             if (_inventory == null || _useInventory == null) return false;
-
             for (int i = 0; i < _inventory.MaxSlots; i++)
             {
-                if (_inventory.Get(i)?.Source is ConsumableItem consumable && consumable.HealAmount > 0f)
-                    return TryConsume(consumable, target);
+                if (_inventory.Get(i)?.Source is ConsumableItem consumable && consumable.HasEffect<T>())
+                    return TryUseOn(consumable, target);
             }
-            return false; // 회복 아이템이 없음
+            return false;
         }
 
-
-        // 부활 아이템 1개를 소모한다. false면 아이템이 없으니 부활시키면 안 된다
+        // 효과가 적용됐을 때만 소모한다
         [Server]
-        public bool TryConsumeReviveItem()
+        private bool TryUseOn(ConsumableItem consumable, GameObject target)
         {
-            if (_inventory == null || _useInventory == null) return false;
+            // 내가 쓰러져 있으면 남에게는 아이템을 못 쓴다
+            if (target != gameObject && TryGetComponent(out IRevivable me) && me.IsDown) return false;
 
-            for (int i = 0; i < _inventory.MaxSlots; i++)
-            {
-                if (_inventory.Get(i)?.Source is ConsumableItem consumable && consumable.CanRevive)
-                    return TryConsume(consumable, null); // 회복량이 0이라 대상은 필요 없다
-            }
-            return false; // 회복 아이템이 없음
+            if (!consumable.TryApplyEffects(target)) return false;
+            ConsumeOne(consumable);
+            return true;
         }
 
-        // 플레이어·컴패니언 공용: 회복 → 성공했을 때만 1개 소모 → 빈 칸 메우기
+        // 가방에서 1개 빼고 빈 칸을 메운다
         [Server]
-        private bool TryConsume(ConsumableItem consumable, IHealable target)
+        private void ConsumeOne(ConsumableItem consumable)
         {
-
-            // 회복 포션은 회복에 성공했을 때만 소모한다
-            if (consumable.HealAmount > 0f)
-            {
-                if (target == null || !target.TryHeal(consumable.HealAmount))
-                    return false;
-            }
-
             consumable.UseBegin(_useInventory);  // 플레이어 가방에서 1개 차감
             CompactInventory();                  // 버리기·판매처럼, 비게 된 칸을 앞으로 당긴다
-            return true;
         }
 
         #endregion
