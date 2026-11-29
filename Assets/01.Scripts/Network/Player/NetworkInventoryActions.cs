@@ -173,10 +173,10 @@ namespace MySecondWorld.Network
             { Debug.LogWarning($"[Trade] 거부: 상점이 아님 netId={shopNetId}"); return false; }
             if ((shop.position - transform.position).sqrMagnitude > MaxShopDistance * MaxShopDistance)
             { Debug.LogWarning($"[Trade] 거부: 상점과 너무 멂 netId={shopNetId}"); return false; }
-
             if (shop.TryGetComponent(out IRevivable shopOwner) && shopOwner.IsDown)
             { Debug.LogWarning($"[Trade] 거부: 상점 주인이 쓰러짐 netId={shopNetId}"); return false; }
-
+            if (TryGetComponent(out IRevivable me) && me.IsDown)
+            { Debug.LogWarning("[Trade] 거부: 거래하는 플레이어가 쓰러짐"); return false; }
             return true;
         }
 
