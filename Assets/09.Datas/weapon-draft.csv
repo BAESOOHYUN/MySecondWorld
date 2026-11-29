@@ -226,8 +226,8 @@ SM_Prop_Bow_01,FantasyKingdom,단궁,Equipment,Bow,Standard,Weapon,Equipment|Wea
 SM_Prop_Bow_02,FantasyKingdom,장궁,Equipment,Bow,Ornate,Weapon,Equipment|Weapon,Attack,Flat,16,AttackSpeed,Percent,10,Luck,Flat,2,,,장궁. 화려하게 장식된 활 계열 무기 — 공격력 +16 / 공격속도 +10% / 행운 +2.,신규 카탈로그(2026-07-16) — SM_Prop_ 접두사 파이프라인 누락분 보강,TRUE
 SM_Prop_Bow_Rigged_01,FantasyKingdom,단궁 (리깅),Equipment,Bow,Standard,Weapon,Equipment|Weapon,Attack,Flat,12,AttackSpeed,Percent,12,,,,,,단궁 (리깅). Bow_01과 동일 계열 — 활시위 애니메이션 리깅 모델.,Bow_01과 동일 스탯(이름 기반 추정) — 시위 당김 애니메이션용 리깅 변형,TRUE
 SM_Prop_Bow_Rigged_02,FantasyKingdom,장궁 (리깅),Equipment,Bow,Ornate,Weapon,Equipment|Weapon,Attack,Flat,16,AttackSpeed,Percent,10,Luck,Flat,2,,,장궁 (리깅). Bow_02와 동일 계열 — 활시위 애니메이션 리깅 모델.,Bow_02와 동일 스탯(이름 기반 추정) — 시위 당김 애니메이션용 리깅 변형,TRUE
-SM_Prop_Quiver_01,FantasyKingdom,가죽 화살통,Consumable,Quiver,Standard,,Consumable,,,,,,,,,,,,가죽 화살통. 표준 규격의 화살통 — 소모품.,,TRUE
-SM_Prop_Quiver_02,FantasyKingdom,문장 화살통,Consumable,Quiver,Ornate,,Consumable,,,,,,,,,,,,문장 화살통. 화려하게 장식된 화살통 — 소모품.,,TRUE
+SM_Prop_Quiver_01,FantasyKingdom,가죽 화살통,Equipment,Quiver,Standard,Weapon,Equipment|Weapon,,,,,,,,,,,,가죽 화살통. 표준 규격의 화살통.,,TRUE
+SM_Prop_Quiver_02,FantasyKingdom,문장 화살통,Equipment,Quiver,Ornate,Weapon,Equipment|Weapon,,,,,,,,,,,,문장 화살통. 화려하게 장식된 화살통.,,TRUE
 SM_Item_Bracelet_01,FantasyKingdomItems,청동 팔찌,Equipment,Bracelet,Common,Weapon,Equipment|Weapon,MagicAttack,Flat,8,,,,,,,,,매끈하게 통짜로 두른 청동 팔찌. 장식은 없지만 마력을 고르게 흘려보낸다.,,TRUE
 SM_Item_Bracelet_02,FantasyKingdomItems,금은 구슬 팔찌,Equipment,Bracelet,Common,Weapon,Equipment|Weapon,MagicAttack,Flat,9,Luck,Flat,1,,,,,,금빛 구슬 사이에 은고리를 끼워 이은 팔찌. 구슬 하나하나에 작은 마력이 스며있다.,,TRUE
 SM_Item_Bracelet_03,FantasyKingdomItems,홍옥 팔찌,Equipment,Bracelet,Common,Weapon,Equipment|Weapon,MagicAttack,Flat,10,,,,,,,,,청동 고리 끝에 붉은 원석을 매단 팔찌. 흔들릴 때마다 은은한 열기가 느껴진다.,,TRUE
