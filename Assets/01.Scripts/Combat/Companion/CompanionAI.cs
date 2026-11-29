@@ -91,6 +91,17 @@ namespace MySecondWorld.Combat.Companion
             CompanionServerState.LocalCompanion != null &&
             CompanionServerState.LocalCompanion.gameObject == gameObject;
 
+        // 쓰러졌는가 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
+        public bool IsDown => TryGetComponent(out CompanionServerState state) && state.IsDown;
+
+        // 생사 변경 알림을 CompanionServerState에 그대로 연결해 준다
+        // add/remove는 누가 +=, -= 할 때 실행되는 코드다. CompanionAI는 구독자를 보관하지 않고 원본 이벤트에 넘기기만 한다.
+        public event Action<bool> AliveChanged
+        {
+            add { if (TryGetComponent(out CompanionServerState state)) state.AliveChanged += value; }
+            remove { if (TryGetComponent(out CompanionServerState state)) state.AliveChanged -= value; }
+        }
+
         public bool IsFollowPaused => _followPaused;
         public bool IsStunned => _isHitStunned;
 

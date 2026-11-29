@@ -56,6 +56,7 @@ namespace MySecondWorld.Combat.Companion
         public bool IsAlive => _isAlive;
         public bool IsDown => _health.IsDead || !_isAlive; // 쓰러졌는가 (사망 모션 중 포함)
         public bool IsPresent => _isPresent;
+
         // 내 컴패니언인가
         private bool IsMine => _ownerNetId != 0 && NetworkClient.localPlayer != null
             && _ownerNetId == NetworkClient.localPlayer.netId;

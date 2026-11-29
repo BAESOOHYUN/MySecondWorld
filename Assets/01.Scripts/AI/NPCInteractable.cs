@@ -8,7 +8,6 @@ using Stateless; // .NET용 상태머신 라이브러리
 using MessagePipe;
 using VContainer;
 using Cleverous.VaultInventory;
-using MySecondWorld.Inventory.Items;
 using MySecondWorld.Interaction;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.CameraSystem;
@@ -441,6 +440,14 @@ namespace MySecondWorld.AI
         // "대화창이 열려있냐/닫혀있냐" 라는 UI 레벨 상태로,
         // 이걸 CompanionAI한테 알려줘서 이동을 잠깐 멈추게 하는 용도
         protected virtual void OnConversationStateChanged(bool paused) { }
+
+        // 내가 열어 둔 메뉴·대화·상점을 닫는다. 열어 둔 게 없으면 아무것도 안 한다
+        protected void CloseInteraction()
+        {
+            if (_activeInteraction != this) return;
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));
+            SafeFire(NpcTrigger.Close);
+        }
 
         // 다른 NPC가 공유 UI를 새로 차지할 때(_activeInteraction 경유),
         // 또는 자기 자신이 비활성화될 때(OnDisable) 호출되는 강제 정리

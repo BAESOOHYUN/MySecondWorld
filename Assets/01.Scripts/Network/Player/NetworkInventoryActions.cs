@@ -173,6 +173,9 @@ namespace MySecondWorld.Network
             if ((shop.position - transform.position).sqrMagnitude > MaxShopDistance * MaxShopDistance)
             { Debug.LogWarning($"[Trade] 거부: 상점과 너무 멂 netId={shopNetId}"); return false; }
 
+            if (shop.TryGetComponent(out IRevivable shopOwner) && shopOwner.IsDown)
+            { Debug.LogWarning($"[Trade] 거부: 상점 주인이 쓰러짐 netId={shopNetId}"); return false; }
+
             return true;
         }
 
