@@ -59,6 +59,8 @@ namespace MySecondWorld.UI
 
             if (CompanionServerState.LocalCompanion != null)
                 HandleCompanionReady(CompanionServerState.LocalCompanion);
+            else
+                ClearPortrait();   // 이전 접속의 그림이 남지 않게
         }
 
         private void OnDisable()
@@ -144,11 +146,7 @@ namespace MySecondWorld.UI
                 _companionCustomizer = null;
             }
 
-            if (_portraitRT == null) return;
-            var prev = RenderTexture.active;
-            RenderTexture.active = _portraitRT;
-            GL.Clear(true, true, Color.clear);
-            RenderTexture.active = prev;
+            ClearPortrait();
         }
 
         private void BindCompanion(CompanionServerState companion)
@@ -178,6 +176,15 @@ namespace MySecondWorld.UI
             var companion = CompanionServerState.LocalCompanion;
             if (companion != null)
                 PortraitCapture.Instance?.Capture(companion.Anchor, _portraitRT, _faceHeight, _distance);
+        }
+
+        private void ClearPortrait()
+        {
+            if (_portraitRT == null) return;
+            var prev = RenderTexture.active;
+            RenderTexture.active = _portraitRT;
+            GL.Clear(true, true, Color.clear);
+            RenderTexture.active = prev;
         }
 
         #endregion
