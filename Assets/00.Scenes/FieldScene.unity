@@ -941495,7 +941495,7 @@ PrefabInstance:
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: _shopCatalog.Array.size
-      value: 22
+      value: 37
       objectReference: {fileID: 0}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
@@ -941633,37 +941633,97 @@ PrefabInstance:
         type: 3}
       propertyPath: '_shopCatalog.Array.data[22]'
       value: 
-      objectReference: {fileID: 11400000, guid: 12d2ea00e7e463f47b785bd93de168e3,
+      objectReference: {fileID: 11400000, guid: 0a578304ea9242d42b595cca2c7fc9c8,
         type: 2}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: '_shopCatalog.Array.data[23]'
       value: 
-      objectReference: {fileID: 11400000, guid: f0f8be625f7e2654797b96b3780a6957,
+      objectReference: {fileID: 11400000, guid: dcb2c443cc614f74faac006d338152e4,
         type: 2}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: '_shopCatalog.Array.data[24]'
       value: 
-      objectReference: {fileID: 11400000, guid: e4b9c888849093e468eb32f1e0ed9954,
+      objectReference: {fileID: 11400000, guid: 09ad8a8436bf574489fee56512fd3e90,
         type: 2}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: '_shopCatalog.Array.data[25]'
       value: 
-      objectReference: {fileID: 11400000, guid: f0f8be625f7e2654797b96b3780a6957,
+      objectReference: {fileID: 11400000, guid: 432725dceaefa9343a5a74dc5834ef39,
         type: 2}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: '_shopCatalog.Array.data[26]'
       value: 
-      objectReference: {fileID: 11400000, guid: e4b9c888849093e468eb32f1e0ed9954,
+      objectReference: {fileID: 11400000, guid: f993278a147fee34e85ded00340f2dac,
         type: 2}
     - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
         type: 3}
       propertyPath: '_shopCatalog.Array.data[27]'
       value: 
-      objectReference: {fileID: 11400000, guid: f0f8be625f7e2654797b96b3780a6957,
+      objectReference: {fileID: 11400000, guid: 7d91cf8cc237a2a419d3001fc46371d5,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[28]'
+      value: 
+      objectReference: {fileID: 11400000, guid: f1c98fa0bfc587642907d6d01a064e4f,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[29]'
+      value: 
+      objectReference: {fileID: 11400000, guid: d37029c62b64dfe4f8e80f4839e42a0a,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[30]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 292f0153957534c45a262987000da4d5,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[31]'
+      value: 
+      objectReference: {fileID: 11400000, guid: e2a79767784006549a30220d190882a1,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[32]'
+      value: 
+      objectReference: {fileID: 11400000, guid: d56d033adb07dbf42997e46ed875401c,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[33]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 6e2123318eee8f246a2daa4da66dd83d,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[34]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 05e5aa0d33534dc459a26c4d730a8a82,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[35]'
+      value: 
+      objectReference: {fileID: 11400000, guid: e1d57fb624b447d4abf21362195fd83d,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[36]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 547db7ba74a9c5a4fa5bb27601195f0e,
+        type: 2}
+    - target: {fileID: 8519010010059765144, guid: 301df057ffda16644a17fdacb19192bc,
+        type: 3}
+      propertyPath: '_shopCatalog.Array.data[37]'
+      value: 
+      objectReference: {fileID: 11400000, guid: 12d2ea00e7e463f47b785bd93de168e3,
         type: 2}
     m_RemovedComponents:
     - {fileID: 2319087167991076834, guid: 301df057ffda16644a17fdacb19192bc, type: 3}
