@@ -231,6 +231,10 @@ namespace MySecondWorld.Combat.Companion
             ai.Warp(position);
             ai.ResetForRevive();
 
+            // 위치를 옮겼으니 클라에도 보간 없이 순간이동시킨다 (안 하면 죽은 자세로 끌려온다)
+            if (TryGetComponent(out NetworkTransformBase netTransform))
+                netTransform.ServerTeleport(transform.position, transform.rotation);
+
             _health.ReviveFull();          // 실제 Health 내부 HP도 복구
             _currentHP = _health.CurrentHP; // SyncVar는 그 결과를 그대로 반영
             SetAlive(true);
@@ -247,14 +251,15 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public void Warp(Vector3 position)
         {
-            // 1. 서버 AI 네비메시 워프 (CompanionAI.Warp 내부에서 GetSafeOffsetPosition 계산)
+            // 1. 서버에서 자리 결정 (주인 옆 NavMesh 위)
+            // CompanionAI.Warp 내부에서 GetSafeOffsetPosition 계산
             if (TryGetComponent(out CompanionAI ai))
                 ai.Warp(position);
-            // 2. Mirror NetworkTransform 텔레포트 (보간 버퍼 리셋)
+
+            // 2. 결정된 자리를 클라에 알림
+            // Mirror NetworkTransform 텔레포트 (보간 버퍼 리셋)
             if (TryGetComponent(out NetworkTransformBase netTransform))
-                netTransform.ServerTeleport(position, transform.rotation);
-            // 3. 클라이언트 위치 스냅 RPC
-            RpcWarp(position);
+                netTransform.ServerTeleport(transform.position, transform.rotation);
         }
 
         [Server]
@@ -265,34 +270,20 @@ namespace MySecondWorld.Combat.Companion
             else ai.PauseFollow();
         }
 
-        // 모든 관전 클라이언트에게 즉시 위치 강제 스냅
-        [ClientRpc]
-        private void RpcWarp(Vector3 position)
-        {
-            transform.position = position;
-        }
-
         [Server]
         private void HandleDamaged(float newCurrentHP)
         {
             _currentHP = newCurrentHP;
             if (_health.IsDead) return;
-            RpcPlayHitAnimation();
+            RpcPlayHitVfx();
         }
 
+        // 맞을 때마다 이펙트를 보여준다. 피격 모션은 CompanionAI.HandleDamaged가 NetworkAnimator로 재생
         [ClientRpc]
-        private void RpcPlayHitAnimation()
+        private void RpcPlayHitVfx()
         {
             if (_vfxDefaults != null && _vfxDefaults.HitVfxPrefab != null)
                 CombatVfxSpawner.Spawn(_vfxDefaults.HitVfxPrefab, transform.position, Quaternion.identity);
-
-            if (TryGetComponent(out Animator anim))
-            {
-                // 컴패니언도 공격 중 슈퍼아머
-                if (TryGetComponent(out ICombatant combatant) && combatant.IsAttacking) return;
-                if (anim.GetCurrentAnimatorStateInfo(0).IsTag("Attack")) return;
-                anim.SetTrigger(Animator.StringToHash("HitTrigger"));
-            }
         }
 
         // CompanionAI(NetworkBehaviour 아님)가 PlayDeathSequence()에서 대신 호출하는 진입점.

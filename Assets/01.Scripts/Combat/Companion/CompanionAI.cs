@@ -456,6 +456,8 @@ namespace MySecondWorld.Combat.Companion
         #endregion
 
         #region 피격 처리
+
+        // 서버에서만 불린다 (OnEnable에서 구독하는데, 이 컴포넌트는 서버만 켠다)
         private void HandleDamaged(float currentHp)
         {
             if (_health.IsDead || _stateMachine.State == CompanionState.Dead)
@@ -463,11 +465,15 @@ namespace MySecondWorld.Combat.Companion
             // [슈퍼아머] 컴패니언이 공격 중일 때는 피격 모션 무시!
             if (_stateMachine.State == CompanionState.Attack)
                 return;
+            if (_animator != null && _animator.GetCurrentAnimatorStateInfo(0).IsTag("Attack"))
+                return;
             // [쿨다운] 1.5초 쿨다운
             if (Time.time - _lastHitTime < HitCooldown)
                 return;
             _lastHitTime = Time.time;
-            if (_networkAnimator != null)
+
+
+            if (_networkAnimator != null) // → 서버에서 재생하고 클라에도 전달. 공격 중 아님, 쿨다운, 경직
                 _networkAnimator.SetTrigger(HitTrigger);
             else if (_animator != null)
                 _animator.SetTrigger(HitTrigger);
