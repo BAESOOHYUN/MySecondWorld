@@ -333,6 +333,9 @@ namespace MySecondWorld.Combat.Companion
             }
             _lastFollowTarget = Vector3.zero;
             ResetToFollow();
+
+            // 이미 범위 안에 있는 몬스터는 직접 찾는다
+            if (enabled && !_health.IsDead) TryDetectNearbyMonster();
             Debug.Log($"[CompanionAI] Warp 완료: Pos={transform.position}");
         }
 
