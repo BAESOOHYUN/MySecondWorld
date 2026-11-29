@@ -27,10 +27,12 @@ namespace MySecondWorld.AI.Companion
             {
                 _companionAI.PauseFollow();
                 _companionAI.AliveChanged += HandleAliveChanged;   // 열려 있는 동안만 지켜본다
+                _companionAI.CombatChanged += HandleCombatChanged;
             }
             else
             {
                 _companionAI.AliveChanged -= HandleAliveChanged;
+                _companionAI.CombatChanged -= HandleCombatChanged;
                 _companionAI.ResumeFollow();
             }
         }
@@ -41,6 +43,12 @@ namespace MySecondWorld.AI.Companion
         private void HandleAliveChanged(bool alive)
         {
             if (!alive) CloseInteraction();
+        }
+
+        // 대화·상점을 열어 둔 채 전투가 시작되면 닫는다
+        private void HandleCombatChanged(bool inCombat)
+        {
+            if (inCombat) CloseInteraction();
         }
     }
 }

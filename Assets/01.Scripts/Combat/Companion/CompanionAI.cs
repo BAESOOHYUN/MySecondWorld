@@ -107,6 +107,13 @@ namespace MySecondWorld.Combat.Companion
             remove { if (TryGetComponent(out CompanionServerState state)) state.AliveChanged -= value; }
         }
 
+        // 전투 상태 변경 알림도 CompanionServerState에 그대로 연결해 준다
+        public event Action<bool> CombatChanged
+        {
+            add { if (TryGetComponent(out CompanionServerState state)) state.CombatChanged += value; }
+            remove { if (TryGetComponent(out CompanionServerState state)) state.CombatChanged -= value; }
+        }
+
         public bool IsFollowPaused => _followPaused;
         public bool IsStunned => _isHitStunned;
 
