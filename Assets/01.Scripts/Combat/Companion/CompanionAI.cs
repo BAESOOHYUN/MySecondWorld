@@ -151,6 +151,9 @@ namespace MySecondWorld.Combat.Companion
         {
             _health.OnDied += HandleDied;
             _health.OnDamaged += HandleDamaged;
+
+            // 이미 범위 안에 있는 몬스터는 EnterTigger가 다시 안 오니, OnEnable로 켜질 때 직접 찾는다
+            if (_owner != null) TryDetectNearbyMonster();
         }
 
         private void OnDisable()
