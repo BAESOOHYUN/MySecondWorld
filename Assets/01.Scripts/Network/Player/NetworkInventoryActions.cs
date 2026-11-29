@@ -16,7 +16,8 @@ namespace MySecondWorld.Network
     // 인벤토리 UI/상점/퀘스트 보상이 사용하는 서버 Command 모음.
     // NetworkWeaponEquip/NetworkCharacterAppearance와 마찬가지로
     // Inventory와 같은 GameObject(플레이어 프리팹)에 부착한다.
-    // Phase가 늘어날 때마다 이 파일에 Command를 추가한다.
+    // 영역은 기능별로 나누고, 각 영역은 진입점 → Command → 서버 헬퍼 순서(부르는 쪽이 위)로 둔다.
+    // UI는 인터페이스의 public 메서드만 부르고, [Command] 호출은 그 안에서 감싼다.
     [RequireComponent(typeof(Inventory))]
     public class NetworkInventoryActions : NetworkBehaviour, IInventoryActionsProvider
     {
@@ -63,18 +64,9 @@ namespace MySecondWorld.Network
 
         #endregion
 
-        #region 클라이언트 진입점 (IInventoryActionsProvider)
+        #region 아이템 버리기
 
-        // UI는 이 메서드들만 부르고, [Command] 호출은 여기서 감싼다.
         public void DiscardItem(int slotIndex) => CmdDiscardItem(slotIndex);
-        public void TradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
-            => CmdTradeItem(payItemDbKey, receiveItemDbKey, payInventorySlotIndex, shopNetId);
-        public void UseItem(int slotIndex) => CmdUseItem(slotIndex);
-        public void UseHealItem() => CmdUseHealItem();
-
-        #endregion
-
-        #region 서버 Command
 
         // 아이템 삭제 + 바닥에 스폰. slotIndex는 버릴 인벤토리 칸 번호.
         [Command]
@@ -119,6 +111,13 @@ namespace MySecondWorld.Network
             NetworkServer.Spawn(floorItem.gameObject);
         }
 
+        #endregion
+
+        #region 상점 거래
+
+        public void TradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
+            => CmdTradeItem(payItemDbKey, receiveItemDbKey, payInventorySlotIndex, shopNetId);
+
         // 물물교환(구매·판매 공용). payInventorySlotIndex >= 0이면 그 칸에서 대가를 내고(판매), -1이면 종류만 본다(구매).
         [Command]
         private void CmdTradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
@@ -157,87 +156,6 @@ namespace MySecondWorld.Network
             CompactInventory(); // 판 칸이 비었으면 빈 칸을 메운다
         }
 
-        // 소모품 사용. slotIndex는 사용할 인벤토리 칸 번호.
-        // 플레이어를 회복시킴
-        [Command]
-        private void CmdUseItem(int slotIndex)
-        {
-            if (_inventory == null || _useInventory == null) return;
-            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
-            var stack = _inventory.Get(slotIndex);
-            if (stack?.Source is not ConsumableItem consumable) return;
-            if (consumable.CanRevive) return;        // 부활 아이템은 부활 버튼으로만 쓴다
-
-            TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
-            TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
-        }
-
-        // 퀵슬롯: 가방의 첫 회복 포션을 내가 먹는다
-        [Command]
-        private void CmdUseHealItem()
-        {
-            if (TryGetComponent(out IHealable healable))   // 회복 대상 = 플레이어 자신
-                TryUseHealItemOn(healable);                // 풀피·사망이면 소모 안 됨
-        }
-
-        #endregion
-
-        #region 서버 전용 헬퍼
-
-        // 인벤토리의 빈 칸을 메워 아이템을 앞쪽으로 당긴다. 장착한 무기·파츠의 칸 번호도 같이 옮긴다.
-        // 아이템의 순서는 바뀌지 않고, 빈 칸만 뒤로 밀려난다.
-        [Server]
-        private void CompactInventory()
-        {
-            if (_inventory == null) return;
-
-            // 번역표: oldToNew[옛 칸] = 새 칸. 처음엔 "안 움직임"(자기 번호)으로 채운다
-            int max = _inventory.MaxSlots;
-            var oldToNew = new int[max];
-            for (int i = 0; i < max; i++) oldToNew[i] = i;
-
-            bool moved = false;
-            int write = 0; // 다음에 채울 앞쪽 빈 칸 후보
-
-            // read가 칸을 앞에서부터 훑고, write가 "채울 앞쪽 빈 칸"을 따라간다.
-            // 아이템 순서는 유지되고 빈 칸만 뒤로 가게 된다.
-            for (int read = 0; read < max; read++)
-            {
-                // 빈 칸은 옮길 게 없다
-                if (_inventory.Get(read).Source == null) continue;
-                // 앞쪽 첫 빈 칸 찾기
-                while (write < read && _inventory.Get(write).Source != null) write++;
-                // 앞에 빈 칸이 없다
-                if (write >= read) continue;
-                // 못 옮기면 그대로 둔다
-                if (_inventory.DoMove(_inventory, _inventory, read, write) != 0) continue;
-                // 옮긴 칸만 oldToNew에 새 번호를 기록
-                oldToNew[read] = write;
-                moved = true;
-            }
-
-            if (!moved) return; // 바뀐 게 없으면 무기·파츠에 알릴 것도 없다
-
-            if (TryGetComponent(out NetworkWeaponEquip weaponEquip))
-                weaponEquip.ServerRemapMainHandSlot(oldToNew);
-            if (TryGetComponent(out NetworkCharacterAppearance appearance))
-                appearance.ServerRemapEquippedPartSlots(oldToNew);
-        }
-
-        // 상점이 파는 물건인가 (서버는 NPCInteractable을 모르므로 IShopVendor로 읽는다)
-        private static bool SellsItem(IShopVendor vendor, RootItem item)
-        {
-            var list = vendor.ShopCatalog;
-            if (list == null) return false;
-            foreach (var e in list)
-            {
-                if (e == null) continue;
-                if (e == item) return true;
-                if (e.GetDbKey() == item.GetDbKey()) return true; // 빌드에서 SO가 복제돼도 같은 아이템으로 본다
-            }
-            return false;
-        }
-
         // 클라가 보낸 거래가 정당한가. 하나라도 어긋나면 거부하고 서버 로그에 사유를 남긴다
         [Server]
         private bool IsValidShopTrade(uint shopNetId, RootItem pay, RootItem receive, int payInventorySlotIndex)
@@ -260,6 +178,50 @@ namespace MySecondWorld.Network
                 if (pay == _currencyItem) { Debug.LogWarning("[Trade] 거부: 통화는 판매 불가"); return false; }
             }
             return true;
+        }
+
+        // 상점이 파는 물건인가 (서버는 NPCInteractable을 모르므로 IShopVendor로 읽는다)
+        private static bool SellsItem(IShopVendor vendor, RootItem item)
+        {
+            var list = vendor.ShopCatalog;
+            if (list == null) return false;
+            foreach (var e in list)
+            {
+                if (e == null) continue;
+                if (e == item) return true;
+                if (e.GetDbKey() == item.GetDbKey()) return true; // 빌드에서 SO가 복제돼도 같은 아이템으로 본다
+            }
+            return false;
+        }
+
+        #endregion
+
+        #region 소모품 사용
+
+        public void UseItem(int slotIndex) => CmdUseItem(slotIndex);
+        public void UseHealItem() => CmdUseHealItem();
+
+        // 소모품 사용. slotIndex는 사용할 인벤토리 칸 번호.
+        // 플레이어를 회복시킴
+        [Command]
+        private void CmdUseItem(int slotIndex)
+        {
+            if (_inventory == null || _useInventory == null) return;
+            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
+            var stack = _inventory.Get(slotIndex);
+            if (stack?.Source is not ConsumableItem consumable) return;
+            if (consumable.CanRevive) return;        // 부활 아이템은 부활 버튼으로만 쓴다
+
+            TryGetComponent(out IHealable healable); // 회복 대상 = 플레이어 자신
+            TryConsume(consumable, healable);        // 회복 → 소모 → 빈 칸 메우기
+        }
+
+        // 퀵슬롯: 가방의 첫 회복 포션을 내가 먹는다
+        [Command]
+        private void CmdUseHealItem()
+        {
+            if (TryGetComponent(out IHealable healable))   // 회복 대상 = 플레이어 자신
+                TryUseHealItemOn(healable);                // 풀피·사망이면 소모 안 됨
         }
 
         // 가방을 앞 칸부터 뒤져서, 회복량이 있는 첫 소모품을 target에게 쓴다
@@ -307,6 +269,50 @@ namespace MySecondWorld.Network
             consumable.UseBegin(_useInventory);  // 플레이어 가방에서 1개 차감
             CompactInventory();                  // 버리기·판매처럼, 비게 된 칸을 앞으로 당긴다
             return true;
+        }
+
+        #endregion
+
+        #region 가방 정리 (공통)
+
+        // 인벤토리의 빈 칸을 메워 아이템을 앞쪽으로 당긴다. 장착한 무기·파츠의 칸 번호도 같이 옮긴다.
+        // 아이템의 순서는 바뀌지 않고, 빈 칸만 뒤로 밀려난다.
+        [Server]
+        private void CompactInventory()
+        {
+            if (_inventory == null) return;
+
+            // 번역표: oldToNew[옛 칸] = 새 칸. 처음엔 "안 움직임"(자기 번호)으로 채운다
+            int max = _inventory.MaxSlots;
+            var oldToNew = new int[max];
+            for (int i = 0; i < max; i++) oldToNew[i] = i;
+
+            bool moved = false;
+            int write = 0; // 다음에 채울 앞쪽 빈 칸 후보
+
+            // read가 칸을 앞에서부터 훑고, write가 "채울 앞쪽 빈 칸"을 따라간다.
+            // 아이템 순서는 유지되고 빈 칸만 뒤로 가게 된다.
+            for (int read = 0; read < max; read++)
+            {
+                // 빈 칸은 옮길 게 없다
+                if (_inventory.Get(read).Source == null) continue;
+                // 앞쪽 첫 빈 칸 찾기
+                while (write < read && _inventory.Get(write).Source != null) write++;
+                // 앞에 빈 칸이 없다
+                if (write >= read) continue;
+                // 못 옮기면 그대로 둔다
+                if (_inventory.DoMove(_inventory, _inventory, read, write) != 0) continue;
+                // 옮긴 칸만 oldToNew에 새 번호를 기록
+                oldToNew[read] = write;
+                moved = true;
+            }
+
+            if (!moved) return; // 바뀐 게 없으면 무기·파츠에 알릴 것도 없다
+
+            if (TryGetComponent(out NetworkWeaponEquip weaponEquip))
+                weaponEquip.ServerRemapMainHandSlot(oldToNew);
+            if (TryGetComponent(out NetworkCharacterAppearance appearance))
+                appearance.ServerRemapEquippedPartSlots(oldToNew);
         }
 
         #endregion
