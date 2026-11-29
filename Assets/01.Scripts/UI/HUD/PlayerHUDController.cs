@@ -96,8 +96,22 @@ namespace MySecondWorld.UI
             await UniTask.NextFrame(destroyCancellationToken);
 
             var local = PlayerHealthState.Local;
+            if (local == null) return;
+
+            // 누운 상태로 찍으면 배경만 찍힌다 → 부활할 때까지 기다린다
+            if (local.IsDown)
+            {
+                await UniTask.WaitUntil(() => local == null || !local.IsDown,
+                    cancellationToken: destroyCancellationToken);
+                await UniTask.NextFrame(destroyCancellationToken); // 일어난 자세가 반영된 뒤
+            }
+
             if (local != null)
+            {
                 PortraitCapture.Instance?.Capture(local.Anchor, _portraitRT, _faceHeight, _distance);
+
+                Debug.Log($"[초상화] 촬영 down={local.IsDown} pos={local.Anchor.position}");
+            }
         }
 
         #region 포션 퀵슬롯
@@ -107,6 +121,7 @@ namespace MySecondWorld.UI
             UnbindPlayer();
             _player = player;
             _player.HPChanged += RefreshPotionButton;
+            _player.OnLocalRespawned += HandleRespawned;
             if (_player.TryGetComponent(out _inventory))
                 _inventory.OnChanged += HandleInventoryChanged;
             RefreshPotionButton();
@@ -114,12 +129,17 @@ namespace MySecondWorld.UI
 
         private void UnbindPlayer()
         {
-            if (_player != null) _player.HPChanged -= RefreshPotionButton;
+            if (_player != null)
+            {
+                _player.HPChanged -= RefreshPotionButton;
+                _player.OnLocalRespawned -= HandleRespawned;
+            }
             if (_inventory != null) _inventory.OnChanged -= HandleInventoryChanged;
             _player = null;
             _inventory = null;
         }
 
+        private void HandleRespawned() => CaptureNextFrameAsync().Forget();
         private void HandleInventoryChanged(int slotIndex) => RefreshPotionButton();
 
         // 살아 있음 + HP가 덜 참 + 1개 이상일 때만 누를 수 있다
