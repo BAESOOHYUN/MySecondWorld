@@ -86,8 +86,9 @@ namespace MySecondWorld.Combat.Player
         public Transform Anchor => transform;      // IHealthView 구현체. 화면 고정 바에서는 안 쓰이지만 계약이라 채운다
         public float CurrentHP => _currentHP;
         public float MaxHP => _maxHP;
+                                                    // _currentHP <= 0f (플레이어)	동기화된 HP가 0. 클라에서도 판정하려고 같이 봄
         public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
-        public bool IsDown => IsDead;
+        public bool IsDown => IsDead;               // IRevivable용 이름 "쓰러져 있어서 부활시킬 수 있는 상태인가"
         public bool IsStunned => _isStunned;
         // 서버의 GameNetworkManager가 가진 서비스. 서버에서 실행되는 [Command] 안에서만 쓴다
         private ServerZoneService ZoneService => (NetworkManager.singleton as GameNetworkManager)?.ZoneService;

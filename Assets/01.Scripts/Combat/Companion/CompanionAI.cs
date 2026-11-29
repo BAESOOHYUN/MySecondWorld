@@ -85,6 +85,7 @@ namespace MySecondWorld.Combat.Companion
             (_stateMachine.State == CompanionState.Chase || _stateMachine.State == CompanionState.Attack);
         public bool IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
         public CombatFaction Faction => CombatFaction.Player;
+
         // 주인이 전투 중인가: 마지막 공격 후 일정 시간(CombatStateDuration)이 지나기 전이면 true.
         // 클라에서 상호작용을 막을 때만 쓴다. 내 컴패니언에게만 맞는 값이다.
         // _owner는 서버에만 있고, 마지막 공격 시각(PlayerAttackController.IsInCombat)은 공격한 본인의 클라에만 기록된다.
@@ -190,13 +191,6 @@ namespace MySecondWorld.Combat.Companion
             if (_owner != null) TryDetectNearbyMonster();
         }
 
-        private void OnDisable()
-        {
-            _health.OnDied -= HandleDied;
-            _health.OnDamaged -= HandleDamaged;
-            ClearTarget(); // 추적 중이던 타겟의 OnDied 구독 해제
-        }
-
         private void Update()
         {
             if (_owner == null) return;
@@ -223,6 +217,13 @@ namespace MySecondWorld.Combat.Companion
                     UpdateAttack();
                     break;
             }
+        }
+
+        private void OnDisable()
+        {
+            _health.OnDied -= HandleDied;
+            _health.OnDamaged -= HandleDamaged;
+            ClearTarget(); // 추적 중이던 타겟의 OnDied 구독 해제
         }
 
         #endregion

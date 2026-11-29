@@ -61,7 +61,11 @@ namespace MySecondWorld.Combat.Companion
         public float CurrentHP => _currentHP;
         public float MaxHP => _maxHP;
         public bool IsAlive => _isAlive;
-        public bool IsDown => _health.IsDead || !_isAlive; // 쓰러졌는가 (사망 모션 중 포함)
+
+        // 쓰러져 있어서 부활시킬 수 있는 상태인가? (사망 모션 중 포함)
+        // _health.IsDead	Health의 HP가 0. 주로 서버에서 맞는 값
+        // !_isAlive 사망이 확정되고 동기화된 상태. 클라에서도 읽힘
+        public bool IsDown => _health.IsDead || !_isAlive;
         public bool IsInCombat => _isInCombat;
         public bool IsPresent => _isPresent;
 
@@ -328,8 +332,7 @@ namespace MySecondWorld.Combat.Companion
 
         private void OnHPChanged(float oldValue, float newValue) => HPChanged?.Invoke();
 
-        // 생사만 담당 — 화면에서 감추는 건 OnPresentChanged 몫이다.
-        // 죽으면 그 자리에 쓰러진 채 남아야 하므로 렌더러/콜라이더는 건드리지 않는다.
+        // 생사만 담당. 죽으면 그 자리에 쓰러진 채 남아야 해서 렌더러·콜라이더는 건드리지 않는다.
         private void OnAliveChanged(bool oldValue, bool newValue)
         {
             AliveChanged?.Invoke(newValue);
@@ -348,8 +351,9 @@ namespace MySecondWorld.Combat.Companion
 
         private void OnCombatChanged(bool oldValue, bool newValue) => CombatChanged?.Invoke(newValue);
 
-        // 화면 표시만 담당 — gameObject는 항상 active로 유지한다.
-        // SetActive(false)로 껐다 켜면 Health.OnEnable()이 HP를 리셋해버려서 "죽은 채 재소환"이 깨진다.
+        // 소환 상태가 바뀌면 표시·충돌을 맞추고, 서버에서는 AI·히트박스도 켜고 끈다.
+        // 지금은 _isPresent를 false로 바꾸는 코드가 없어서 이 훅은 불리지 않는다.
+        // 해제는 오브젝트를 Destroy하고, HP·생사는 서버 세션이 기억했다가 재소환 때 되돌린다.
         private void OnPresentChanged(bool oldValue, bool newValue)
         {
             ApplyPresenceVisual(newValue); // 서버/클라 상관없이 즉시 반영
