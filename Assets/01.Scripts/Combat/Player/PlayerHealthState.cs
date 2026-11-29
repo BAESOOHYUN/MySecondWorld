@@ -20,7 +20,7 @@ namespace MySecondWorld.Combat.Player
         #region Constants & Statics
 
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
-        private const float HitCooldown = 0.7f; // 피격 연타 쿨다운 (0.35초 경직 후 최소 0.35초 탈출 윈도우 보장)
+        private const float HitCooldown = 2.0f; // 피격 모션·경직은 2초에 한 번까지
 
         private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));

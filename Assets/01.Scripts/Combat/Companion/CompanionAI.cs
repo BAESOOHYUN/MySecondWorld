@@ -74,8 +74,8 @@ namespace MySecondWorld.Combat.Companion
         private float _lastHitTime = -999f;
         private bool _isHitStunned;
         private bool _movementLocked;
-        private const float HitCooldown = 1.5f;
 
+        private const float HitCooldown = 2f; // 피격 모션·경직은 2초에 한 번까지
         private const float FollowRecalcThreshold = 0.5f; // 이 거리 이상 움직였을 때만 재계산
 
         public bool IsInCombat =>
