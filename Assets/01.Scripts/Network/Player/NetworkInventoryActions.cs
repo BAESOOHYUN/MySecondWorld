@@ -115,68 +115,64 @@ namespace MySecondWorld.Network
 
         #region 상점 거래
 
-        public void TradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
-            => CmdTradeItem(payItemDbKey, receiveItemDbKey, payInventorySlotIndex, shopNetId);
+        public void BuyItem(int itemDbKey, int quantity, uint shopNetId) => CmdBuyItem(itemDbKey, quantity, shopNetId);
+        public void SellItem(int slotIndex, uint shopNetId) => CmdSellItem(slotIndex, shopNetId);
 
-        // 물물교환(구매·판매 공용). payInventorySlotIndex >= 0이면 그 칸에서 대가를 내고(판매), -1이면 종류만 본다(구매).
+        // 구매: 코인 quantity개를 내고 아이템 quantity개를 받는다
         [Command]
-        private void CmdTradeItem(int payItemDbKey, int receiveItemDbKey, int payInventorySlotIndex, uint shopNetId)
+        private void CmdBuyItem(int itemDbKey, int quantity, uint shopNetId)
         {
-            if (_inventory == null) return;
-            if (Vault.Get(payItemDbKey) is not RootItem payItem) return;
-            if (Vault.Get(receiveItemDbKey) is not RootItem receiveItem) return;
-            if (!IsValidShopTrade(shopNetId, payItem, receiveItem, payInventorySlotIndex)) return;
+            if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
+            if (Vault.Get(itemDbKey) is not RootItem item) return;
+            if (!SellsItem(vendor, item)) { Debug.LogWarning("[Trade] 거부: 이 상점이 안 파는 물건"); return; }
+            if (quantity < 1 || quantity > item.MaxStackSize) return;   // 한 번에 한 묶음까지
+            if (CountOf(_currencyItem) < quantity) return;              // 코인 부족
 
-            // 1) 대가 확인 — 판매는 지정한 칸에 그 아이템이 있어야 하고, 구매는 가방 어딘가에 있으면 된다
-            bool hasPayItem
-                = payInventorySlotIndex >= 0
-                ? payInventorySlotIndex < _inventory.MaxSlots
-                    && _inventory.Get(payInventorySlotIndex)?.Source == payItem // 판매: 칸 지정
-                : _inventory.Contains(payItem, 1);                              // 구매: 어디든 있으면 됨
-            if (!hasPayItem) return; // 미보유 → 거부
+            // 다 안 들어가면 들어간 만큼 되돌리고 거부
+            int leftover = _inventory.DoAdd(new RootItemStack(item, quantity));
+            if (leftover > 0)
+            {
+                if (leftover < quantity) _inventory.DoTake(item, quantity - leftover);
+                return;
+            }
 
-            // 2) 상품 지급 — 자리가 있을 때만. DoAdd(1)는 전부 들어가거나 전혀 안 들어가므로,
-            //    먼저 넣어 보고 성공했을 때만 대가를 차감하면 "지불했는데 못 받는" 일이 없다.
-            int leftover = _inventory.DoAdd(new RootItemStack(receiveItem, 1));
-            if (leftover > 0) return; // 자리 없음 → 아무것도 바뀌지 않은 채 거부
+            _inventory.DoTake(_currencyItem, quantity);
+            CompactInventory();   // 코인 칸이 비었으면 메운다
+        }
 
-            // 3) 대가 차감 — 칸을 지정했으면 그 칸에서, 아니면 Vault가 고른 칸에서
-            if (payInventorySlotIndex >= 0)
-                _inventory.DoTake(payInventorySlotIndex, 1);
-            else
-                _inventory.DoTake(payItem, 1);
+        // 판매: 지정한 칸의 장비 1개를 내고 코인 1개를 받는다
+        [Command]
+        private void CmdSellItem(int slotIndex, uint shopNetId)
+        {
+            if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
+            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return;
+            if (_inventory.Get(slotIndex)?.Source is not EquipmentItem) return;   // 파는 것은 장비만
 
-            // 4) 장착 정리 — 판 칸이 장착한 칸이었으면 손에서도 내린다
+            if (_inventory.DoAdd(new RootItemStack(_currencyItem, 1)) > 0) return; // 코인 넣을 자리 없음
+            _inventory.DoTake(slotIndex, 1);
+
+            // 판 칸이 장착한 칸이면 해제. 반드시 CompactInventory보다 먼저
+            // CompactInventory을 먼저 하면 다음 복사본이 빈 칸을 가려 해제가 안 된다
             if (TryGetComponent(out NetworkWeaponEquip weaponEquip))
                 weaponEquip.ServerValidateMainHand();
             if (TryGetComponent(out NetworkCharacterAppearance appearance))
                 appearance.ServerReleaseEmptiedParts();
 
-            // 5) 판 칸이 비었으면 빈 칸을 메운다 — 반드시 4번 뒤에 부른다 (먼저 하면 다음 복사본이 빈 칸을 가려 해제가 안 된다)
             CompactInventory(); // 판 칸이 비었으면 빈 칸을 메운다
         }
 
-        // 클라가 보낸 거래가 정당한가. 하나라도 어긋나면 거부하고 서버 로그에 사유를 남긴다
+        // 상점이 맞고 가까이 있는지 확인한다. 어긋나면 서버 로그에 사유를 남긴다
         [Server]
-        private bool IsValidShopTrade(uint shopNetId, RootItem pay, RootItem receive, int payInventorySlotIndex)
+        private bool TryGetShop(uint shopNetId, out IShopVendor vendor)
         {
+            vendor = null;
             if (_currencyItem == null)
             { Debug.LogError("[Trade] _currencyItem 미연결 — 모든 거래 거부"); return false; }
-            if (!ShopVendor.TryFind(shopNetId, out var vendor, out var shop))
+            if (!ShopVendor.TryFind(shopNetId, out vendor, out var shop))
             { Debug.LogWarning($"[Trade] 거부: 상점이 아님 netId={shopNetId}"); return false; }
             if ((shop.position - transform.position).sqrMagnitude > MaxShopDistance * MaxShopDistance)
             { Debug.LogWarning($"[Trade] 거부: 상점과 너무 멂 netId={shopNetId}"); return false; }
 
-            if (payInventorySlotIndex < 0)   // 구매: 통화로 내고, 이 상점이 파는 물건만 받는다
-            {
-                if (pay != _currencyItem) { Debug.LogWarning("[Trade] 거부: 대가가 통화가 아님"); return false; }
-                if (!SellsItem(vendor, receive)) { Debug.LogWarning("[Trade] 거부: 이 상점이 안 파는 물건"); return false; }
-            }
-            else   // 판매: 보상은 통화로만, 파는 것은 장비만
-            {
-                if (receive != _currencyItem) { Debug.LogWarning("[Trade] 거부: 판매 보상이 통화가 아님"); return false; }
-                if (pay == _currencyItem) { Debug.LogWarning("[Trade] 거부: 통화는 판매 불가"); return false; }
-            }
             return true;
         }
 
@@ -192,6 +188,19 @@ namespace MySecondWorld.Network
                 if (e.GetDbKey() == item.GetDbKey()) return true; // 빌드에서 SO가 복제돼도 같은 아이템으로 본다
             }
             return false;
+        }
+
+        // 가방 전체에서 이 아이템의 개수를 센다
+        [Server]
+        private int CountOf(RootItem item)
+        {
+            int count = 0;
+            for (int i = 0; i < _inventory.MaxSlots; i++)
+            {
+                var stack = _inventory.Get(i);
+                if (stack?.Source == item) count += stack.StackSize;
+            }
+            return count;
         }
 
         #endregion

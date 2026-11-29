@@ -17,6 +17,7 @@ namespace MySecondWorld.UI
         [SerializeField] private Button _cancelButton;
         [SerializeField] private Button _closeButton;
         [SerializeField] private Button _backdropButton;
+        [SerializeField] private QuantitySelector _quantitySelector; // 구매할 때만 보임
 
         private Action _onConfirm;
 
@@ -49,6 +50,9 @@ namespace MySecondWorld.UI
         // 로그아웃UI 등에서 Title변경
         public void Show(string title, string message, string confirmButtonLabel, Action onConfirm)
         {
+            // 로그아웃이나 판매 팝업에 수량 줄이 남지 않게 함
+            if (_quantitySelector != null) _quantitySelector.Hide();
+
             if (_titleText != null) _titleText.text = title;
             gameObject.SetActive(true); // GetOrCreateDynamicCanvas가 생성 직후 비활성화하므로 재활성화 필요
             _messageText.text = message;
@@ -73,6 +77,19 @@ namespace MySecondWorld.UI
             var callback = _onConfirm;
             Hide();
             callback?.Invoke();
+        }
+
+        // 수량을 고르는 확인 팝업. 수량이 바뀔 때마다 본문을 다시 만든다
+        public void ShowWithQuantity(string title, Func<int, string> buildMessage,
+                                     string confirmButtonLabel, int max, Action<int> onConfirm)
+        {
+            bool useSelector = _quantitySelector != null && max > 1;
+
+            Show(title, buildMessage(1), confirmButtonLabel,
+                 () => onConfirm?.Invoke(useSelector ? _quantitySelector.Value : 1));
+
+            if (useSelector)
+                _quantitySelector.Show(max, quantity => _messageText.text = buildMessage(quantity));
         }
     }
 }

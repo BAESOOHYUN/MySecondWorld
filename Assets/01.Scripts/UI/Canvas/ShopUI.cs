@@ -227,6 +227,22 @@ namespace MySecondWorld.UI
 
         #region 구매·판매
 
+        // 내 가방의 코인 개수
+        private int CountCoins()
+        {
+            var inv = _inventoryProvider.Inventory;
+            if (inv == null || _costItem == null) return 0;
+
+            int count = 0;
+            for (int i = 0; i < inv.MaxSlots; i++)
+            {
+                var stack = inv.Get(i);
+                if (stack?.Source != null && stack.Source.GetDbKey() == _costItem.GetDbKey())
+                    count += stack.StackSize;
+            }
+            return count;
+        }
+
         // 상점 카탈로그 항목 클릭 → 구매 확인 팝업 표시
         public void RequestPurchase(RootItem item, uint shopNetId)
         {
@@ -241,15 +257,23 @@ namespace MySecondWorld.UI
                 return;   // 확인 팝업도 요청도 보내지 않는다
             }
 
+            // 아이템 이름은 Title, 대가 이름은 _costItem.Title (없으면 "코인")
+            string costName = _costItem != null ? _costItem.Title : "코인";
+            int max = Mathf.Min(item.MaxStackSize, CountCoins());
+            if (max < 1)
+            {
+                _confirmPanel?.Show("구매 불가", $"{costName}이(가) 부족합니다.", "확인", null);
+                return;
+            }
+
             _pendingSale = null;
             _pendingPurchase = item;
             _pendingPurchaseShopNetId = shopNetId;
-
-            // 아이템 이름은 Title, 대가 이름은 _costItem.Title (없으면 "코인")
-            string costName = _costItem != null ? _costItem.Title : "코인";
-            string message = $"<color=#FFE066>{item.Title}</color> 구매\n<size=13><color=#AAAAAA>비용: {costName} 1개 소모</color></size>";
-
-            _confirmPanel?.Show("구매 확인", message, "구매", ConfirmTrade);
+            _confirmPanel?.ShowWithQuantity("구매 확인",
+                                quantity => $"<color=#FFE066>{item.Title}</color> 구매\n" +
+                                            $"<size=13>{item.Description}</size>\n" +
+                                            $"<size=13><color=#AAAAAA>비용: {costName} {quantity}개 소모</color></size>",
+                                            "구매", max, ConfirmTrade);
         }
 
         // 인벤토리 가방 아이템 클릭 → 판매 확인 팝업 표시
@@ -263,8 +287,8 @@ namespace MySecondWorld.UI
 
             string currencyName = _costItem != null ? _costItem.Title : "코인";
             string message = $"<color=#FFE066>{item.Title}</color> 판매\n<size=13><color=#AAAAAA>보상: {currencyName} 1개 획득</color></size>";
-            
-            _confirmPanel?.Show("판매 확인", message, "판매", ConfirmTrade);
+
+            _confirmPanel?.Show("판매 확인", message, "판매", () => ConfirmTrade(1));
         }
 
         // 판매할 수 없는 아이템(코인·소모품 등)을 상점 모드에서 눌렀을 때: 같은 확인 팝업에 안내만 띄운다
@@ -272,19 +296,19 @@ namespace MySecondWorld.UI
             => _confirmPanel?.Show("판매 불가", $"<color=#FFE066>{item.Title}</color>은(는) 판매할 수 없습니다.", "확인", null);
 
         // 확인 팝업의 확정 버튼 — 대기 중인 구매 또는 판매를 서버에 요청한다
-        private void ConfirmTrade()
+        private void ConfirmTrade(int quantity)
         {
             if (_pendingPurchase != null && _costItem != null)
             {
                 // 구매: 대가 아이템을 내고 장비를 받는다
-                _inventoryProvider.Actions?.TradeItem(_costItem.GetDbKey(), _pendingPurchase.GetDbKey(), -1, _pendingPurchaseShopNetId); //-1은 슬롯 칸을 '모른다/상관없다' 의미
+                _inventoryProvider.Actions?.BuyItem(_pendingPurchase.GetDbKey(), quantity, _pendingPurchaseShopNetId);
                 _pendingPurchase = null;
             }
             else if (_pendingSale != null && _costItem != null)
             {
                 // 판매: 장비를 내고 대가 아이템을 받는다
                 // 판매할 칸 번호를 서버에 보내고, 서버가 그 칸을 검증해서 뺀다. 장착 칸이 비면 ServerValidateMainHand가 해제
-                _inventoryProvider.Actions?.TradeItem(_pendingSale.GetDbKey(), _costItem.GetDbKey(), _pendingSaleSlotIndex, _shopNetId);
+                _inventoryProvider.Actions?.SellItem(_pendingSaleSlotIndex, _shopNetId);
                 _pendingSale = null;
                 _pendingSaleSlotIndex = -1;   // 다 쓴 값은 초기화
             }
