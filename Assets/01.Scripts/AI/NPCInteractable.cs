@@ -327,6 +327,8 @@ namespace MySecondWorld.AI
             {
                 _highlightUI?.SetActive(true);
             }
+
+            PlayerHealthState.LocalDeathStarted -= CloseInteraction;
         }
 
         private void OnEnterMenu()
@@ -349,6 +351,8 @@ namespace MySecondWorld.AI
             _menuUI.OnClose.Subscribe(_ => SafeFire(NpcTrigger.Close)).AddTo(_cts.Token);
 
             OnConversationStateChanged(true);
+
+            PlayerHealthState.LocalDeathStarted += CloseInteraction;
         }
 
         private void OnExitMenu() => _menuUI.Close();
@@ -475,6 +479,8 @@ namespace MySecondWorld.AI
 
             if (_playerInProximity)
                 SafeFire(NpcTrigger.PlayerEntered); // 플레이어가 계속 범위 안에 있었으면 즉시 InRange로 복귀
+
+            PlayerHealthState.LocalDeathStarted -= CloseInteraction;
         }
 
         #endregion
@@ -542,10 +548,9 @@ namespace MySecondWorld.AI
         // 탭 판정의 승자로 뽑혔을 때 OnTapped가 부른다. UI 버튼 등 외부에서 직접 불러도 된다.
         public virtual void Interact()
         {
-            //Debug.Log($"[NPCInteractable] {name}: Interact 진입 — 상태={_stateMachine.State}, " +
-            //          $"입력필드포커스={OnUIChecker.IsInputFieldFocused()}", this);
-            if (OnUIChecker.IsInputFieldFocused())
-                return;
+            if (OnUIChecker.IsInputFieldFocused()) return;
+            if (PlayerHealthState.IsLocalDown) return;      // 죽은 채로는 열 수 없다
+
             SafeFire(NpcTrigger.Interact);
         }
         #endregion

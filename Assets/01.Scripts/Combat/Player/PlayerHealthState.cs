@@ -25,7 +25,9 @@ namespace MySecondWorld.Combat.Player
         private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         public static PlayerHealthState Local { get; private set; }
-        public static event Action<PlayerHealthState> LocalReady; // "내 캐릭터가 생겼다"는 알림
+        public static event Action<PlayerHealthState> LocalReady;   // "내 캐릭터가 생겼다"는 알림
+        public static event Action LocalDeathStarted;               // 내 캐릭터의 사망 모션이 시작됨
+        public static bool IsLocalDown => Local != null && Local.IsDown;
 
         // Mirror를 참조하지 않는 어셈블리(AI/Camera)용 접근자.
         // Local.transform은 NetworkBehaviour 상속 멤버라 Mirror 참조가 없으면 CS0012가 난다.
@@ -37,6 +39,7 @@ namespace MySecondWorld.Combat.Player
         {
             Local = null;
             LocalReady = null;
+            LocalDeathStarted = null;
         }
 
         #endregion
@@ -321,6 +324,8 @@ namespace MySecondWorld.Combat.Player
         [TargetRpc]
         private void TargetPlayDeathAnimation(NetworkConnection target)
         {
+            LocalDeathStarted?.Invoke();
+
             if (_movement != null) _movement.MovementLocked = true; // 죽었을 때 내 이동 조작 락
 
             // 조준 또는 공격 진행 중이었다면 강제 취소 (사망 모션 덮어쓰기 및 벌떡 일어남 방지)
