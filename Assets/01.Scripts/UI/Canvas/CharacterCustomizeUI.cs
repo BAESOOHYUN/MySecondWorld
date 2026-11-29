@@ -363,7 +363,7 @@ namespace MySecondWorld.UI
             // ① 탭 25개를 화면 순서대로 훑는다
             foreach (var entry in _tabEntries)
             {
-                if (entry.Toggle == null) return; // Inspector에서 연결 안 된 칸은 건너뜀
+                if (entry.Toggle == null) continue; // Inspector에서 연결 안 된 칸은 건너뜀
 
                 // 이 부위에 지금 모드의 후보가 하나라도 있나? (HasCandidatesForMode → IsCodexEntry 순으로 판정)
                 bool visible = HasCandidatesForMode(entry.Part);
