@@ -85,9 +85,19 @@ namespace MySecondWorld.Combat.Companion
             (_stateMachine.State == CompanionState.Chase || _stateMachine.State == CompanionState.Attack);
         public bool IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
         public CombatFaction Faction => CombatFaction.Player;
-        public bool IsOwnerInCombat =>
-            _owner != null && _owner.TryGetComponent(out PlayerAttackController attackController) && attackController.IsInCombat;
-        
+        // 주인이 전투 중인가: 마지막 공격 후 일정 시간(CombatStateDuration)이 지나기 전이면 true.
+        // 클라에서 상호작용을 막을 때만 쓴다. 내 컴패니언에게만 맞는 값이다.
+        // _owner는 서버에만 있고, 마지막 공격 시각(PlayerAttackController.IsInCombat)은 공격한 본인의 클라에만 기록된다.
+        // 그래서 _owner 대신 내 캐릭터(= 이 컴패니언의 주인)의 PlayerAttackController를 읽는다.
+        public bool IsOwnerInCombat
+        {
+            get
+            {
+                Transform me = PlayerHealthState.LocalTransform;
+               return me != null && me.TryGetComponent(out PlayerAttackController attackController) && attackController.IsInCombat;
+            }
+        }
+
         // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
         public bool IsLocalCompanion =>
             CompanionServerState.LocalCompanion != null &&

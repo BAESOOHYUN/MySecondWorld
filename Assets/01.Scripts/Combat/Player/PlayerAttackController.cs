@@ -68,6 +68,7 @@ namespace MySecondWorld.Combat.Player
         public bool IsBowEquipped => _weaponEquip.GetMainHandCategory() == WeaponCategory.Bow;
         public bool IsLocalPlayer => _weaponEquip.isLocalPlayer;
 
+        // 공격할 때 _lastAttackTime = Time.time;으로 적어 두고, 그때부터 지난 시간으로 전투 중인지 계산한다. 맞기만 하고 공격하지 않았다면 false
         public bool IsInCombat => Time.time - _lastAttackTime < _stats.CombatStateDuration;
         public bool IsAttacking => IsAttackRoundOpen;
         public CombatFaction Faction => CombatFaction.Player;
