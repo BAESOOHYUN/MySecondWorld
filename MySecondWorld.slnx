@@ -62,7 +62,6 @@
   <Project Path="Unity.TextMeshPro.csproj" />
   <Project Path="CFXRDemo.csproj" />
   <Project Path="UniTask.Linq.csproj" />
-  <Project Path="MySecondWorld.ScriptableObject.csproj" />
   <Project Path="Unity.TextMeshPro.Editor.csproj" />
   <Project Path="MySecondWorld.Inventory.csproj" />
   <Project Path="Unity.Burst.Editor.csproj" />
@@ -156,6 +155,7 @@
   <Project Path="MySecondWorld.Input.csproj" />
   <Project Path="Mirror.CompilerSymbols.csproj" />
   <Project Path="com.IvanMurzak.Unity.MCP.Editor.Rql.Lighting.csproj" />
+  <Project Path="MySecondWorld.ScriptableObject.csproj" />
   <Project Path="com.IvanMurzak.Unity.MCP.Editor.Rql.Physics.csproj" />
   <Project Path="undream.llmunity.Editor.csproj" />
   <Project Path="R3.Unity.XRInteractionToolkit.csproj" />

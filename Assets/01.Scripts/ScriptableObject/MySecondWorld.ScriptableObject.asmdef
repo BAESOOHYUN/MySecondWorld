@@ -3,7 +3,6 @@
     "rootNamespace": "",
     "references": [
         "Mirror",
-        "ZString",
         "Unity.Addressables",
         "Unity.ResourceManager"
     ],

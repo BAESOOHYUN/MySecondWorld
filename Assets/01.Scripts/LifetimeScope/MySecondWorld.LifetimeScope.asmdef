@@ -18,7 +18,6 @@
         "MySecondWorld.Customization",
         "MySecondWorld.Bundle",
         "MySecondWorld.Save",
-        "MySecondWorld.ScriptableObject",
         "MySecondWorld.Interaction",
         "MySecondWorld.Combat",
         "MySecondWorld.Inventory"

@@ -10,7 +10,6 @@
         "undream.llmunity.Runtime",
         "endel.nativewebsocket",
         "com.whisper.unity",
-        "MySecondWorld.ScriptableObject",
         "MySecondWorld.Foundation",
         "MySecondWorld.Input",
         "MySecondWorld.Inventory.Items",
