@@ -104,11 +104,11 @@ namespace MySecondWorld.Combat.Player
 
         #region ICombatant 구현부
         // 마지막 공격 시점으로부터 일정 시간 동안을 "전투 중"으로 판정
-        public bool IsInCombat => Time.time - _lastAttackTime < _stats.CombatStateDuration;
+        bool ICombatant.IsInCombat => Time.time - _lastAttackTime < _stats.CombatStateDuration;
         // 공격 모션/토큰이 열려 있는 중인가
-        public bool IsAttacking => IsAttackRoundOpen;
+        bool ICombatant.IsAttacking => IsAttackRoundOpen;
         // 플레이어 진영
-        public CombatFaction Faction => CombatFaction.Player;
+        CombatFaction ICombatant.Faction => CombatFaction.Player;
         #endregion
 
         #region Unity 생명주기
