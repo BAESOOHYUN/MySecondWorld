@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using MessagePipe;
 using VContainer;
+using MessagePipe;
 using MySecondWorld.Network;
 
 namespace MySecondWorld.UI
@@ -34,8 +34,30 @@ namespace MySecondWorld.UI
         {
             EnsureCanvasReferences();
             ResetToLobbyState();
-            SharedScreenInteraction.ScreenEntered += HandleSharedScreenEntered;
+            SharedScreenInteraction.ScreenEntered += HandleSharedScreenEntered; 
             SharedScreenInteraction.ScreenExited += HandleSharedScreenExited;
+        }
+
+        private void OnDestroy()
+        {
+            _authSubscription?.Dispose();
+            SharedScreenInteraction.ScreenEntered -= HandleSharedScreenEntered;
+            SharedScreenInteraction.ScreenExited -= HandleSharedScreenExited;
+        }
+
+        private void HandleSharedScreenEntered(SharedScreenController controller)
+        {
+            var uiGo = GetOrCreateDynamicCanvas<SharedScreenUI>();
+            if (uiGo == null) return;
+            if (uiGo.TryGetComponent(out SharedScreenUI screenUI))
+                screenUI.Init(controller);
+            uiGo.SetActive(true);
+        }
+        
+        private void HandleSharedScreenExited()
+        {
+            if (_dynamicCanvasInstances.TryGetValue(typeof(SharedScreenUI), out var uiGo) && uiGo != null)
+                uiGo.SetActive(false);
         }
 
         private void EnsureCanvasReferences()
@@ -51,31 +73,6 @@ namespace MySecondWorld.UI
                 if (t != null) _debugCanvas = t.gameObject;
             }
         }
-
-        private void OnDestroy()
-        {
-            _authSubscription?.Dispose();
-            SharedScreenInteraction.ScreenEntered -= HandleSharedScreenEntered;
-            SharedScreenInteraction.ScreenExited -= HandleSharedScreenExited;
-        }
-
-        private void HandleSharedScreenEntered(SharedScreenController controller)
-        {
-            var uiGo = GetOrCreateDynamicCanvas<SharedScreenUI>();
-            if (uiGo == null) return;
-
-            if (uiGo.TryGetComponent(out SharedScreenUI screenUI))
-                screenUI.Init(controller);
-
-            uiGo.SetActive(true);
-        }
-
-        private void HandleSharedScreenExited()
-        {
-            if (_dynamicCanvasInstances.TryGetValue(typeof(SharedScreenUI), out var uiGo) && uiGo != null)
-                uiGo.SetActive(false);
-        }
-
         private void OnAuthStateChanged(AuthStateChangedEvent evt)
         {
             if (evt.IsAuthenticated) 

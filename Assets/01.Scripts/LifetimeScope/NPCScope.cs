@@ -1,9 +1,9 @@
+using UnityEngine;
 using VContainer;
 using VContainer.Unity;
 using MySecondWorld.AI.Voice;
 using MySecondWorld.Customization;
 using MySecondWorld.Network;
-using UnityEngine;
 
 namespace MySecondWorld.AI
 {

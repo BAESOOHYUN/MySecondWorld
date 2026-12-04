@@ -14,8 +14,7 @@ namespace MySecondWorld.Network
     /// -흐름-
     /// 파티 전투 시작 → npcDialogueSync.enabled = true  → OnEnable → 이벤트 구독
     /// 전투 종료    → npcDialogueSync.enabled = false → OnDisable → 이벤트 해제
-    /// 대화 발생 시 → NPCDialogueSync.OnDialogueRequested?.Invoke(npcName, message)
-    ///             → 활성화된 NPC만 수신 → RpcShowDialogue
+    /// NPCDialogueEvent 발행 시 → 활성화된 NPC만 수신 → RpcShowDialogue
     /// </summary>
     public class NPCDialogueSync : NetworkBehaviour
     {
@@ -24,9 +23,8 @@ namespace MySecondWorld.Network
 
         private void OnEnable()
         {
-            if (_subscription != null || _subscriber == null) return;
-            //_subscriber.Subscribe 구독 신청
-            _subscription = _subscriber.Subscribe(e => HandleDialogueRequested(e.NpcName, e.Message));
+            if (_subscription != null || _subscriber == null) return; // subscriber == null 가드 (주입 전 활성화 대비)
+            _subscription = _subscriber.Subscribe(e => HandleDialogueRequested(e.NpcName, e.Message)); //_subscriber.Subscribe 구독 신청
         }
 
         private void OnDisable()

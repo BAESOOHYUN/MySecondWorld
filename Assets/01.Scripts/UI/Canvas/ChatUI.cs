@@ -28,17 +28,18 @@ namespace MySecondWorld.Network.Chat
             _onSelectHandler = _ => _scrollView.SetActive(true);
             _messageInput.onSelect.AddListener(_onSelectHandler);
 
-            ChatPlayer.LocalReady += HandleLocalPlayerReady;
+            ChatPlayer.LocalReady += OnLocalPlayerReady;
             ChatPlayer.LocalStopped += OnLocalPlayerStopped;
             ChatPlayer.MessageReceived += CreateMessagePrefab;
 
+            // UI보다 ChatPlayer가 먼저 스폰됐을 경우 대비
             if (ChatPlayer.Local != null)
                 OnLocalPlayerReady();
         }
 
         private void OnDestroy()
         {
-            ChatPlayer.LocalReady -= HandleLocalPlayerReady;
+            ChatPlayer.LocalReady -= OnLocalPlayerReady;
             ChatPlayer.LocalStopped -= OnLocalPlayerStopped;
             ChatPlayer.MessageReceived -= CreateMessagePrefab;
 
@@ -51,9 +52,7 @@ namespace MySecondWorld.Network.Chat
             if (_exitButton != null)
                 _exitButton.onClick.RemoveListener(CloseChatScrollView);
         }
-
-        private void HandleLocalPlayerReady(ChatPlayer _) => OnLocalPlayerReady();
-
+        
         public void OnLocalPlayerReady()
         {
             if (_messageInput == null) return;
@@ -73,7 +72,6 @@ namespace MySecondWorld.Network.Chat
             msg = msg.Trim();
             if (string.IsNullOrWhiteSpace(msg)) return;
 
-            OnSubmitListener?.Invoke(msg);
             ChatPlayer.Local?.SendChatMessage(msg);
             _messageInput.text = string.Empty;
             ReactivateInputFieldAsync().Forget();

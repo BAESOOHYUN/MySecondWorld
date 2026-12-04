@@ -106,8 +106,8 @@ namespace MySecondWorld.Combat.Companion
 
         //  "쓰러졌는가?"    밖에서 읽는 값: 서버·클라 모두 맞다 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
         public bool IsDown => TryGetComponent(out CompanionServerState state) && state.IsDown;
-        //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식, ICombatant 구현)
-        public bool IsInCombat => TryGetComponent(out CompanionServerState state) && state.IsInCombat;
+        //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식)
+        bool ICombatant.IsInCombat => TryGetComponent(out CompanionServerState state) && state.IsInCombat;
 
 
         // 생사 변경 알림을 CompanionServerState에 그대로 연결해 준다

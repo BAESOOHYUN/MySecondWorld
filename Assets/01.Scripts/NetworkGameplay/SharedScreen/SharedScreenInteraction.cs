@@ -1,18 +1,20 @@
-using System;
 using UnityEngine;
+using VContainer;
+using VContainer.Unity;
 using MySecondWorld.Network.Player;
 using MySecondWorld.Utils;
+using System;
 
 namespace MySecondWorld.Network
 {
     // TODO : 차후 인터랙티브 아이템을 늘리며 확대 예정
     /// <summary>
-    /// 플레이어가 월드 스크린에 다가가서 인터랙션하면 UI를 띄우도록 이벤트를 발행하는 컴포넌트
+    /// 플레이어가 월드 스크린에 다가가서 인터랙션하면 UI를 띄우는 컴포넌트
     /// 안쪽 존(InnerZone) 역할 — 클라 전용으로, 네트워크 호출 없이 UI만 켜고 끈다. (바깥 존: SharedScreenOuterZone)
     /// </summary>
     public class SharedScreenInteraction : MonoBehaviour
     {
-        // UI 어셈블리(UIManager)가 구독해 SharedScreenUI 동적 생성/표시를 처리한다 (순환 참조 방지)
+        // UI(UIManager)가 구독해 SharedScreenUI 동적 생성/표시를 처리한다 (순환 참조 방지)
         public static event Action<SharedScreenController> ScreenEntered;
         public static event Action ScreenExited;
 
@@ -25,7 +27,7 @@ namespace MySecondWorld.Network
 
         private bool _inside;
         private SharedScreenController _controller;
-
+     
         private void Awake()
         {
             _controller = GetComponent<SharedScreenController>();
@@ -52,7 +54,7 @@ namespace MySecondWorld.Network
         {
             if (other.TryGetComponent(out NetworkPlayerController player) && player.isLocalPlayer)
             {
-                _inside = false;
+                _inside = false; 
                 ScreenExited?.Invoke();
             }
         }

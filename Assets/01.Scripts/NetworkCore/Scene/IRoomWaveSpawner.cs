@@ -7,7 +7,7 @@ namespace MySecondWorld.Network
     ///
     /// MySecondWorld.Combat → MySecondWorld.Network.Core 참조만 있고 역방향은 없다.
     /// 계약만 Network.Core에 두고 Combat의 MonsterWaveSpawner가 구현하게 해서
-    /// NetworkCore의 방 레지스트리(DungeonRoomRegistry)와 스포너가 느슨하게 연결되도록 한다.
+    /// DungeonRoomRegistry와 스포너가 느슨하게 연결되도록 한다.
     /// </summary>
     public interface IRoomWaveSpawner
     {

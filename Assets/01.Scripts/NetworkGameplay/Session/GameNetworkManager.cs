@@ -14,7 +14,6 @@ using VContainer;
 using Cleverous.VaultInventory;
 using MySecondWorld.Save;
 using MySecondWorld.Bundle;
-using MySecondWorld.Network.Companion;
 using MySecondWorld.Customization;
 #if UNITY_EDITOR
 using UnityEditor;

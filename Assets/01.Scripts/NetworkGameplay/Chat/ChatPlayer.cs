@@ -1,16 +1,16 @@
 using System;
-using Mirror;
 using UnityEngine;
+using Mirror;
 
 namespace MySecondWorld.Network.Chat
 {
     public class ChatPlayer : NetworkBehaviour
     {
         public static ChatPlayer Local { get; private set; }
-        public static event Action<ChatPlayer> LocalReady;
-        public static event Action LocalStopped;
-        public static event Action<string, string> MessageReceived;
-
+        public static event Action LocalReady;  // 로컬 플레이어 켜짐
+        public static event Action LocalStopped;            // 로컬 플레이어 꺼짐
+        public static event Action<string, string> MessageReceived; // 채팅 도착
+        // Domain Reload OFF 대응
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
@@ -23,7 +23,7 @@ namespace MySecondWorld.Network.Chat
         public override void OnStartLocalPlayer()
         {
             Local = this;
-            LocalReady?.Invoke(this);
+            LocalReady?.Invoke();
         }
 
         public override void OnStopLocalPlayer()
@@ -33,7 +33,8 @@ namespace MySecondWorld.Network.Chat
             LocalStopped?.Invoke();
         }
 
-        public void SendChatMessage(string msg) => CmdSendMessage(msg);
+        public void SendChatMessage(string msg) => CmdSendMessage(msg); // 브릿지
+
 
         [Command(requiresAuthority = true)]
         private void CmdSendMessage(string message, NetworkConnectionToClient sender = null)
@@ -50,11 +51,13 @@ namespace MySecondWorld.Network.Chat
             RpcReceiveMessage(name, message.Trim());
         }
 
+
         [ClientRpc]
         private void RpcReceiveMessage(string playerName, string message)
         {
             Debug.Log($"[Client] RpcReceiveMessage: {message}");
             MessageReceived?.Invoke(playerName, message);
         }
+
     }
 }

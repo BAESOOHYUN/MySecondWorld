@@ -1,3 +1,4 @@
+using MySecondWorld.Combat;
 using MySecondWorld.Combat.Companion;
 
 namespace MySecondWorld.AI.Companion
@@ -13,7 +14,7 @@ namespace MySecondWorld.AI.Companion
 
             if (_companionAI.IsDown) return;   // 죽은 컴패니언은 대화·상점 불가
 
-            if (_companionAI != null && (_companionAI.IsInCombat || _companionAI.IsOwnerInCombat))
+            if (_companionAI != null && (((ICombatant)_companionAI).IsInCombat || _companionAI.IsOwnerInCombat))
                 return; // 컴패니언이 공격중이거나 내가 공격중이면 대화 불가
 
             base.Interact();
