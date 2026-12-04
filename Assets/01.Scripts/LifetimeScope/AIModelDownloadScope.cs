@@ -19,7 +19,7 @@ namespace MySecondWorld.DI
 #if UNITY_SERVER
     return; // 서버 빌드에서는 LLM/STT 다운로드 자체가 불필요
 #endif
-            var options = builder.RegisterMessagePipe();
+            var options = new MessagePipeOptions { InstanceLifetime = InstanceLifetime.Scoped };
             builder.RegisterMessageBroker<AIModelDownloadProgressEvent>(options);
             builder.Register<AIModelDownloader>(Lifetime.Singleton);
             builder.RegisterEntryPoint<AIModelDownloadStarter>();

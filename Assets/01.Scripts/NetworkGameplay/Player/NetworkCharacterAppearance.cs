@@ -90,7 +90,8 @@ namespace MySecondWorld.Network
             LocalPlayerInventoryProvider localInventoryProvider,
             LocalAppearanceCache appearanceCache,
             CharacterAppearanceService appearanceService,
-            IObjectResolver resolver
+            ISubscriber<CharacterAppearanceSyncRequestedEvent> saveRequestSub,
+            IPublisher<RequestInitialCustomizeEvent> initialCustomizePub
             )
         {
             _customizer = customizer;
@@ -98,14 +99,6 @@ namespace MySecondWorld.Network
             _localInventoryProvider = localInventoryProvider;
             _appearanceCache = appearanceCache;
             _appearanceService = appearanceService;
-
-            // Root.Resolve를 쓰는 이유 :
-            // PlayerScope의 MessagePipe 로컬 등록이 이 이벤트 타입을 가로채서,
-            // 평범하게 [Inject] 받으면 아무도 발행 안 하는 텅 빈 가짜 구독 대상을 받게 되어 이벤트가 영원히 안 들린다.
-            // 진짜 ProjectLifetimeScope가 소유한 공유 브로커를 받으려면 Root에서 직접 resolve해야 한다.
-            var scoped = (IScopedObjectResolver)resolver;
-            var saveRequestSub = scoped.Root.Resolve<ISubscriber<CharacterAppearanceSyncRequestedEvent>>();
-            var initialCustomizePub = scoped.Root.Resolve<IPublisher<RequestInitialCustomizeEvent>>();
             _initialCustomizePublisher = initialCustomizePub;
 
             // isLocalPlayer로 필터링하는 이유:

@@ -22,7 +22,9 @@ namespace MySecondWorld.DI
         {
             builder.RegisterInstance(_commonRules);
 #if !UNITY_SERVER || UNITY_EDITOR
-            var options = builder.RegisterMessagePipe();
+            // MainSceneScope(부모) + 모든 NPCScope(자식)가 같은 브로커 인스턴스를 공유하려면 Singleton이어야 함!
+            // (RegisterMessagePipe()를 안 부르므로 ProjectLifetimeScope와도 겹치지 않고, MainScene 종료 시 같이 해제
+            var options = new MessagePipeOptions { InstanceLifetime = InstanceLifetime.Singleton };
             builder.RegisterMessageBroker<string, PlayerMessageSentEvent>(options);
             builder.RegisterMessageBroker<NPCResponseReceivedEvent>(options);
             builder.RegisterMessageBroker<NPCThinkingStartedEvent>(options);

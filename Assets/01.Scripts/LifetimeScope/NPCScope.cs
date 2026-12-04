@@ -53,21 +53,7 @@ namespace MySecondWorld.DI
             if (_appearanceSO != null)
                 builder.RegisterInstance(_appearanceSO);
 
-            // ServerMode 판별 및 LLM 등록
-            IDeviceCapability deviceCapability = null;
-            if (Parent != null && Parent.Container != null)
-            {
-                try
-                {
-                    deviceCapability = Parent.Container.Resolve<IDeviceCapability>();
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"[NPCScope] {name}: IDeviceCapability Resolve 예외 (기본 ServerMode 적용): {ex.Message}");
-                }
-            }
-
-            bool useServerMode = deviceCapability?.UseServerMode ?? true;
+           bool useServerMode = ServerModeFlag.UseServerMode;
             Debug.Log($"[NPCScope] {name}: LLM 등록 -> UseServerMode={useServerMode}");
             if (useServerMode)
                 builder.Register<GroqLLMService>(Lifetime.Scoped).As<ILLMService>();
