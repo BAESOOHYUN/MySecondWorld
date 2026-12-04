@@ -4,26 +4,30 @@ using VContainer.Unity;
 using MessagePipe;
 using MySecondWorld.AI;
 using MySecondWorld.UI;
-/// <summary>
-/// OpenWorldRobby씬 GameObject에 부착
-/// </summary>
-public class AIModelDownloadLifetimeScope : LifetimeScope
-{
-    [SerializeField] private AIModelConfigSO _modelConfig;
 
-    protected override void Configure(IContainerBuilder builder)
+namespace MySecondWorld.DI
+{
+    /// <summary>
+    /// OpenWorldRobby씬 GameObject에 부착
+    /// </summary>
+    public class AIModelDownloadScope : LifetimeScope
     {
+        [SerializeField] private AIModelConfigSO _modelConfig;
+
+        protected override void Configure(IContainerBuilder builder)
+        {
 #if UNITY_SERVER
     return; // 서버 빌드에서는 LLM/STT 다운로드 자체가 불필요
 #endif
-        var options = builder.RegisterMessagePipe();
-        builder.RegisterMessageBroker<AIModelDownloadProgressEvent>(options);
-        builder.Register<AIModelDownloader>(Lifetime.Singleton);
-        builder.RegisterEntryPoint<AIModelDownloadStarter>();
-        var uiManager = Parent.Container.Resolve<UIManager>();
-        var uiGO = uiManager.GetOrCreateDynamicCanvas<AIModelDownloadUI>();
-        builder.RegisterComponent(uiGO.GetComponent<AIModelDownloadUI>());
-        builder.RegisterInstance(_modelConfig);
+            var options = builder.RegisterMessagePipe();
+            builder.RegisterMessageBroker<AIModelDownloadProgressEvent>(options);
+            builder.Register<AIModelDownloader>(Lifetime.Singleton);
+            builder.RegisterEntryPoint<AIModelDownloadStarter>();
+            var uiManager = Parent.Container.Resolve<UIManager>();
+            var uiGO = uiManager.GetOrCreateDynamicCanvas<AIModelDownloadUI>();
+            builder.RegisterComponent(uiGO.GetComponent<AIModelDownloadUI>());
+            builder.RegisterInstance(_modelConfig);
+        }
     }
 }
 

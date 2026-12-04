@@ -519,7 +519,7 @@ GameObject:
   - component: {fileID: 1968850488}
   - component: {fileID: 1968850487}
   m_Layer: 0
-  m_Name: NPCLifetimeScope
+  m_Name: MainSceneScope
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -538,7 +538,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MySecondWorld.AI.NPCLifetimeScope
   parentReference:
-    TypeName: ProjectLifetimeScope
+    TypeName: MySecondWorld.DI.ProjectLifetimeScope
   autoRun: 1
   autoInjectGameObjects: []
   _commonRules: {fileID: 11400000, guid: e94e3be750cb90f41ae2534251561451, type: 2}

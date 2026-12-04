@@ -118,7 +118,7 @@ namespace MySecondWorld.UI
         {
             Debug.Log($"[NPCDialogueUI] Construct 호출(임시 진단) 누적 {++_dbgConstructCount}회, instance={GetInstanceID()}");
 
-            // 재접속 때마다 새 NPCLifetimeScope가 같은 UI에 다시 주입한다 → 이전 접속의 구독을 먼저 끊는다.
+            // 재접속 때마다 새 MainSceneScope가 같은 UI에 다시 주입한다 → 이전 접속의 구독을 먼저 끊는다.
             // (destroyCancellationToken에 묶으면 UI가 파괴되지 않아 접속 횟수만큼 구독이 쌓였다: 말풍선 N개 버그)
             _scopeSubs?.Dispose();
             _scopeSubs = new CompositeDisposable();

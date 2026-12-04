@@ -394,7 +394,7 @@ GameObject:
   - component: {fileID: 1082590234}
   - component: {fileID: 1082590233}
   m_Layer: 0
-  m_Name: AIModelDownloadLifetimeScope
+  m_Name: AIModelDownloadScope
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

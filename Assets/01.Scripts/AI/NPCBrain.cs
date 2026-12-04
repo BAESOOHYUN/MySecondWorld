@@ -81,7 +81,7 @@ namespace MySecondWorld.AI
         private NPCInteractable _interactable;
         private CharacterAppearanceService _appearance;
 
-        // [Inject]가 붙은 메서드를 VContainer(NPCLifetimeScope)가 찾아서
+        // [Inject]가 붙은 메서드를 VContainer(NPCScope)가 찾아서
         // 파라미터 타입에 맞는 인스턴스를 컨테이너에서 꺼내 자동으로 호출한다.
         // 파라미터에 뭘 넣는가의 기준: 이 클래스가 동작하는 데 외부에서 받아야 하는 것들
         // 호출 순서 Awake() -> VContainer가 Construct() 호출 ←[Inject]주입 -> Start() 호출

@@ -4,15 +4,16 @@ using VContainer.Unity;
 using MessagePipe;
 using Whisper;
 using MySecondWorld.UI;
+using MySecondWorld.AI;
 using MySecondWorld.AI.Voice;
 
-namespace MySecondWorld.AI
+namespace MySecondWorld.DI
 {
     /// <summary>
     /// NPC 메시지 인프라 + 대화 UI를 담당하는 LifetimeScope.
     /// MainScene에 배치. NPCScope의 부모 스코프.
     /// </summary>
-    public class NPCLifetimeScope : LifetimeScope
+    public class MainSceneScope : LifetimeScope
     {
         [SerializeField] private NPCCommonRulesSO _commonRules;
 

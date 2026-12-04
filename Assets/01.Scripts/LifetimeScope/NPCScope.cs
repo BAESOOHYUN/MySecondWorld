@@ -1,11 +1,12 @@
 using UnityEngine;
 using VContainer;
 using VContainer.Unity;
+using MySecondWorld.AI;
 using MySecondWorld.AI.Voice;
 using MySecondWorld.Customization;
 using MySecondWorld.Network;
 
-namespace MySecondWorld.AI
+namespace MySecondWorld.DI
 {
     /// <summary>
     /// SubScenes에 배치된 NPC에게 직접 부착
@@ -16,7 +17,7 @@ namespace MySecondWorld.AI
 
         protected override LifetimeScope FindParent()
         {
-            var parent = Find<NPCLifetimeScope>();
+            var parent = Find<MainSceneScope>();
             Debug.Log($"[NPCScope] {name}: FindParent -> {(parent != null ? parent.name : "NULL")}");
             return parent;
         }
