@@ -1,6 +1,6 @@
-using MySecondWorld.Inventory;
-using MySecondWorld.Network;
 using UnityEngine;
+using MySecondWorld.Customization;
+using MySecondWorld.Inventory;
 
 namespace MySecondWorld.Combat.Player
 {
@@ -11,10 +11,6 @@ namespace MySecondWorld.Combat.Player
     // 장비 시각화가 SyncVar로 각 클라에서 각자 재현되는 것과 같은 구조다.
     public class ArrowNockPoint : MonoBehaviour, INockedProjectileSource
     {
-        [Header("참조")]
-        [Tooltip("활 장착/해제 신호를 받는다. 같은 오브젝트의 NetworkWeaponEquip을 넣으면 된다.")]
-        [SerializeField] private NetworkWeaponEquip _weaponEquip;
-
         [Tooltip("화살 프리팹의 소유자. 스탯 SO가 아니라 릴레이가 들고 있는 이유는 " +
                  "클라이언트 사본이 스탯 SO를 거치지 않고 프리팹 authoring된 것만 갖기 때문이다.")]
         [SerializeField] private NetworkProjectileRelay _relay;
@@ -32,6 +28,8 @@ namespace MySecondWorld.Combat.Player
                  "※ Nock() 시점에 적용되므로, 플레이 중 값을 바꾸면 활을 벗었다 다시 껴야 반영된다.")]
         [SerializeField] private Vector3 _nockRotationOffset;
 
+        // 활 장착/해제 신호를 받기 위한 무기 장착 인터페이스 (Awake에서 자동 캐싱)
+        private IWeaponEquipActionsProvider _weaponEquip;
         private Projectile _nocked;
 
         public bool HasNocked => _nocked != null;
@@ -41,6 +39,12 @@ namespace MySecondWorld.Combat.Player
         public Vector3 MuzzlePosition => _handSocket != null
             ? _handSocket.TransformPoint(_nockPositionOffset)
             : transform.position;
+
+
+        private void Awake()
+        {
+            _weaponEquip = GetComponent<IWeaponEquipActionsProvider>(); // NetworkWeaponEquip
+        }
 
         private void OnEnable()
         {
@@ -105,7 +109,7 @@ namespace MySecondWorld.Combat.Player
         //   그쪽은 화살을 넘겨준 바로 그 줄에서 새 화살을 손에 다시 붙였고,
         //   그래서 같은 프레임에 "날아가는 화살 + 손의 새 화살"이 동시에 존재했다.
         //   다음 화살은 다음 사격의 Draw 프레임에 Nock()이 붙인다.
-        public Projectile TakeNocked()
+        Projectile INockedProjectileSource.TakeNocked()
         {
             var taken = _nocked;
             _nocked = null;

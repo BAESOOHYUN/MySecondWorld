@@ -1,8 +1,8 @@
 using System;
 using Cysharp.Threading.Tasks;
-using Mirror;
-using MySecondWorld.Network;
 using UnityEngine;
+using Mirror;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Player
 {
@@ -23,7 +23,7 @@ namespace MySecondWorld.Combat.Player
         private const float MaxCastReach = 6f;    // 시전자와 조준 지점의 최대 거리(조작 방어)
         private const float CooldownTolerance = 0.9f; // 네트워크 지연을 감안해 서버 쿨다운을 10% 느슨하게
 
-        private NetworkWeaponEquip _weaponEquip;
+        private IWeaponEquipActionsProvider _weaponEquip;
         private Animator _animator;
         private Mirror.NetworkAnimator _networkAnimator;
         private static int _monsterLayerMask = -1;
@@ -66,7 +66,7 @@ namespace MySecondWorld.Combat.Player
 
         private void Awake()
         {
-            _weaponEquip = GetComponent<NetworkWeaponEquip>();
+            _weaponEquip = GetComponent<IWeaponEquipActionsProvider>();
             _animator = GetComponentInChildren<Animator>();
             _networkAnimator = GetComponent<Mirror.NetworkAnimator>();
             _clientCursor = new SlotCursor[_slots.Length];

@@ -6,17 +6,17 @@ namespace MySecondWorld.Combat
     public interface ICombatant
     {
         /// <summary>
-        /// 현재 전투 중인지 여부입니다 (최근 공격 시도 또는 교전 중).
+        /// 현재 전투 중인지 여부 (최근 공격 시도 또는 교전 중).
         /// </summary>
         bool IsInCombat { get; }
 
         /// <summary>
-        /// 현재 공격 애니메이션 또는 공격 시퀀스가 진행 중인지 여부입니다 (슈퍼아머 판정 등).
+        /// 현재 공격 애니메이션 또는 공격 시퀀스가 진행 중인지 여부 (슈퍼아머 판정 등).
         /// </summary>
         bool IsAttacking { get; }
 
         /// <summary>
-        /// 이 전투원이 속한 진영입니다 (플레이어 편 vs 몬스터 편).
+        /// 이 전투원이 속한 진영 (플레이어 편 vs 몬스터 편).
         /// </summary>
         CombatFaction Faction { get; }
     }

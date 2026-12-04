@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Mirror;
 using MySecondWorld.Pool;
-using MySecondWorld.Network.Player;
 
 namespace MySecondWorld.Combat.Monster
 {
@@ -14,20 +13,9 @@ namespace MySecondWorld.Combat.Monster
         private static GameObject _cachedPrefab;
         private static MonsterStatsSO _cachedStats;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void InitBefore() => Init();
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        public static void Init()
+        public static void SpawnDummy(Vector3 position, Quaternion rotation, Guid matchId, Scene scene)
         {
-            PlayerDebugCommands.OnSpawnDummyRequested -= HandleSpawnDummy;
-            PlayerDebugCommands.OnSpawnDummyRequested += HandleSpawnDummy;
-            Debug.Log("[MonsterDummySpawner] 📢 Init 완료: OnSpawnDummyRequested 이벤트 구독됨");
-        }
-
-        private static void HandleSpawnDummy(Vector3 position, Quaternion rotation, Guid matchId, Scene scene)
-        {
-            Debug.Log($"[MonsterDummySpawner] 📥 HandleSpawnDummy 호출됨: pos={position}, matchId={matchId}, scene={scene.name}, isServer={NetworkServer.active}");
+            Debug.Log($"[MonsterDummySpawner] 📥 SpawnDummy 호출됨: pos={position}, matchId={matchId}, scene={scene.name}, isServer={NetworkServer.active}");
 
             if (!NetworkServer.active)
             {

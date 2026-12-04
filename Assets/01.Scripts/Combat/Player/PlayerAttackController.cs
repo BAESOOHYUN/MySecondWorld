@@ -1,24 +1,22 @@
-using Cysharp.Threading.Tasks;
 using System;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Mirror;
-using MySecondWorld.Network;
 using MySecondWorld.Move;
 using MySecondWorld.Inventory;
+using MySecondWorld.Combat;
 using MySecondWorld.Combat.Monster;
 using MySecondWorld.Combat.Vfx;
-
-using MySecondWorld.Combat;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Player
 {
     // 입력 발생 → 쿨다운 체크 → 애니메이션 트리거 → (애니메이션의 타격/발사 프레임에서) 판정
-    public class PlayerAttackController : MonoBehaviour, ICombatant
+    public class PlayerAttackController : NetworkBehaviour, ICombatant
     {
-        #region 인스펙터
+        #region 인스펙터 설정
         [Header("참조")]
-        [SerializeField] private NetworkWeaponEquip _weaponEquip;
         [SerializeField] private PlayerAttackAuthority _attackAuthority;
         [SerializeField] private PlayerAnimationController _animationController;
         [SerializeField] private InputActionReference _attackAction;
@@ -37,43 +35,56 @@ namespace MySecondWorld.Combat.Player
         [SerializeField] private Transform _projectileSpawnPoint;
         [SerializeField] private ArrowNockPoint _nockPoint;
         [SerializeField] private NetworkProjectileRelay _relay;
-
         #endregion
 
-        #region 상태
+        #region 정적 상태 (로컬 인스턴스)
+        // HUD 등 외부 UI가 로컬 플레이어를 참조하기 위한 정적 프로퍼티
+        public static PlayerAttackController Local { get; private set; }
+        public static event Action<PlayerAttackController> LocalReady;
+
+        // Domain Reload OFF — static이 플레이 세션을 넘어 살아남으면 파괴된 객체를 가리킨다.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Local = null;
+            LocalReady = null;
+        }
+        #endregion
+
+        #region 내부 상태
+        private IWeaponEquipActionsProvider _weaponEquip;
 
         // 공격 회차. _releasedToken == _attackToken 이면 "직전 회차가 끝났다" = 다음 공격 가능.
-        // 상태 두 개로 연사·캔슬·중복발사 방지가 전부 표현된다.
         private int _attackToken;
         private int _releasedToken;
         private float _attackStartTime;
         private float _nextAttackTime;
         private float _lastAttackTime = float.NegativeInfinity;
 
-        // 입력 시점에 확정한 조준 방향. 발사까지 유지해서 모든 피어가 같은 방향을 쓰게 한다.
-        // 발사 때 다시 계산하면 그 사이 대상이 움직여 원격 화면과 실제 궤적이 어긋난다.
+        // 입력 시점에 확정한 조준 방향 (발사 프레임까지 유지해 피어 간 싱크 일치)
         private Vector3 _pendingAimDirection;
 
-        // 활 홀드 조준 상태. 실제 판정에 쓰이는 게이지는 서버(PlayerAttackAuthority)가 직접
-        // 시간을 재서 관리한다 — 여기 값들은 로컬 UI/미리보기 예측치일 뿐이다.
+        // 활 조준 충전 상태 (실제 판정 수치는 서버가 관리하며, 여긴 로컬 연출/예측치)
         private bool _isCharging;
         private Transform _pendingHomingTarget;   // 홀드 시작 시점에 고정한 유도 대상
         private Transform _meleeTarget;           // 근접 공격 시 회전 추적 대상
         private float _pendingHomingTurnRate;      // 릴리즈 순간 굳힌 값(로컬 표현 화살용)
+        #endregion
 
-        // HUD가 구독하는 게이지 값(0~1). 활이 아니거나 충전 중이 아니면 0.
-        public float AimGauge01 { get; private set; }
+        #region 공개 프로퍼티 및 이벤트
+        public float AimGauge01 { get; private set; }  // HUD가 구독하는 게이지 값(0~1). 활이 아니거나 충전 중이 아니면 0.
         public bool IsCharging => _isCharging;
+        public bool IsBowEquipped => _weaponEquip != null && _weaponEquip.GetMainHandCategory() == WeaponCategory.Bow;
+        
+        // 탭으로 선택된 대상 (PlayerTapAttack에서 지정)
+        // 비어 있으면 기존 자동 최근접 그대로 동작한다(회귀 안전장치).
+        public Transform SelectedTarget { get; set; }
 
-        public bool IsBowEquipped => _weaponEquip.GetMainHandCategory() == WeaponCategory.Bow;
-        public bool IsLocalPlayer => _weaponEquip.isLocalPlayer;
+        // 현재 조준/공격 중인 대상 (실시간 추적). 타겟 UI 인디케이터가 구독한다.
+        public Transform CurrentTarget { get; private set; }
+        public event Action<Transform> OnCurrentTargetChanged;
 
-        // 공격할 때 _lastAttackTime = Time.time;으로 적어 두고, 그때부터 지난 시간으로 전투 중인지 계산한다. 맞기만 하고 공격하지 않았다면 false
-        public bool IsInCombat => Time.time - _lastAttackTime < _stats.CombatStateDuration;
-        public bool IsAttacking => IsAttackRoundOpen;
-        public CombatFaction Faction => CombatFaction.Player;
-
-        // 공격이 진행 중인가 = 몸 회전을 잠글 것인가.
+        // 공격회차 진행 중 여부 (몸 회전 잠금 판단용)
         // 발사(타격) 전까지만 true. 타임아웃도 함께 보므로 이벤트가 씹혀도 잠금이 영구히 남지 않는다.
         private bool IsAttackRoundOpen
         {
@@ -89,37 +100,22 @@ namespace MySecondWorld.Combat.Player
                 return _animationController.IsAttacking;
             }
         }
+        #endregion
 
-        // 탭으로 고른 대상. PlayerTapAttack이 설정한다.
-        // 비어 있으면 기존 자동 최근접 그대로 동작한다(회귀 안전장치).
-        public Transform SelectedTarget { get; set; }
-
-        // 현재 조준/공격 중인 대상 (실시간 추적). 타겟 UI 인디케이터가 구독한다.
-        public Transform CurrentTarget { get; private set; }
-        public event Action<Transform> OnCurrentTargetChanged;
-
-        private void SetCurrentTarget(Transform target)
-        {
-            if (CurrentTarget == target) return;
-            CurrentTarget = target;
-            OnCurrentTargetChanged?.Invoke(CurrentTarget);
-        }
-
-        // 화면 HUD는 로컬 플레이어보다 먼저 살아 있을 수 있다 — PlayerHealthState.Local과 같은 패턴.
-        public static PlayerAttackController Local { get; private set; }
-        public static event Action<PlayerAttackController> LocalReady;
-
-        // Domain Reload OFF — static이 플레이 세션을 넘어 살아남으면 파괴된 객체를 가리킨다.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics()
-        {
-            Local = null;
-            LocalReady = null;
-        }
-
+        #region ICombatant 구현부
+        // 마지막 공격 시점으로부터 일정 시간 동안을 "전투 중"으로 판정
+        public bool IsInCombat => Time.time - _lastAttackTime < _stats.CombatStateDuration;
+        // 공격 모션/토큰이 열려 있는 중인가
+        public bool IsAttacking => IsAttackRoundOpen;
+        // 플레이어 진영
+        public CombatFaction Faction => CombatFaction.Player;
         #endregion
 
         #region Unity 생명주기
+        private void Awake()
+        {
+            _weaponEquip = GetComponent<IWeaponEquipActionsProvider>();
+        }
 
         private void OnEnable()
         {        
@@ -137,20 +133,11 @@ namespace MySecondWorld.Combat.Player
             _attackAction.action.started += OnAttackHoldStarted;
             _attackAction.action.canceled += OnAttackHoldReleased;
             _weaponEquip.OnMainHandVisualApplied += HandleMainHandChanged;
-
         }
 
         private void Update()
         {
-            if (!_weaponEquip.isLocalPlayer) return;
-
-            // OnEnable 시점엔 아직 isLocalPlayer가 안 정해져 있어(Instantiate 도중) 여기서 확정한다.
-            // 이미 설정됐으면 매 프레임 헛수고하지 않도록 한 번만 통과시킨다.
-            if (Local != this)
-            {
-                Local = this;
-                LocalReady?.Invoke(this);
-            }
+            if (!isLocalPlayer) return;
 
             // 켜고 끄는 지점을 여러 곳에 두면(입력/CloseRound/AbortAttack/OnDisable)
             // 한 곳만 빠뜨려도 잠금이 남는다. 상태에서 유도하면 그럴 일이 없다.
@@ -175,14 +162,26 @@ namespace MySecondWorld.Combat.Player
                 _attackAction.action.started -= OnAttackHoldStarted;
                 _attackAction.action.canceled -= OnAttackHoldReleased;
             }
-            _weaponEquip.OnMainHandVisualApplied -= HandleMainHandChanged;
+
+            if (_weaponEquip != null)
+                _weaponEquip.OnMainHandVisualApplied -= HandleMainHandChanged;
+
             CancelAimCharge();
             _meleeTarget = null;
             SetCurrentTarget(null);
 
             if (Local == this) Local = null;
         }
+        #endregion
 
+        #region Network 생명주기
+        // Mirror 공식 콜백: 이 플레이어가 '내 컴퓨터에서 조종하는 로컬 캐릭터'일 때 서버 스폰 직후 딱 1회 호출됨!
+        public override void OnStartLocalPlayer()
+        {
+            base.OnStartLocalPlayer();
+            Local = this;
+            LocalReady?.Invoke(this);
+        }
         #endregion
 
         #region 입력
@@ -191,7 +190,7 @@ namespace MySecondWorld.Combat.Player
         // 활: 여기서는 충전만 시작한다 — 발사는 손을 뗄 때(OnAttackHoldReleased).
         private void OnAttackHoldStarted(InputAction.CallbackContext ctx)
         {
-            if (!_weaponEquip.isLocalPlayer) return;
+            if (!isLocalPlayer ) return;
             if (OnUIChecker.IsGameplayBlockedByUI) return;   // 대화 중·입력창에 글 쓰는 중에는 공격 안 함
             if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned)) return;
 
@@ -208,7 +207,7 @@ namespace MySecondWorld.Combat.Player
         // 충전 중이 아니었으면(근접이었거나 쿨다운으로 거부됐던 경우) 아무것도 하지 않는다.
         private void OnAttackHoldReleased(InputAction.CallbackContext ctx)
         {
-            if (!_weaponEquip.isLocalPlayer) return;
+            if (!isLocalPlayer ) return;
             if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned))
             {
                 CancelAimCharge();
@@ -235,7 +234,7 @@ namespace MySecondWorld.Combat.Player
         // 활에서는 "대상이 없어 충전할 게 없을 때"의 즉시발사 폴백으로도 쓰인다(게이지 0%와 동일).
         public void TryAttack()
         {
-            if (!_weaponEquip.isLocalPlayer) return; // 원격 플레이어 — 내 입력에 반응하면 안 됨
+            if (!isLocalPlayer ) return; // 원격 플레이어 — 내 입력에 반응하면 안 됨
             if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned)) return;
             if (!IsReadyToAttack()) return;
 
@@ -361,7 +360,7 @@ namespace MySecondWorld.Combat.Player
         // 거기에도 이 게이트를 걸면 남의 화살이 영영 안 나가므로 로컬만 검사한다.
         private bool CloseRound()
         {
-            if (!_weaponEquip.isLocalPlayer) return true;
+            if (!isLocalPlayer ) return true;
             if (_releasedToken == _attackToken) return false;
 
             _releasedToken = _attackToken;
@@ -424,7 +423,7 @@ namespace MySecondWorld.Combat.Player
                     CombatVfxSpawner.Spawn(vfxPrefab, _attackPoint.position, _attackPoint.rotation);
             }
 
-            if (!_weaponEquip.isLocalPlayer) return;
+            if (!isLocalPlayer ) return;
 
             // "누굴 노렸는지"만 알려준다. 실제로 때릴 수 있는지는 서버의 구체 판정이 정한다.
             uint preferredNetId = 0;
@@ -459,7 +458,7 @@ namespace MySecondWorld.Combat.Player
         private void ReleaseArrow()
         {
             // 로컬은 지금 조준을 다시 계산하고, 원격은 SyncVar로 받은 방향을 쓴다.
-            var direction = _weaponEquip.isLocalPlayer
+            var direction = isLocalPlayer 
              ? _pendingAimDirection
              : _attackAuthority.AimDirection;
 
@@ -467,7 +466,7 @@ namespace MySecondWorld.Combat.Player
 
             var origin = AimOrigin;
 
-            if (_weaponEquip.isLocalPlayer)
+            if (isLocalPlayer )
                 _attackAuthority.CmdRequestShoot(origin, direction);
 
             // ★ 서버 피어(호스트/전용 서버)는 여기서 쏘지 않는다.
@@ -498,6 +497,12 @@ namespace MySecondWorld.Combat.Player
 
         #region 조준 (※ 클릭 타겟팅 도입 시 이 리전을 교체한다)
 
+        private void SetCurrentTarget(Transform target)
+        {
+            if (CurrentTarget == target) return;
+            CurrentTarget = target;
+            OnCurrentTargetChanged?.Invoke(CurrentTarget);
+        }
 
         // 조준·발사의 공통 기준점. 손에 화살이 있으면 그 위치, 없으면 폴백 스폰 포인트.
         // 탐색과 발사가 서로 다른 점에서 재던 기존 불일치를 여기로 통일한다.

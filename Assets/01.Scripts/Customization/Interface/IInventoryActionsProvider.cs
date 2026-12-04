@@ -1,10 +1,13 @@
 namespace MySecondWorld.Customization
 {
-    // NetworkInventoryActions(MySecondWorld.Network 어셈블리)가 구현한다.
-    // Customization → Network 역방향 참조를 피하려고 인터페이스로 분리했다
-    // (Network가 이미 Customization을 참조하므로 반대 방향을 추가하면 순환 참조가 생김).
+    // NetworkInventoryActions(MySecondWorld.Network.Gameplay 어셈블리)가 구현한다.
+    // Customization → Network.Gameplay 역방향 참조를 피하려고 인터페이스로 분리했다
+    // (Network.Gameplay가 이미 Customization을 참조하므로 반대 방향을 추가하면 순환 참조가 생김).
     public interface IInventoryActionsProvider
     {
+        // slotIndex: 사용할 인벤토리 칸 번호
+        void UseItem(int slotIndex);
+     
         // slotIndex: 버릴 인벤토리 칸 번호
         void DiscardItem(int slotIndex);
 
@@ -14,7 +17,7 @@ namespace MySecondWorld.Customization
         // 상점에 팔기. slotIndex: 팔 칸
         void SellItem(int slotIndex, uint shopNetId);
 
-        // slotIndex: 사용할 인벤토리 칸 번호
-        void UseItem(int slotIndex);
+        // 부활 아이템 사용 시도
+        bool TryUseReviveItemOn(UnityEngine.GameObject target);
     }
 }

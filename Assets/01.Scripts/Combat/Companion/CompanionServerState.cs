@@ -100,8 +100,8 @@ namespace MySecondWorld.Combat.Companion
         public override void OnStartClient()
         {
             // 목적지 씬 활성화 이벤트 구독
-            ClientSceneSyncService.OnDestinationSceneActivated += HandleDestinationSceneActivated;
-            ClientSceneSyncService.OnAdditiveSceneUnloading += HandleAdditiveSceneUnloading;
+            SceneSyncEvents.OnDestinationSceneActivated += HandleDestinationSceneActivated;
+            SceneSyncEvents.OnAdditiveSceneUnloading += HandleAdditiveSceneUnloading;
             WaitForLocalPlayerThenMark().Forget();
 
             if (TryGetComponent(out _customizer))
@@ -118,8 +118,8 @@ namespace MySecondWorld.Combat.Companion
                 _customizer.AppearanceApplied -= HandleAppearanceApplied;
 
             // 구독 해제
-            ClientSceneSyncService.OnDestinationSceneActivated -= HandleDestinationSceneActivated;
-            ClientSceneSyncService.OnAdditiveSceneUnloading -= HandleAdditiveSceneUnloading;
+            SceneSyncEvents.OnDestinationSceneActivated -= HandleDestinationSceneActivated;
+            SceneSyncEvents.OnAdditiveSceneUnloading -= HandleAdditiveSceneUnloading;
             if (LocalCompanion != this) return;
             LocalCompanion = null;
             LocalCompanionLost?.Invoke();

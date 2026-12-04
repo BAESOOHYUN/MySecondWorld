@@ -4,8 +4,8 @@ using Mirror;
 using UnityEngine;
 using MySecondWorld.Foundation;
 using MySecondWorld.Move;
-using MySecondWorld.Network;
 using MySecondWorld.Combat.Vfx;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Player
 {
@@ -25,6 +25,8 @@ namespace MySecondWorld.Combat.Player
         private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
         private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
         public static PlayerHealthState Local { get; private set; }
+        public static event Action<NetworkConnectionToClient, bool> OnServerRespawnRequested;
+        public static event Action<NetworkConnectionToClient> OnServerTeleportToNpcRequested;
         public static event Action<PlayerHealthState> LocalReady;   // "내 캐릭터가 생겼다"는 알림
         public static event Action LocalDeathStarted;               // 내 캐릭터의 사망 모션이 시작됨
         public static bool IsLocalDown => Local != null && Local.IsDown;
@@ -40,6 +42,8 @@ namespace MySecondWorld.Combat.Player
             Local = null;
             LocalReady = null;
             LocalDeathStarted = null;
+            OnServerRespawnRequested = null;
+            OnServerTeleportToNpcRequested = null;
         }
 
         #endregion
@@ -90,8 +94,6 @@ namespace MySecondWorld.Combat.Player
         public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
         public bool IsDown => IsDead;               // IRevivable용 이름 "쓰러져 있어서 부활시킬 수 있는 상태인가"
         public bool IsStunned => _isStunned;
-        // 서버의 GameNetworkManager가 가진 서비스. 서버에서 실행되는 [Command] 안에서만 쓴다
-        private ServerZoneService ZoneService => (NetworkManager.singleton as GameNetworkManager)?.ZoneService;
         public event Action HPChanged;
         public event Action OnLocalDied;
         public event Action OnLocalRespawned;
@@ -370,7 +372,7 @@ namespace MySecondWorld.Combat.Player
             }
 
             // 제자리 부활 = 부활 아이템을 나에게 쓰기
-            if (!(TryGetComponent(out NetworkInventoryActions inventory) && inventory.TryUseReviveItemOn(gameObject)))
+            if (!(TryGetComponent(out IInventoryActionsProvider inventory) && inventory.TryUseReviveItemOn(gameObject)))
                 TargetShowDeathScreen(); // 거절: 버튼을 다시 누를 수 있게 화면 갱신
         }
 
@@ -389,7 +391,7 @@ namespace MySecondWorld.Combat.Player
             _currentHP = _health.CurrentHP; // 클라에 보내는 복사본(SyncVar)
 
             // 1. 스폰 구역으로 텔레포트 (마을 부활 여부 전달)
-            ZoneService?.RespawnPlayer(connectionToClient, toTown);
+            OnServerRespawnRequested?.Invoke(connectionToClient, toTown);
 
             // 2. 물리 엔진에 텔레포트 위치 즉시 반영 (1프레임 간극 방지)
             Physics.SyncTransforms();
@@ -420,7 +422,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdRequestEscape()
         {
-            ZoneService?.RespawnPlayer(connectionToClient, toTown: true);
+            OnServerRespawnRequested?.Invoke(connectionToClient, true);
             Physics.SyncTransforms();
             if (_playerCollider != null) _playerCollider.enabled = true;
             if (_movement != null) _movement.MovementLocked = false;
@@ -431,9 +433,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdTeleportToNpc()
         {
-            var manager = NetworkManager.singleton as GameNetworkManager;
-            if (manager == null) return;
-            ZoneService?.TeleportToPoint(connectionToClient, manager.npcTeleportPoint, manager.defaultSubScene);
+            OnServerTeleportToNpcRequested?.Invoke(connectionToClient);
         }
 
         #endregion

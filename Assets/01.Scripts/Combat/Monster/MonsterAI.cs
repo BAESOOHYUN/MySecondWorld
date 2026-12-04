@@ -103,11 +103,11 @@ namespace MySecondWorld.Combat.Monster
 
         public bool IsStunned => _actionLocked;
 
-        public bool IsInCombat =>
+        bool ICombatant.IsInCombat =>
             _stateMachine != null &&
             (_stateMachine.State == MonsterState.Chase || _stateMachine.State == MonsterState.Attack);
-        public bool IsAttacking => _stateMachine != null && _stateMachine.State == MonsterState.Attack;
-        public CombatFaction Faction => CombatFaction.Monster;
+        bool ICombatant.IsAttacking => _stateMachine != null && _stateMachine.State == MonsterState.Attack;
+        CombatFaction ICombatant.Faction => CombatFaction.Monster;
 
         public bool MovementLocked
         {
@@ -129,11 +129,6 @@ namespace MySecondWorld.Combat.Monster
             }
         }
         public static bool GlobalAIFrozen { get; set; } = false; // 디버그용.
-
-        static MonsterAI()
-        {
-            MonsterDummySpawner.Init(); // 샌드백 스포너 명시적 초기화 및 이벤트 연결
-        }
 
         #endregion
 

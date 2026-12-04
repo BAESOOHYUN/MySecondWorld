@@ -2,6 +2,7 @@
     "name": "MySecondWorld.LifetimeScope",
     "rootNamespace": "",
     "references": [
+        "Mirror",
         "VContainer",
         "MessagePipe",
         "MessagePipe.VContainer",
@@ -9,7 +10,8 @@
         "MySecondWorld.Foundation",
         "MySecondWorld.AI",
         "MySecondWorld.UI",
-        "MySecondWorld.Network",
+        "MySecondWorld.Network.Core",
+        "MySecondWorld.Network.Gameplay",
         "MySecondWorld.Character",
         "MySecondWorld.Camera",
         "MySecondWorld.Input",

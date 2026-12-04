@@ -7,7 +7,7 @@
         "Mirror.Components",
         "Unity.InputSystem",
         "VContainer",
-        "MySecondWorld.Network",
+        "MySecondWorld.Network.Core",
         "MySecondWorld.Character",
         "MySecondWorld.Customization",
         "MySecondWorld.Pool",

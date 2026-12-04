@@ -83,8 +83,8 @@ namespace MySecondWorld.Combat.Companion
         private bool IsFighting =>
             _stateMachine != null &&
             (_stateMachine.State == CompanionState.Chase || _stateMachine.State == CompanionState.Attack);
-        public bool IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
-        public CombatFaction Faction => CombatFaction.Player;
+        bool ICombatant.IsAttacking => _stateMachine != null && _stateMachine.State == CompanionState.Attack;
+        CombatFaction ICombatant.Faction => CombatFaction.Player;
 
         // 주인이 전투 중인가: 마지막 공격 후 일정 시간(CombatStateDuration)이 지나기 전이면 true.
         // 클라에서 상호작용을 막을 때만 쓴다. 내 컴패니언에게만 맞는 값이다.
@@ -106,7 +106,7 @@ namespace MySecondWorld.Combat.Companion
 
         //  "쓰러졌는가?"    밖에서 읽는 값: 서버·클라 모두 맞다 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
         public bool IsDown => TryGetComponent(out CompanionServerState state) && state.IsDown;
-        //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식)
+        //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식, ICombatant 구현)
         public bool IsInCombat => TryGetComponent(out CompanionServerState state) && state.IsInCombat;
 
 

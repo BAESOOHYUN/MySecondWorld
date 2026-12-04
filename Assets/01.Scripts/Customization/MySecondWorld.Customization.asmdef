@@ -12,7 +12,8 @@
         "Cleverous.VaultInventory",
         "Mirror",
         "Cleverous.VaultSystem",
-        "MySecondWorld.Foundation"
+        "MySecondWorld.Foundation",
+        "MySecondWorld.Inventory"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -32,9 +32,10 @@
   <Project Path="VContainer.csproj" />
   <Project Path="Unity.InputSystem.csproj" />
   <Project Path="Mirror.Components.csproj" />
-  <Project Path="Unity.VisualStudio.Editor.csproj" />
+  <Project Path="MySecondWorld.Network.Gameplay.csproj" />
   <Project Path="PPv2URPConverters.csproj" />
   <Project Path="Unity.XR.Interaction.Toolkit.Editor.csproj" />
+  <Project Path="Unity.VisualStudio.Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Unity.XR.CoreUtils.csproj" />
   <Project Path="UniTask.csproj" />
@@ -47,7 +48,6 @@
   <Project Path="Unity.Services.CloudBuild.Editor.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Runtime.csproj" />
   <Project Path="NativeFilePicker.Runtime.csproj" />
-  <Project Path="MySecondWorld.Network.csproj" />
   <Project Path="Unity.UnifiedRayTracing.Runtime.csproj" />
   <Project Path="Unity.AI.Navigation.Editor.ConversionSystem.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
@@ -120,6 +120,7 @@
   <Project Path="UniTask.TextMeshPro.csproj" />
   <Project Path="UnityCliConnector.Editor.csproj" />
   <Project Path="Unity.Services.Core.Threading.csproj" />
+  <Project Path="MySecondWorld.Network.Core.csproj" />
   <Project Path="com.IvanMurzak.Unity.MCP.DependencyResolver.csproj" />
   <Project Path="MySecondWorld.LifetimeScope.csproj" />
   <Project Path="MySecondWorld.Pool.csproj" />

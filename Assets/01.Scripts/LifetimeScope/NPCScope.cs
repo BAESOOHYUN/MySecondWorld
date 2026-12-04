@@ -2,6 +2,7 @@ using VContainer;
 using VContainer.Unity;
 using MySecondWorld.AI.Voice;
 using MySecondWorld.Customization;
+using MySecondWorld.Network;
 using UnityEngine;
 
 namespace MySecondWorld.AI
@@ -36,6 +37,10 @@ namespace MySecondWorld.AI
             builder.RegisterComponent(voicePlayer);
             builder.RegisterComponent(lipSync);
             builder.RegisterComponent(customizer);
+
+            var dialogueSync = GetComponent<NPCDialogueSync>();
+            if (dialogueSync != null)
+                builder.RegisterComponent(dialogueSync);
 
             // NPCSystemPromptSO를 컨테이너에 별도 타입으로 추가 등록 → NPCVoicePlayer [Inject]에 자동 주입
             if (brain != null && brain.SystemPrompt != null)

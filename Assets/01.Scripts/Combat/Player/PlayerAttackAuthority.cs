@@ -1,14 +1,14 @@
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using Mirror;
-using MySecondWorld.Network;
 using MySecondWorld.Inventory;
+using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Player
 {
     // 서버 권위 공격 판정 전용 NetworkBehaviour.
-    // NetworkWeaponEquip(Network 어셈블리)에 두면 Network→Combat 참조가 생겨
-    // 기존 Combat→Network 참조와 순환 참조가 되므로, Combat 어셈블리 안에 별도로 둔다.
+    // 무기 장착 담당(NetworkWeaponEquip, Network.Gameplay)과 역할을 분리해 Combat 어셈블리 안에 별도로 둔다.
+    // (Combat은 Network.Core만 참조하고 상위 Network.Gameplay는 참조하지 않음)
     public class PlayerAttackAuthority : NetworkBehaviour
     {
         [Header("스킬")]
@@ -26,7 +26,7 @@ namespace MySecondWorld.Combat.Player
         [SerializeField] private PlayerCombatStatsSO _stats;
 
         // 캐싱
-        private NetworkWeaponEquip _weaponEquip;
+        private IWeaponEquipActionsProvider _weaponEquip;
         private ArrowNockPoint _nockPoint;             // 호스트에서 손 화살을 그대로 쏘기 위해 필요
         private NetworkProjectileRelay _relay;         // 투사체 프리팹 소유 + 명중 Rpc
         private Animator _animator;                // AnimClip이 쓰는 시전자 Animator. 무기 교체 때는 컨트롤러만 바뀌어 참조는 그대로 유효
@@ -63,7 +63,7 @@ namespace MySecondWorld.Combat.Player
 
         private void Awake()
         {
-            _weaponEquip = GetComponent<NetworkWeaponEquip>();
+            _weaponEquip = GetComponent<IWeaponEquipActionsProvider>();
             _nockPoint = GetComponent<ArrowNockPoint>();
             _relay = GetComponent<NetworkProjectileRelay>();
             _animator = GetComponentInChildren<Animator>();

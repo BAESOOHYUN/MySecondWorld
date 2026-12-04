@@ -21,7 +21,7 @@
         "MySecondWorld.Interaction",
         "MySecondWorld.Camera",
         "MySecondWorld.Customization",
-        "MySecondWorld.Network",
+        "MySecondWorld.Network.Core",
         "MySecondWorld.Save"
     ],
     "includePlatforms": [],
