@@ -68,9 +68,7 @@ namespace MySecondWorld.AI
         #endregion
 
         #region DI
-        // _responsePub와 _thinkingPub는 람다 안에서 쓰인다.
-        // 람다는 Construct()가 끝난 훨씬 나중에 , 플레이어가 메시지를 보낼 때마다 실행된다.
-        // 그 시점에도 살아있어야 하므로 필드에 저장
+        // Construct()에서 주입받아 이후 메시지 수신·응답 생성 시점에 사용하는 의존성 필드들
         private IPublisher<NPCResponseReceivedEvent> _responsePub;
         private IPublisher<NPCThinkingStartedEvent> _thinkingPub;
         private IPublisher<NPCDialogueEvent> _dialoguePub;
@@ -167,10 +165,9 @@ namespace MySecondWorld.AI
 
         #region 프롬프트 빌드 & LLM 응답 생성
 
-        // PlayerMessageSentEvent 메세지가 올 때마다 "메시지 왔다!" 하고 알림을 쏨
+        // PlayerMessageSentEvent 수신 시: 생각 말풍선 표시 → LLM 응답 생성 → 기억 저장 → UI·대사 발행 → 팩트 추출 순으로 처리
         private async UniTaskVoid ProcessMessageAsync(PlayerMessageSentEvent evt, string key)
         {
-            // 클라 프로세스 내에서 일어나는 일
             try
             {
                 // 새 질문을 하면 이전 카드를 치운다
@@ -347,7 +344,7 @@ namespace MySecondWorld.AI
             return best;
         }
 
-        // 응답 생성 — 팩트 추출 없이 응답만 반환해 대기 시간 최소화
+        // LLM 스트리밍 응답 생성(문장 단위 TTS 발행 포함) 및 추천 상품 판별 — 팩트 추출은 호출부에서 별도 비동기 실행
         // sessionKey: TTS 이벤트 라우팅용(SessionKey). 영구 저장은 이 메서드 내에서도 항상 UniqueId를 쓴다.
         private async UniTask<(string text, EquipmentItem recommended)> GenerateResponseAsync(
             string userInput, string sessionKey, CancellationToken ct = default)
@@ -361,6 +358,8 @@ namespace MySecondWorld.AI
             float t0 = Time.realtimeSinceStartup;
             string lastToken = "";
             int lastSentEnd = 0;
+            int pendingDotEnd = -1; // "7."처럼 숫자 뒤 '.'가 왔을 때 소수점(7.5)인지 문장 끝인지 다음 토큰으로 판정하기 위한 보류 커서
+
             Action<string> onToken = token =>
             {
                 // 추천 태그 "[[추천:n]]"가 TTS로 읽히지 않게, 태그가 시작되는 곳부터 잘라 낸다
@@ -370,40 +369,66 @@ namespace MySecondWorld.AI
                 if (token.Length == 0) return;
 
                 lastToken = token; // 누적 전체 텍스트 갱신
-                                   // 마지막 문자가 문장 끝이면 token[lastSentEnd..]만 TTS로 발행하고 커서 전진
-                string lastchar = token[token.Length - 1].ToString();
-                if (lastchar == "." || lastchar == "!" || lastchar == "?" || lastchar == "\n")
+
+                // 직전에 "숫자."에서 보류해 둔 상태라면, 다음 글자가 숫자인지 확인해 소수점 여부를 확정
+                if (pendingDotEnd >= 0 && token.Length > pendingDotEnd)
                 {
+                    if (char.IsDigit(token[pendingDotEnd]))
+                        pendingDotEnd = -1; // 소수점(예: 7.5) 확정 → 문장을 끊지 않고 계속 누적
+                    else
+                    {
+                        string pendingSentence = token[lastSentEnd..pendingDotEnd];
+                        if (pendingSentence.Any(char.IsLetterOrDigit))
+                        {
+                            _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, pendingSentence));
+                            lastSentEnd = pendingDotEnd;
+                        }
+                        pendingDotEnd = -1;
+                    }
+                }
+
+                // C# 8.0부터 지원하는 "뒤에서부터 인덱스(Index from end)" 연산자 ^
+                // token[^1] == token[token.Length - 1] (문자열/배열의 맨 마지막 글자)
+                // token[^2] == token[token.Length - 2](문자열 / 배열의 뒤에서 두 번째 글자)
+                char last = token[^1];
+                if (last == '.' || last == '!' || last == '?' || last == '\n')
+                {
+                    // "숫자."로 끝나면 소수점일 가능성이 있으므로 다음 토큰까지 판정 보류
+                    if (last == '.' && token.Length >= 2 && char.IsDigit(token[^2]))
+                    {
+                        pendingDotEnd = token.Length;
+                        return;
+                    }
+                    // 마지막 문자가 문장 끝이면 token[lastSentEnd..]만 TTS로 발행하고 커서 전진
+                    // token[lastSentEnd..] : C# 범위 연산자, lastSentEnd부터 끝까지(새로 추가된 부분만) 슬라이스
                     string sentence = token[lastSentEnd..];
                     if (sentence.Any(char.IsLetterOrDigit))
                     {
-                        // token[lastSentEnd..] : C# 범위 연산자, lastSentEnd부터 끝까지(새로 추가된 부분만) 슬라이스
-                        _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, token[lastSentEnd..]));
+                        _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, sentence));
                         lastSentEnd = token.Length;
                     }
                 }
             };
             // 콜백 1회차: "안녕하세요." → 문장 끝 감지
-            //     token[0..] = "안녕하세요."  → TTS 발행
-            //     lastSentEnd = 7
+            //     token[0..] = "안녕하세요." → TTS 발행
+            //     lastSentEnd = 6
 
             // 콜백 2회차: "안녕하세요. 저는 의사입니다." → 문장 끝 감지
-            //     token[7..] = " 저는 의사입니다."  → TTS 발행(앞 7글자는 이미 발행했으니 스킵)
-            //     lastSentEnd = 20
+            //     token[6..] = " 저는 의사입니다." → TTS 발행(앞 6글자는 이미 발행했으니 스킵)
+            //     lastSentEnd = 16
 
-            // 콜백 3회차: "안녕하세요. 저는 의사입니다. 무엇을" → 문장 끝 아님 → 발행 안 함
+            // 콜백 3회차: "안녕하세요. 저는 의사입니다. 방어력은 7." → "숫자."이므로 소수점 여부 판정 보류
+            //     다음 글자가 '5'면 소수점(7.5)으로 보고 이어가고, 숫자가 아니면 여기서 문장 발행
 
             // 콜백 4회차: "안녕하세요. 저는 의사입니다. 무엇을 도와드릴까요?" → 문장 끝 감지
-            //     token[20..] = " 무엇을 도와드릴까요?"  → TTS 발행
-            //     lastSentEnd = 34
+            //     token[16..] = " 무엇을 도와드릴까요?" → TTS 발행
+            //     lastSentEnd = 30
 
             var listAtRequest = new List<EquipmentItem>(_recommendable);   // 이 요청의 프롬프트가 쓴 목록을 고정해 둔다
             string response = await _llmService.ChatAsync(userInput, BuildLlmHistory(), onToken, ct);
             Debug.Log($"[Latency] LLM 응답 수신까지 {Time.realtimeSinceStartup - t0:F2}s"); // 진단용(t0는 GenerateResponseAsync 시작 시각)
 
-            // 마침표 없이 끝나는 경우 대비
-            // ex)"안녕하세요. 저는 의사입니다. 무엇을 도와드릴까요"
-            // "무엇을 도와드릴까요" 출력
+            // 마침표 없이 끝나거나, "7."처럼 소수점 판정 대기로 보류된 마지막 문장 잔여분 발행
             if (lastSentEnd < lastToken.Length)
             {
                 string sentence = lastToken[lastSentEnd..];
@@ -420,13 +445,13 @@ namespace MySecondWorld.AI
 
             _memory?.IncrementConversationCount();
 
-            // 태그 있고 번호 정상 → pick = 2 
+            // 태그 있고 번호 정상 (예: [[추천:3]]) → pick = 2
             // 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문
             int pick = ExtractRecommend(response ?? "", listAtRequest.Count, out string clean);
             // pick == -1 일 때(태그가 없으면) → FindMentionedItem로 분기하여, 본문에서 '아이템 이름'으로 추천템을 찾는다.
             if (pick < 0) 
                 pick = FindMentionedItem(clean, listAtRequest);
-            // 유저의 "상점 관심" 키워드
+            // 유저 질문에 상점/추천 의도가 없으면 추천 카드를 띄우지 않는다
             if (!_rules.HasShopIntent(userInput)) pick = -1;
 
             return (clean, pick >= 0 ? listAtRequest[pick] : null);   // 번호 → 아이템으로 바꿔서 돌려줌
@@ -499,7 +524,7 @@ namespace MySecondWorld.AI
                 ? "플레이어"
                 : MySecondWorld.Network.PlayerSession.LocalPlayerName;
 
-            // 전체 대화록 조립
+            // 이번 대화 쌍을 팩트 추출용 대화록으로 조립
             using var transcriptSb = ZString.CreateStringBuilder();
             foreach (var (user, npc) in transcript)
             {

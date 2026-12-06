@@ -219,10 +219,17 @@ namespace MySecondWorld.UI
 
             if (_sttButton != null)
             {
-                // 모바일 터치 개선: 누르고 있기(Hold) 대신 탭-토글(Tap-to-Speak) 방식 지원
-                _sttButton.OnClickAsObservable()
-                    .Subscribe(_ => ToggleSTT())
-                    .AddTo(destroyCancellationToken);
+                // 누르고 있는 동안에만 녹음 (Hold-to-Talk)
+                var trigger = _sttButton.GetComponent<EventTrigger>() ?? _sttButton.gameObject.AddComponent<EventTrigger>();
+                trigger.triggers.RemoveAll(e => e.eventID == EventTriggerType.PointerDown || e.eventID == EventTriggerType.PointerUp);
+
+                var down = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+                down.callback.AddListener(_ => StartSTT());
+                trigger.triggers.Add(down);
+
+                var up = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+                up.callback.AddListener(_ => StopSTT());
+                trigger.triggers.Add(up);
             }
         }
 
@@ -608,22 +615,11 @@ namespace MySecondWorld.UI
         #endregion
 
         #region STT 헬퍼 메서드
-        /// <summary>
-        /// 모바일 친화적 탭-토글 방식: 탭하면 녹음 시작, 다시 탭하면 즉시 전송
-        /// </summary>
-        private void ToggleSTT()
+        private void StopSTT()
         {
-            if (_stt == null) return;
-
-            if (_stt.IsListening)
-            {
-                _stt.StopListening();
-                SetSTTVisual(false);
-            }
-            else
-            {
-                StartSTT();
-            }
+            if (_stt == null || !_stt.IsListening) return;
+            _stt.StopListening();
+            SetSTTVisual(false);
         }
 
         private void StartSTT()

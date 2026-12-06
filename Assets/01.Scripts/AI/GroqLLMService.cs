@@ -105,10 +105,10 @@ namespace MySecondWorld.AI
                         return string.Empty;
 
                     // 429 = HTTP "Too Many Requests". Groq는 분당 요청 수·토큰 수 제한이 있고, 넘으면 429로 거절한다.
-                    // 잠깐 기다리면 풀리는 오류라 바로 포기하지 않고 5초 → 10초 간격으로 대기 후 재시도한다.
+                    // 잠깐 기다리면 풀리는 오류라 바로 포기하지 않고 5초 → 10초 → 15초 간격으로 대기 후 재시도한다.
                     if (raw == "RATE_LIMIT")
                     {
-                        await UniTask.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), cancellationToken: ct);   // 5초 → 10초 뒤 다시
+                        await UniTask.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), cancellationToken: ct);
                         continue;
                     }
                     string content = ParseContent(raw);
@@ -163,7 +163,7 @@ namespace MySecondWorld.AI
             return req.downloadHandler.text;
         }
 
-        // 대화의 연속성을 위한 메서드. 이전 대화의 흐름을 기억하고 현재 대화에 반영한다.
+        // Groq Chat Completions 요청 JSON 생성 (시스템 프롬프트 + 이전 대화 히스토리 + 현재 입력)
         private string BuildJson(string userInput, IReadOnlyList<(string user, string npc)> history = null, string systemPrompt = null)
         {
             using var sb = ZString.CreateStringBuilder();
@@ -206,21 +206,29 @@ namespace MySecondWorld.AI
             }
         }
 
-        // non-streaming 응답을 문장 경계에서 나눠 onToken 호출
-        // → NPCBrain의 문장 감지 + TTS 파이프라인 그대로 호환
+        // non-streaming 응답을 문장 경계에서 나눠 onToken 호출 (소수점 '.'는 제외)
+        // → NPCBrain의 문장 단위 TTS 파이프라인과 그대로 호환
         private static void SimulateStreaming(string text, Action<string> onToken)
         {
             if (string.IsNullOrEmpty(text) || onToken == null)
                 return;
 
             using var sb = ZString.CreateStringBuilder();
-            foreach (char c in text)
+            for (int i = 0; i < text.Length; i++)
             {
+                char c = text[i];
                 sb.Append(c);
-                if (c == '.' || c == '!' || c == '?' || c == '\n')
+
+                // 숫자 사이의 소수점(예: 7.5, 0.13)은 문장 마침표로 보지 않고 건너뜀
+                bool isDecimalDot = c == '.'
+                    && i > 0 && char.IsDigit(text[i - 1])                   // 인덱스 0일 때 i - 1 에러를 막으면서 앞 글자가 숫자인지 확인
+                    && i + 1 < text.Length && char.IsDigit(text[i + 1]);    //  마지막 글자일 때 i + 1 에러를 막으면서 뒷 글자가 숫자인지 확인
+
+                if (!isDecimalDot && (c == '.' || c == '!' || c == '?' || c == '\n'))
                     onToken.Invoke(sb.ToString());
             }
-            // 마지막 갱신 (마침표 없이 끝나는 경우 대비)
+
+            // 마지막 갱신 (마침표 없이 끝나거나 '~', ']' 등으로 끝나는 경우 대비)
             onToken.Invoke(sb.ToString());
         }
 

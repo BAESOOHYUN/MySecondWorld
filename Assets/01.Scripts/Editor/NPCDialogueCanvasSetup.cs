@@ -378,17 +378,17 @@ namespace MySecondWorld.EditorTools
                 }
 
                 // =========================================================================
-                // 4-C. FloatingAudioHUD (화면 좌상단 NPC 어깨/머리 옆 플로팅 오디오 HUD)
+                // 4-C. FloatingAudioHUD (화면 정중앙 기준 NPC 머리/어깨 바로 옆 플로팅 오디오 HUD)
                 // =========================================================================
                 var floatingHudGo = GetOrCreateChild(root.transform, "FloatingAudioHUD");
                 var floatingHudRect = floatingHudGo.GetComponent<RectTransform>();
                 floatingHudRect.anchorMin = new Vector2(0.5f, 0.5f);
                 floatingHudRect.anchorMax = new Vector2(0.5f, 0.5f);
                 floatingHudRect.pivot = new Vector2(0.5f, 0.5f);
-                floatingHudRect.anchoredPosition = new Vector2(-660f, 230f); // 좌상단 NPC 주변 빈 공간으로 상향 배치
-                floatingHudRect.sizeDelta = new Vector2(170f, 90f);
+                floatingHudRect.anchoredPosition = new Vector2(-258f, 200f); // 화면 정중앙(NPC) 기준 좌측 바로 옆 (우측 끝 -160 유지)
+                floatingHudRect.sizeDelta = new Vector2(196f, 110f);
 
-                // 1. TTSStopBtn (음소거 버튼: 지름 56px 원형 버튼)
+                // 1. TTSStopBtn (음소거 버튼: 지름 68px 원형 버튼)
                 var ttsStopTrans = (dialoguePanelTrans.Find("TTSStopBtn") ?? chatSectionRect.Find("TTSStopBtn") ?? floatingHudRect.Find("TTSStopBtn")) as RectTransform;
                 if (ttsStopTrans != null)
                 {
@@ -397,7 +397,7 @@ namespace MySecondWorld.EditorTools
                     ttsStopTrans.anchorMax = new Vector2(0f, 0.5f);
                     ttsStopTrans.pivot = new Vector2(0f, 0.5f);
                     ttsStopTrans.anchoredPosition = new Vector2(0f, 0f);
-                    ttsStopTrans.sizeDelta = new Vector2(56f, 56f);
+                    ttsStopTrans.sizeDelta = new Vector2(68f, 68f);
 
                     var btnImg = ttsStopTrans.GetComponent<Image>();
                     btnImg.color = Color.white;
@@ -416,10 +416,11 @@ namespace MySecondWorld.EditorTools
                     iconRect.anchorMin = new Vector2(0.5f, 0.5f);
                     iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                     iconRect.pivot = new Vector2(0.5f, 0.5f);
-                    iconRect.sizeDelta = new Vector2(28f, 28f);
+                    iconRect.sizeDelta = new Vector2(34f, 34f);
                     iconRect.anchoredPosition = Vector2.zero;
 
                     var iconImg = iconGo.GetComponent<Image>() ?? iconGo.AddComponent<Image>();
+                    iconImg.raycastTarget = false;
                     if (iconMute != null)
                     {
                         iconImg.sprite = iconMute;
@@ -427,7 +428,7 @@ namespace MySecondWorld.EditorTools
                     }
                 }
 
-                // 2. STTBtn (음성 마이크 버튼: 지름 76px 대형 원형 버튼, 모바일 터치 최적화)
+                // 2. STTBtn (음성 마이크 버튼: 지름 110px 대형 원형 버튼, Hold-to-Talk 터치 최적화)
                 var sttTrans = (dialoguePanelTrans.Find("STTBtn") ?? chatSectionRect.Find("STTBtn") ?? floatingHudRect.Find("STTBtn")) as RectTransform;
                 if (sttTrans != null)
                 {
@@ -435,8 +436,8 @@ namespace MySecondWorld.EditorTools
                     sttTrans.anchorMin = new Vector2(0f, 0.5f);
                     sttTrans.anchorMax = new Vector2(0f, 0.5f);
                     sttTrans.pivot = new Vector2(0f, 0.5f);
-                    sttTrans.anchoredPosition = new Vector2(74f, 0f);
-                    sttTrans.sizeDelta = new Vector2(76f, 76f);
+                    sttTrans.anchoredPosition = new Vector2(86f, 0f);
+                    sttTrans.sizeDelta = new Vector2(110f, 110f);
 
                     var btnImg = sttTrans.GetComponent<Image>();
                     btnImg.color = Color.white;
@@ -452,25 +453,28 @@ namespace MySecondWorld.EditorTools
                     iconRect.anchorMin = new Vector2(0.5f, 0.5f);
                     iconRect.anchorMax = new Vector2(0.5f, 0.5f);
                     iconRect.pivot = new Vector2(0.5f, 0.5f);
-                    iconRect.sizeDelta = new Vector2(34f, 34f);
-                    iconRect.anchoredPosition = new Vector2(0f, 8f);
+                    iconRect.sizeDelta = new Vector2(56f, 56f);
+                    iconRect.anchoredPosition = new Vector2(0f, 12f);
 
                     var iconImg = iconGo.GetComponent<Image>() ?? iconGo.AddComponent<Image>();
+                    iconImg.raycastTarget = false;
                     if (iconMic != null)
                     {
                         iconImg.sprite = iconMic;
                         iconImg.color = Color.white;
                     }
 
-                    var txt = GetOrCreateCenterTMP(sttTrans, "Text (TMP)", "음성", 13, fontBold);
+                    var txt = GetOrCreateCenterTMP(sttTrans, "Text (TMP)", "음성", 15, fontBold);
                     txt.gameObject.SetActive(true);
+                    txt.fontSize = 15;
                     txt.color = new Color(0.96f, 0.95f, 0.91f, 1f);
+                    txt.raycastTarget = false;
                     var txtRect = txt.rectTransform;
                     txtRect.anchorMin = new Vector2(0.5f, 0f);
                     txtRect.anchorMax = new Vector2(0.5f, 0f);
                     txtRect.pivot = new Vector2(0.5f, 0f);
                     txtRect.anchoredPosition = new Vector2(0f, 10f);
-                    txtRect.sizeDelta = new Vector2(50f, 18f);
+                    txtRect.sizeDelta = new Vector2(64f, 22f);
                 }
 
                 floatingHudGo.SetActive(false);
