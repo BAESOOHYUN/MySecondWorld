@@ -109,7 +109,9 @@ namespace MySecondWorld.Editor
         // 2. [Android] 안드로이드 테스트 대비용 버튼
         // =========================================================================
         [MenuItem("Tools/Build/Android/1. 번들만 빌드 → EC2 업로드", priority = 101)]
-        public static void BuildAndDeployAndroidBundles()
+        public static void BuildAndDeployAndroidBundlesMenu() => BuildAndDeployAndroidBundles();
+
+        public static bool BuildAndDeployAndroidBundles()
         {
             Debug.Log("[Deploy-Android] ========================================================");
 
@@ -124,7 +126,7 @@ namespace MySecondWorld.Editor
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
                 Debug.LogError("[Deploy-Android] ⛔ 전환/재임포트가 끝난 뒤 메뉴를 '한 번 더' 실행하라. 지금은 여기서 중단한다.");
-                return;
+                return false;
             }
 
             Debug.Log("[Deploy-Android] 📱 Android용 Addressables 번들 빌드 시작...");
@@ -132,7 +134,7 @@ namespace MySecondWorld.Editor
             if (!string.IsNullOrEmpty(buildResult.Error))
             {
                 Debug.LogError($"[Deploy-Android] ❌ Addressables 빌드 실패: {buildResult.Error}");
-                return;
+                return false;
             }
 
             string androidDataDir = Path.GetFullPath("ServerData/Android");
@@ -141,7 +143,7 @@ namespace MySecondWorld.Editor
             if (!Directory.Exists(androidDataDir) || Directory.GetFiles(androidDataDir, "catalog_*.json").Length == 0)
             {
                 Debug.LogError($"[Deploy-Android] ❌ {androidDataDir} 에 카탈로그가 없다 — 업로드 중단. Addressables 프로파일의 Remote 경로를 확인하라.");
-                return;
+                return false;
             }
 
             PruneStaleBundles(androidDataDir, Directory.GetFiles(androidDataDir, "catalog_*.json").OrderByDescending(File.GetLastWriteTime).First());
@@ -149,19 +151,21 @@ namespace MySecondWorld.Editor
             Debug.Log("[Deploy-Android] 🚀 EC2 웹서버로 Android 번들 업로드 중...");
             // scp -r 중첩 방지 — 원격 디렉터리를 먼저 지운다 (Linux 배포와 동일한 이유)
             if (!RunSsh($"rm -rf {EC2RemoteDir}/ServerData/Android; mkdir -p {EC2RemoteDir}/ServerData; df -h /"))
-                return;
+                return false;
             if (!RunScp(new[] { "ServerData/Android" }, $"{EC2RemoteDir}/ServerData/"))
-                return;
+                return false;
 
             Debug.Log("🎉 [Deploy-Android] Android 에셋번들이 EC2에 업로드되었습니다!");
             Debug.LogWarning("[Deploy-Android] ⚠️ 지금 에디터 빌드 타겟은 Android다. 서버를 다시 구우려면 Linux Server 프로파일로 되돌려라.");
             Debug.Log("[Deploy-Android] ========================================================");
+            return true;
         }
 
         [MenuItem("Tools/Build/Android/2. 번들 빌드 → EC2 업로드 + APK 빌드", priority = 102)]
         public static void BuildAndDeployAndroidAll()
         {
-            BuildAndDeployAndroidBundles();
+            if (!BuildAndDeployAndroidBundles())
+                return;
             if (!ApplyKeystorePassword())
                 return;
 
@@ -209,7 +213,8 @@ namespace MySecondWorld.Editor
         [MenuItem("Tools/Build/Android/3. 번들 빌드 → EC2 업로드 + AAB 빌드 (스토어용)", priority = 103)]
         public static void BuildAndDeployAndroidAab()
         {
-            BuildAndDeployAndroidBundles();
+            if (!BuildAndDeployAndroidBundles())
+                return;
             if (!ApplyKeystorePassword())   // 스토어용은 업로드 키 서명 필수
                 return;
 
