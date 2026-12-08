@@ -16,7 +16,7 @@ namespace MySecondWorld.UI
     public class MonsterTargetUI : MonoBehaviour
     {
         private ScreenFollowUI _follow;
-        private MonsterServerState _state;
+        private MonsterHealth _state;
         private PlayerAttackController _attackController;
         private Transform _currentTarget;
 
@@ -118,7 +118,7 @@ namespace MySecondWorld.UI
             _currentTarget = targetTransform;
             _follow.SetTarget(targetTransform);
 
-            _state = targetTransform.GetComponent<MonsterServerState>() ?? targetTransform.GetComponentInParent<MonsterServerState>();
+            _state = targetTransform.GetComponent<MonsterHealth>() ?? targetTransform.GetComponentInParent<MonsterHealth>();
             if (_state != null)
                 _state.Died += Clear;     // 죽으면 조준점만 걷는다 (HP바는 Layer가 따로 정리)
         }

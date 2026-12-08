@@ -14,31 +14,31 @@ namespace MySecondWorld.UI
     {
         [SerializeField] private HealthBarUI _barPrefab;
 
-        private readonly Dictionary<MonsterServerState, HealthBarUI> _bars = new();
+        private readonly Dictionary<MonsterHealth, HealthBarUI> _bars = new();
         private readonly Stack<HealthBarUI> _pool = new();
 
         private void OnEnable()
         {
-            MonsterServerState.ClientSpawned += Attach;
-            MonsterServerState.ClientDespawned += Detach;
+            MonsterHealth.ClientSpawned += Attach;
+            MonsterHealth.ClientDespawned += Detach;
 
             // 이 UI가 켜지기 전에 이미 스폰돼 있던 몬스터들을 훑는다.
             // (씬 전환 후 UI가 늦게 살아나는 경우)
-            foreach (var state in MonsterServerState.ActiveOnClient)
+            foreach (var state in MonsterHealth.ActiveOnClient)
                 Attach(state);
         }
 
         private void OnDisable()
         {
-            MonsterServerState.ClientSpawned -= Attach;
-            MonsterServerState.ClientDespawned -= Detach;
+            MonsterHealth.ClientSpawned -= Attach;
+            MonsterHealth.ClientDespawned -= Detach;
 
             foreach (var bar in _bars.Values)
                 Release(bar);
             _bars.Clear();
         }
 
-        private void Attach(MonsterServerState state)
+        private void Attach(MonsterHealth state)
         {
             if (state == null || _barPrefab == null || _bars.ContainsKey(state)) return;
 
@@ -48,7 +48,7 @@ namespace MySecondWorld.UI
             _bars.Add(state, bar);
         }
 
-        private void Detach(MonsterServerState state)
+        private void Detach(MonsterHealth state)
         {
             if (state == null || !_bars.Remove(state, out HealthBarUI bar)) return;
             Release(bar);

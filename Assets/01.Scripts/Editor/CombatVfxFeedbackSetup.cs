@@ -227,7 +227,7 @@ namespace MySecondWorld.Editor
                 scanned++;
 
                 var root = PrefabUtility.LoadPrefabContents(path);
-                var serverState = root.GetComponentInChildren<MonsterServerState>(true);
+                var serverState = root.GetComponentInChildren<MonsterHealth>(true);
                 if (serverState != null)
                 {
                     matched++;
@@ -240,7 +240,7 @@ namespace MySecondWorld.Editor
                 PrefabUtility.UnloadPrefabContents(root);
             }
 
-            log.AppendLine($"[Monster] 스캔 {scanned}개 / MonsterServerState 보유 {matched}개 / 와이어링 {wired}개");
+            log.AppendLine($"[Monster] 스캔 {scanned}개 / MonsterHealth 보유 {matched}개 / 와이어링 {wired}개");
         }
 
         private static void WireBossStats(GameObject slamVfx, StringBuilder log)

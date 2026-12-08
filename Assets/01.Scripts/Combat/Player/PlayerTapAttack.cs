@@ -14,7 +14,7 @@ namespace MySecondWorld.Combat.Player
     public class PlayerTapAttack : NetworkBehaviour
     {
         private PlayerAttackController _attackController;
-        private MonsterServerState _selectedState;   // 사망 신호 구독 해제용
+        private MonsterHealth _selectedState;   // 사망 신호 구독 해제용
 
         private void Awake() => _attackController = GetComponent<PlayerAttackController>();
 
@@ -64,7 +64,7 @@ namespace MySecondWorld.Combat.Player
             ClearSelection();
             _attackController.SelectedTarget = monster.Anchor;
 
-            if (monster.TryGetComponent(out MonsterServerState state))
+            if (monster.TryGetComponent(out MonsterHealth state))
             {
                 _selectedState = state;
                 _selectedState.Died += ClearSelection;   // 죽는 즉시 자동 해제

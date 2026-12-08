@@ -527,7 +527,7 @@ namespace MySecondWorld.Combat.Player
             if (target == null)
                 return AimOrigin + transform.forward * _stats.ShootRange; // 대상 없음 — 정면으로
 
-            var state = target.GetComponentInParent<MonsterServerState>();
+            var state = target.GetComponentInParent<MonsterHealth>();
             if (state != null)
                 return state.BodyCenterWorld;
 
@@ -573,7 +573,7 @@ namespace MySecondWorld.Combat.Player
             }
             else
             {
-                var monster = _pendingHomingTarget.GetComponentInParent<MonsterServerState>();
+                var monster = _pendingHomingTarget.GetComponentInParent<MonsterHealth>();
                 if (monster != null && !monster.IsAlive)
                 {
                     _pendingHomingTarget = FindAttackTarget(_stats.ShootRange);
@@ -608,7 +608,7 @@ namespace MySecondWorld.Combat.Player
             }
             else
             {
-                var monster = _meleeTarget.GetComponentInParent<MonsterServerState>();
+                var monster = _meleeTarget.GetComponentInParent<MonsterHealth>();
                 if (monster != null && !monster.IsAlive)
                 {
                     _meleeTarget = FindAttackTarget(_stats.MeleeFacingRange);
@@ -665,17 +665,17 @@ namespace MySecondWorld.Combat.Player
             Transform nearest = null;
             float bestSqr = range * range;
 
-            foreach (var monster in MonsterServerState.ActiveOnClient)
+            foreach (var monster in MonsterHealth.ActiveOnClient)
             {
                 if (monster == null || !monster.IsAlive) continue;
 
-                Vector3 toMonster = monster.Anchor.position - playerPos;
+                Vector3 toMonster = monster.transform.position - playerPos;
                 toMonster.y = 0f;
                 float sqr = toMonster.sqrMagnitude;
                 if (sqr >= bestSqr) continue;
 
                 bestSqr = sqr;
-                nearest = monster.Anchor;
+                nearest = monster.transform;
             }
 
             return nearest;

@@ -19,7 +19,7 @@ namespace MySecondWorld.Combat.Monster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetLayerCache() => _tapLayer = -1;
 
-        private MonsterServerState _serverState;
+        private MonsterHealth _serverState;
         private CapsuleCollider _tapCollider;
 
         public Transform Anchor => transform;
@@ -29,7 +29,7 @@ namespace MySecondWorld.Combat.Monster
 
         public void OnTapped() {}
 
-        private void Awake() => _serverState = GetComponent<MonsterServerState>();
+        private void Awake() => _serverState = GetComponent<MonsterHealth>();
 
         /// <summary>MonsterServerState.OnStartClient가 동기화된 몸통 치수로 호출한다.</summary>
         public void BuildTapCollider(Vector3 center, float radius, float height)

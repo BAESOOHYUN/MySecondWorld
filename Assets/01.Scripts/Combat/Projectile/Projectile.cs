@@ -73,7 +73,7 @@ namespace MySecondWorld.Combat
             if (_homingTarget != null && _homingTurnRateDegPerSec > 0f)
             {
                 Vector3 targetPos;
-                var monsterState = _homingTarget.GetComponentInParent<Monster.MonsterServerState>();
+                var monsterState = _homingTarget.GetComponentInParent<Monster.MonsterHealth>();
                 if (monsterState != null)
                     targetPos = monsterState.BodyCenterWorld;
                 else
