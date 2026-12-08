@@ -389,7 +389,7 @@ namespace MySecondWorld.Network
             if (!session.companionAlive &&
                 session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
             {
-                serverState.MarkDead();
+                serverState.RestoreDead();
             }
             else if (alreadyRecruited && session.companionHP > 0f &&
                 session.companionIdentity.TryGetComponent(out ICompanionServerState restore))

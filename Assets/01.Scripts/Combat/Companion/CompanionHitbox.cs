@@ -15,11 +15,11 @@ namespace MySecondWorld.Combat.Companion
         [SerializeField] private CompanionStatsSO _stats;
 
 
-        private CompanionServerState _serverState;
+        private CompanionHealth _serverState;
 
         private void Awake()
         {
-            _serverState = GetComponent<CompanionServerState>();
+            _serverState = GetComponent<CompanionHealth>();
 
             if (_attackPoint == null || _stats == null)
             {

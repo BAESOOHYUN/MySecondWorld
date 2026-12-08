@@ -68,7 +68,7 @@ namespace MySecondWorld.Combat.Companion
         private Transform _targetM;  // 감지된 몬스터
         private Health _targetMHealth; // 현재 감지된 몬스터의 Health — 사망을 직접 감지하기 위함
         private StateMachine<CompanionState, CompanionTrigger> _stateMachine;
-        private CompanionServerState _serverState;
+        private CompanionHealth _serverState;
         private float _lastAttackTime;
         private bool _followPaused;
         private Vector3 _lastFollowTarget;
@@ -101,28 +101,28 @@ namespace MySecondWorld.Combat.Companion
 
         // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
         public bool IsLocalCompanion =>
-            CompanionServerState.LocalCompanion != null &&
-            CompanionServerState.LocalCompanion.gameObject == gameObject;
+            CompanionHealth.LocalCompanion != null &&
+            CompanionHealth.LocalCompanion.gameObject == gameObject;
 
         //  "쓰러졌는가?"    밖에서 읽는 값: 서버·클라 모두 맞다 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
-        public bool IsDown => TryGetComponent(out CompanionServerState state) && state.IsDown;
+        public bool IsDown => TryGetComponent(out CompanionHealth state) && state.IsDown;
         //  "싸우는 중인가?" 밖에서 읽는 값: 서버·클라 모두 맞다 (IsDown과 같은 방식)
-        bool ICombatant.IsInCombat => TryGetComponent(out CompanionServerState state) && state.IsInCombat;
+        bool ICombatant.IsInCombat => TryGetComponent(out CompanionHealth state) && state.IsInCombat;
 
 
         // 생사 변경 알림을 CompanionServerState에 그대로 연결해 준다
         // add/remove는 누가 +=, -= 할 때 실행되는 코드다. CompanionAI는 구독자를 보관하지 않고 원본 이벤트에 넘기기만 한다.
         public event Action<bool> AliveChanged
         {
-            add { if (TryGetComponent(out CompanionServerState state)) state.AliveChanged += value; }
-            remove { if (TryGetComponent(out CompanionServerState state)) state.AliveChanged -= value; }
+            add { if (TryGetComponent(out CompanionHealth state)) state.AliveChanged += value; }
+            remove { if (TryGetComponent(out CompanionHealth state)) state.AliveChanged -= value; }
         }
 
         // 전투 상태 변경 알림도 CompanionServerState에 그대로 연결해 준다
         public event Action<bool> CombatChanged
         {
-            add { if (TryGetComponent(out CompanionServerState state)) state.CombatChanged += value; }
-            remove { if (TryGetComponent(out CompanionServerState state)) state.CombatChanged -= value; }
+            add { if (TryGetComponent(out CompanionHealth state)) state.CombatChanged += value; }
+            remove { if (TryGetComponent(out CompanionHealth state)) state.CombatChanged -= value; }
         }
 
         public bool IsFollowPaused => _followPaused;
@@ -162,7 +162,7 @@ namespace MySecondWorld.Combat.Companion
             _agent = GetComponent<NavMeshAgent>();
             _health = GetComponent<Health>();
             _networkAnimator = GetComponent<NetworkAnimator>();
-            _serverState = GetComponent<CompanionServerState>();
+            _serverState = GetComponent<CompanionHealth>();
 
             if (_animator == null) _animator = GetComponent<Animator>();
             if (_detectionTrigger == null) _detectionTrigger = GetComponent<SphereCollider>();
@@ -590,12 +590,8 @@ namespace MySecondWorld.Combat.Companion
                    UniTask.Delay(TimeSpan.FromSeconds(_stats.DeathDuration),
                    cancellationToken: this.GetCancellationTokenOnDestroy()));
 
-                // 사망 VFX는 여기(실전투 사망 경로)에서만 재생한다 — MarkDead()에 넣으면
-                // 재접속 시 "죽은 채 무음 재소환" 경로에서도 재사용돼 재접속마다 오발동한다.
-                var serverState = GetComponent<CompanionServerState>();
-                serverState?.PlayDeathVfx(transform.position);
-                // 죽음 애니메이션 '재생 완료 후' 비활성화되도록 호출. MarkDead() => _isAlive = false;
-                serverState?.MarkDead();
+                // 사망 모션이 끝났으니 죽음 확정 + 사망 이펙트
+                if (TryGetComponent(out CompanionHealth health)) health.ConfirmDeath();
             }
             catch (OperationCanceledException)
             {

@@ -209,7 +209,7 @@ namespace MySecondWorld.Editor
             var root = PrefabUtility.LoadPrefabContents(CompanionPrefabPath);
             bool changed = false;
 
-            var serverState = root.GetComponentInChildren<CompanionServerState>(true);
+            var serverState = root.GetComponentInChildren<CompanionHealth>(true);
             if (serverState != null)
                 changed |= SetObjectField(serverState, "_vfxDefaults", vfxDefaults);
             else

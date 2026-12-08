@@ -12,12 +12,12 @@ namespace MySecondWorld.Combat.Companion
 {
     [RequireComponent(typeof(NetworkIdentity))]
     [RequireComponent(typeof(NetworkMatch))]
-    public class CompanionServerState : NetworkBehaviour, ICompanionServerState, IHealthView, IHealable, IRevivable
+    public class CompanionHealth : NetworkActorHealth, ICompanionServerState, IHealable, IRevivable
     {
         #region 필드·프로퍼티·이벤트
 
-        public static CompanionServerState LocalCompanion { get; private set; }
-        public static event Action<CompanionServerState> LocalCompanionReady;
+        public static CompanionHealth LocalCompanion { get; private set; }
+        public static event Action<CompanionHealth> LocalCompanionReady;
         public static event Action LocalCompanionLost;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -27,18 +27,6 @@ namespace MySecondWorld.Combat.Companion
             LocalCompanionReady = null;
             LocalCompanionLost = null;
         }
-
-        [Header("VFX")]
-        [SerializeField] private CombatVfxDefaultsSO _vfxDefaults;
-
-        [SyncVar(hook = nameof(OnHPChanged))]
-        private float _currentHP;
-
-        [SyncVar(hook = nameof(OnHPChanged))]
-        private float _maxHP = 1f;
-
-        [SyncVar(hook = nameof(OnAliveChanged))]
-        private bool _isAlive = true;
 
         // 소환/소환해제 — 생사와 별개다. 죽은 채로 소환해제하면 다음에 다시 불러도 죽은 채로 나온다.
         [SyncVar(hook = nameof(OnPresentChanged))]
@@ -50,22 +38,16 @@ namespace MySecondWorld.Combat.Companion
         [SyncVar(hook = nameof(OnCombatChanged))]
         private bool _isInCombat;   // 서버가 적고 클라가 읽는다
 
-        [Server]
-        public void SetInCombat(bool value) => _isInCombat = value;
-
-
         private CharacterCustomizerBase _customizer; // 컴패니언 외형 담당 컴포넌트를 기억
-        private Health _health;
-
         public Transform Anchor => transform;
-        public float CurrentHP => _currentHP;
-        public float MaxHP => _maxHP;
-        public bool IsAlive => _isAlive;
+
+        // 현재 HP. ICompanionServerState가 공개로 요구해서, 부모의 IHealthView 값을 꺼내 준다
+        public float CurrentHP => ((IHealthView)this).CurrentHP;
 
         // 쓰러져 있어서 부활시킬 수 있는 상태인가? (사망 모션 중 포함)
-        // _health.IsDead	Health의 HP가 0. 주로 서버에서 맞는 값
-        // !_isAlive 사망이 확정되고 동기화된 상태. 클라에서도 읽힘
-        public bool IsDown => _health.IsDead || !_isAlive;
+        // ServerHealth.IsDead : HP가 0. 서버에만 있다 (클라에선 null)
+        // !IsAlive            : 사망이 확정되고 동기화된 상태. 클라에서도 읽힘
+        public bool IsDown => (ServerHealth != null && ServerHealth.IsDead) || !IsAlive;
         public bool IsInCombat => _isInCombat;
         public bool IsPresent => _isPresent;
 
@@ -73,29 +55,12 @@ namespace MySecondWorld.Combat.Companion
         private bool IsMine => _ownerNetId != 0 && NetworkClient.localPlayer != null
             && _ownerNetId == NetworkClient.localPlayer.netId;
 
-        public event Action HPChanged;
-        public event Action<bool> AliveChanged;
         public event Action<bool> CombatChanged;
         public event Action<bool> OnPresenceChanged; // 소환/소환해제 상태가 바뀔 때마다 알림 (AI 쪽 NPCBrain 등이 구독)
 
         #endregion
 
         #region 생명주기
-
-        public override void OnStartServer()
-        {
-            _health = GetComponent<Health>();
-            _maxHP = _health.MaxHP;
-            _currentHP = _health.CurrentHP;
-
-            _health.OnDamaged += HandleDamaged;
-        }
-
-        public override void OnStopServer()
-        {
-            if (_health != null)
-                _health.OnDamaged -= HandleDamaged;
-        }
 
         public override void OnStartClient()
         {
@@ -146,6 +111,9 @@ namespace MySecondWorld.Combat.Companion
         }
 
         [Server]
+        public void SetInCombat(bool value) => _isInCombat = value;
+
+        [Server]
         public void ToggleFollowPaused()
         {
             var ai = GetComponent<CompanionAI>();
@@ -172,44 +140,14 @@ namespace MySecondWorld.Combat.Companion
 
         #region 서버: HP·피격
 
+        // [서버] 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다
         [Server]
-        private void HandleDamaged(float newCurrentHP)
-        {
-            _currentHP = newCurrentHP;// Health(서버)의 새 HP를 SyncVar에 넣는다 → 클라에 동기화, HP바 갱신
-            if (_health.IsDead) return;
-            RpcPlayHitVfx();
-        }
+        public void RestoreHP(float hp) => RestoreHPCore(hp);
 
-        // 맞을 때마다 이펙트를 보여준다. 피격 모션은 CompanionAI.HandleDamaged가 NetworkAnimator로 재생
-        [ClientRpc]
-        private void RpcPlayHitVfx()
-        {
-            if (_vfxDefaults != null && _vfxDefaults.HitVfxPrefab != null)
-                CombatVfxSpawner.Spawn(_vfxDefaults.HitVfxPrefab, transform.position, Quaternion.identity);
-        }
-
-        // 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다
+        // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
         [Server]
-        public void RestoreHP(float hp)
-        {
-            _health.SetCurrentHP(hp);
-            _currentHP = _health.CurrentHP;
-        }
-
-        // 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
-        [Server]
-        public bool TryHeal(float amount)
-        {
-            // 죽음 검사가 두 개인 이유:
-            // _health.IsDead : HP가 0 (사망 애니메이션 중이라 _isAlive가 아직 true인 구간 포함)
-            // !_isAlive      : 죽음 상태 확인. 지금은 IsDead와 겹치지만 안전하게 같이 본다
-            if (_health.IsDead || !_isAlive) return false;
-            if (_currentHP >= _health.MaxHP) return false;      // 이미 가득 참
-            _health.SetCurrentHP(_health.CurrentHP + amount);   // 최대치 넘는 값은 Health가 잘라 준다
-            _currentHP = _health.CurrentHP;                     // SyncVar → 클라 HP바 갱신
-            return true;
-        }
-
+        public bool TryHeal(float amount) => TryHealCore(amount);
+       
         #endregion
 
         #region 생사: 사망
@@ -218,43 +156,23 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public void DebugKill() => GetComponent<Health>().TakeDamage(99999f);
 
-        // 사망 확정: HP를 0으로 맞추고 죽음 상태로 바꾼다. 부르는 곳은 두 군데
-        // ① 전투 사망(CompanionAI.PlayDeathSequence): 사망 애니메이션 이벤트나 DeathDuration 중 먼저 오는 때. HP는 이미 0
-        // ② 소환(ServerSessionService.RecruitCompanion): 마지막 기록이 죽음일 때만 (재접속 후 첫 소환 포함).
-        //    사망 모션·이펙트 없이 바로 처리한다. 새로 만든 컴패니언은 풀피라서 HP를 0으로 맞춰야 한다
+        // [서버] 사망 모션이 끝나면 죽음을 '확정'하고, 모든 화면에 사망 이펙트 (CompanionAI.PlayDeathSequence가 부름)
+        // HP는 이미 0이다. 몬스터 OnServerDied와 같은 일을 '모션이 끝난 뒤'에 할 뿐이다
         [Server]
-        public void MarkDead()
+        public void ConfirmDeath()
         {
-            _health.SetCurrentHP(0f);
-            _currentHP = 0f;
             SetAlive(false);
+            PlayDeathVfxForAll();
         }
 
-        // 서버에서 생사를 바꾸는 통로. 전용 서버는 SyncVar 훅이 안 불려서 직접 부른다
+        // [서버] 마지막 기록이 '죽음'인 컴패니언을 '소환 직후 죽은 상태로' 되돌린다 (ServerSessionService.RecruitCompanion)
+        // 사망 모션·이펙트 없이: HP 0 → 죽음 → 쓰러진 자세(트리거로 모든 화면에)
         [Server]
-        private void SetAlive(bool alive)
+        public void RestoreDead()
         {
-            if (_isAlive == alive) return;
-            _isAlive = alive; // 바뀐 값은 클라에 전송되고, 클라에서는 훅(OnAliveChanged)이 불린다
-
-            // 서버 쪽 처리(AliveChanged 알림, AI·히트박스 켜고 끄기)를 실행한다.
-            // 전용 서버: 위 대입으로는 훅이 안 불리므로 직접 호출
-            // 호스트   : 위 대입에서 이미 불렸으므로 건너뜀 (또 부르면 두 번 실행)
-            if (!NetworkServer.activeHost)
-                OnAliveChanged(!alive, alive);
-        }
-
-        // CompanionAI(NetworkBehaviour 아님)가 PlayDeathSequence()에서 대신 호출하는 진입점.
-        // MarkDead()와 절대 합치지 말 것 — MarkDead()는 재접속 시 "죽은 채 무음 재소환" 경로에서도
-        // 재사용되므로, 거기에 VFX를 넣으면 재접속마다 사망 이펙트가 오발동한다.
-        [Server]
-        public void PlayDeathVfx(Vector3 position) => RpcPlayDeathVfx(position);
-
-        [ClientRpc]
-        private void RpcPlayDeathVfx(Vector3 position)
-        {
-            if (_vfxDefaults == null || _vfxDefaults.DeathVfxPrefab == null) return;
-            CombatVfxSpawner.Spawn(_vfxDefaults.DeathVfxPrefab, position, Quaternion.identity);
+            RestoreHPCore(0f);
+            SetAlive(false);
+            Visual.ShowDeadPoseSynced();
         }
 
         #endregion
@@ -265,7 +183,7 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public bool TryRevive()
         {
-            if (_isAlive) return false; // 컴패니언이 죽었나 체크
+            if (IsAlive) return false; // 컴패니언이 죽었나 체크
             if (!NetworkServer.spawned.TryGetValue(_ownerNetId, out var owner)) return false;
 
             Revive(owner.transform.position);
@@ -277,7 +195,7 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public void Revive(Vector3 position)
         {
-            if (_isAlive) return;
+            if (IsAlive) return;
 
             var ai = GetComponent<CompanionAI>();
             ai.Warp(position);
@@ -287,64 +205,21 @@ namespace MySecondWorld.Combat.Companion
             if (TryGetComponent(out NetworkTransformBase netTransform))
                 netTransform.ServerTeleport(transform.position, transform.rotation);
 
-            _health.ReviveFull();           // 서버 Health 내부 HP도 복구
-            _currentHP = _health.CurrentHP; // SyncVar는 그 결과를 그대로 반영
-            SetAlive(true);
-
-            ResetDeathAnimation(); // 서버 Animator
-            RpcOnRevive();         // 클라 Animator
-        }
-
-        [ClientRpc]
-        private void RpcOnRevive() => ResetDeathAnimation();
-
-        #endregion
-
-        #region 생사: 애니메이션 자세
-
-        // 쓰러진 마지막 자세를 보여준다.
-        // 재소환은 MarkDead()로 애니메이션 없이 죽이기 때문에, 이게 없으면 죽은 채로 서 있다
-        private void ShowDeadPose()
-        {
-            if (!TryGetComponent(out Animator anim)) return;
-
-            // 전투 중 사망이라 이미 쓰러지는 중이면 건드리지 않는다
-            if (anim.GetCurrentAnimatorStateInfo(0).IsName("Death")
-                || anim.GetNextAnimatorStateInfo(0).IsName("Death")) return;
-
-            anim.ResetTrigger("DeathTrigger");
-            anim.ResetTrigger("HitTrigger");
-            anim.Play("Death", 0, 1f); // 1f = 마지막 프레임
-        }
-
-        // Death 상태는 나가는 전환이 없어서 직접 되돌린다
-        private void ResetDeathAnimation()
-        {
-            if (!TryGetComponent(out Animator anim)) return;
-            anim.ResetTrigger("DeathTrigger");
-            anim.ResetTrigger("HitTrigger");
-            anim.Play("MoveBlendTree", 0, 0f);
+            ReviveHealthFull();            // HP 가득 + 복사본 갱신 + 살아남 (부모)
+            Visual.ResetToMoveBlendTree(); // 서버가 권한자라 NetworkAnimator가 모든 화면에 퍼뜨린다
         }
 
         #endregion
 
         #region SyncVar 훅
 
-        private void OnHPChanged(float oldValue, float newValue) => HPChanged?.Invoke();
-
-        // 생사만 담당. 죽으면 그 자리에 쓰러진 채 남아야 해서 렌더러·콜라이더는 건드리지 않는다.
-        private void OnAliveChanged(bool oldValue, bool newValue)
+        // [서버] 생사가 바뀌면 AI·공격 판정을 켜고 끈다 (자세는 ConfirmDeath·RestoreDead·Revive가 각자 맞춘다)
+        protected override void OnAliveStateChanged(bool isAlive)
         {
-            AliveChanged?.Invoke(newValue);
-
-            if (!newValue) ShowDeadPose(); // 클라에서도 실행돼야 해서 isServer 검사보다 위에 둔다
-
             if (!isServer) return;
-
-            // AI 판단은 서버 전용
             var ai = GetComponent<CompanionAI>();
             var hitbox = GetComponent<CompanionHitbox>();
-            bool activeState = newValue && _isPresent;
+            bool activeState = isAlive && IsPresent;
             if (ai != null) ai.enabled = activeState;
             if (hitbox != null) hitbox.enabled = activeState;
         }
@@ -363,7 +238,7 @@ namespace MySecondWorld.Combat.Companion
             // AI 판단은 서버 전용
             var ai = GetComponent<CompanionAI>();
             var hitbox = GetComponent<CompanionHitbox>();
-            bool activeState = newValue && _isAlive;
+            bool activeState = newValue && IsAlive;
             if (ai != null) ai.enabled = activeState;
             if (hitbox != null) hitbox.enabled = activeState;
 
@@ -415,8 +290,8 @@ namespace MySecondWorld.Combat.Companion
             foreach (var childCollider in GetComponentsInChildren<Collider>(true))
                 childCollider.enabled = isServer ? present : visibleHere;
 
-            if (_health == null) _health = GetComponent<Health>();
-            _health.SetTargetable(present);
+            // 타겟 가능 여부는 같은 오브젝트의 Health가 들고 있다 (서버·클라 모두)
+            if (TryGetComponent(out Health health)) health.SetTargetable(present);
         }
 
         // 외형 파츠는 비동기로 늦게 붙고, 새 렌더러는 켜진 채로 생긴다
@@ -424,7 +299,7 @@ namespace MySecondWorld.Combat.Companion
         private void HandleAppearanceApplied()
         {
             ApplyPresenceVisual(_isPresent);
-            if (!_isAlive) ShowDeadPose();
+            if (!IsAlive) Visual.ShowDeadPoseLocal();
         }
 
         #endregion

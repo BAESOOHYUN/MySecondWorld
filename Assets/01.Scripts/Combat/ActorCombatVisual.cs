@@ -21,6 +21,7 @@ namespace MySecondWorld.Combat
         // 애니메이터 파라미터·상태 이름을 숫자(해시)로 미리 바꿔 둔다. 문자열 비교보다 빠르고 오타를 한 곳에서 잡는다
         private static readonly int HitTrigger = Animator.StringToHash("HitTrigger");
         private static readonly int DeathTrigger = Animator.StringToHash("DeathTrigger");
+        private static readonly int DeadPoseTrigger = Animator.StringToHash("DeadPoseTrigger");
         private static readonly int DeathState = Animator.StringToHash("Death");
         private static readonly int MoveBlendTreeState = Animator.StringToHash("MoveBlendTree");
         #endregion
@@ -93,7 +94,7 @@ namespace MySecondWorld.Combat
         // │ 캐릭터   │ 권한자         │ 누가 무엇을 부르나                             │
         // ├─────┼────────┼────────────────────────┤
         // │ 플레이어 │ 본인 클라      │ 본인 클라: 피격·사망 모션, 부활 시 이동 복귀  │
-        // │ 컴패니언 │ 서버           │ 서버: 쓰러진 자세(재소환), 부활 시 이동 복귀   │
+        // │ 컴패니언 │ 서버           │ 서버: 쓰러진 자세(재소환, 트리거), 부활 시 이동 복귀 → 쓰러진 자세(재소환, 트리거)   │
         // │          │                │ 각 클라: 외형 파츠가 붙은 뒤 쓰러진 자세       │
         // │ 몬스터   │ 서버           │ 각 클라: 풀 재사용 시 초기화(Rebind)           │
         // └─────┴────────┴────────────────────────┘
@@ -115,12 +116,22 @@ namespace MySecondWorld.Combat
             SetTriggerSynced(DeathTrigger);
         }
 
-        // 쓰러진 마지막 자세로 바로 보여준다 (사망 모션 없이)
-        // 권한자: 플레이어 = 본인 클라 / 컴패니언·몬스터 = 서버
-        // 권한자에서 부르면 → 모든 화면에서 쓰러진 자세 (NetworkAnimator가 퍼뜨림)
-        // 그 외에서 부르면 → 내 화면에서만 쓰러진 자세 (다른 컴퓨터는 그대로)
-        //                     사실상 컴패니언 외형 파츠가 내 컴퓨터에 늦게 붙은 뒤 자세를 다시 맞출 때뿐
-        public void ShowDeadPose()
+        // [서버 전용] 컴패니언을 쓰러진 마지막 자세로 바꾸고, 모든 화면에 퍼뜨린다 (사망 모션 없이)
+        // 부르는 곳: 서버의 CompanionHealth.RestoreDead — 죽은 채 재소환됐을 때
+        // 트리거라서 스폰 직후에도 NetworkAnimator가 다른 화면에 보낸다 (상태 점프 Play는 스폰 직후엔 안 보냄)
+        // 서버가 아닌 곳에서 부르면 경고 로그만 남는다
+        // ※ 이미 쓰러진 상태에서 부르면 트리거가 소모되지 않고 남아 부활 직후 다시 쓰러진다 → 재소환에서만 쓸 것
+        public void ShowDeadPoseSynced()
+        {
+            ResetTriggerSynced(HitTrigger);
+            SetTriggerSynced(DeadPoseTrigger);
+        }
+
+        // [각 컴퓨터] 내 화면의 컴패니언만 쓰러진 마지막 자세로 다시 맞춘다 (다른 화면에는 안 보냄)
+        // 부르는 곳: CompanionHealth.HandleAppearanceApplied — 외형 파츠가 내 컴퓨터에 늦게 붙은 뒤, 죽어 있으면
+        // 이미 쓰러진 자세면 아무것도 안 한다 (대부분 이미 쓰러져 있어서 확인용에 가깝다)
+        // 호스트에서는 서버이기도 해서 바뀐 자세가 퍼질 수 있지만, 다른 화면도 이미 쓰러져 있어 문제없다
+        public void ShowDeadPoseLocal()
         {
             if (_animator == null) return;
 
@@ -142,6 +153,7 @@ namespace MySecondWorld.Combat
         {
             if (_animator == null) return;
             ResetTriggerSynced(DeathTrigger);
+            ResetTriggerSynced(DeadPoseTrigger);
             ResetTriggerSynced(HitTrigger);
             _animator.Play(MoveBlendTreeState, 0, 0f);
         }

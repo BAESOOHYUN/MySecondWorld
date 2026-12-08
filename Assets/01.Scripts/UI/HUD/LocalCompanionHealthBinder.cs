@@ -12,7 +12,7 @@ namespace MySecondWorld.UI
     {
         private HealthBarUI _bar;
         private CanvasGroup _group;
-        private CompanionServerState _state;
+        private CompanionHealth _state;
 
         private void Awake()
         {
@@ -28,22 +28,22 @@ namespace MySecondWorld.UI
 
         private void OnEnable()
         {
-            CompanionServerState.LocalCompanionReady += Attach;
-            CompanionServerState.LocalCompanionLost += Detach;
+            CompanionHealth.LocalCompanionReady += Attach;
+            CompanionHealth.LocalCompanionLost += Detach;
 
             // HUD가 먼저일 수도, 컴패니언이 이미 있을 수도 있다.
-            if (CompanionServerState.LocalCompanion != null) Attach(CompanionServerState.LocalCompanion);
+            if (CompanionHealth.LocalCompanion != null) Attach(CompanionHealth.LocalCompanion);
             else Refresh();
         }
 
         private void OnDisable()
         {
-            CompanionServerState.LocalCompanionReady -= Attach;
-            CompanionServerState.LocalCompanionLost -= Detach;
+            CompanionHealth.LocalCompanionReady -= Attach;
+            CompanionHealth.LocalCompanionLost -= Detach;
             Detach();
         }
 
-        private void Attach(CompanionServerState state)
+        private void Attach(CompanionHealth state)
         {
             Detach();
 

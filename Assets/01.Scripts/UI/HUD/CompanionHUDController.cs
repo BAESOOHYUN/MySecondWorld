@@ -6,6 +6,7 @@ using MySecondWorld.Combat.Companion;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.Network.Player;
 using MySecondWorld.Inventory.Items;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.UI
 {
@@ -28,7 +29,7 @@ namespace MySecondWorld.UI
         [SerializeField] private Button _reviveButton;
         [SerializeField] private TMP_Text _reviveCountText;
 
-        private CompanionServerState _companion; // 이벤트를 구독해 둔 컴패니언
+        private CompanionHealth _companion; // 이벤트를 구독해 둔 컴패니언
         private Inventory _inventory;            // 이벤트를 구독해 둔 내 가방
 
         private RenderTexture _portraitRT;
@@ -54,19 +55,19 @@ namespace MySecondWorld.UI
                 BindInventory(PlayerHealthState.Local); // 캐릭터가 이미 등장한 경우는 지금 처리
             RefreshButtons();
 
-            CompanionServerState.LocalCompanionReady += HandleCompanionReady;
-            CompanionServerState.LocalCompanionLost += HandleCompanionLost;
+            CompanionHealth.LocalCompanionReady += HandleCompanionReady;
+            CompanionHealth.LocalCompanionLost += HandleCompanionLost;
 
-            if (CompanionServerState.LocalCompanion != null)
-                HandleCompanionReady(CompanionServerState.LocalCompanion);
+            if (CompanionHealth.LocalCompanion != null)
+                HandleCompanionReady(CompanionHealth.LocalCompanion);
             else
                 ClearPortrait();   // 이전 접속의 그림이 남지 않게
         }
 
         private void OnDisable()
         {
-            CompanionServerState.LocalCompanionReady -= HandleCompanionReady;
-            CompanionServerState.LocalCompanionLost -= HandleCompanionLost;
+            CompanionHealth.LocalCompanionReady -= HandleCompanionReady;
+            CompanionHealth.LocalCompanionLost -= HandleCompanionLost;
 
             PlayerHealthState.LocalReady -= BindInventory;
             UnbindInventory();
@@ -96,7 +97,7 @@ namespace MySecondWorld.UI
         // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 컴패니언이 없으면 영입(재소환 포함), 있으면 해제(서버가 Destroy).
         public void OnSummonToggleClicked()
         {
-            var companion = CompanionServerState.LocalCompanion;
+            var companion = CompanionHealth.LocalCompanion;
 
             if (companion == null)
                 WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
@@ -124,7 +125,7 @@ namespace MySecondWorld.UI
 
         #region 컴패니언 연결 · 초상화
 
-        private void HandleCompanionReady(CompanionServerState state)
+        private void HandleCompanionReady(CompanionHealth state)
         {
             BindCompanion(state);
 
@@ -149,11 +150,11 @@ namespace MySecondWorld.UI
             ClearPortrait();
         }
 
-        private void BindCompanion(CompanionServerState companion)
+        private void BindCompanion(CompanionHealth companion)
         {
             UnbindCompanion();
             _companion = companion;
-            _companion.HPChanged += RefreshButtons;
+            ((IHealthView)_companion).HPChanged += RefreshButtons;
             _companion.AliveChanged += HandleAliveChanged;
             RefreshButtons();
         }
@@ -162,7 +163,7 @@ namespace MySecondWorld.UI
         {
             if (_companion != null)
             {
-                _companion.HPChanged -= RefreshButtons;
+                ((IHealthView)_companion).HPChanged -= RefreshButtons;
                 _companion.AliveChanged -= HandleAliveChanged;
             }
             _companion = null;
@@ -173,7 +174,7 @@ namespace MySecondWorld.UI
 
         private void HandleAppearanceApplied()
         {
-            var companion = CompanionServerState.LocalCompanion;
+            var companion = CompanionHealth.LocalCompanion;
             if (companion != null)
                 PortraitCapture.Instance?.Capture(companion.Anchor, _portraitRT, _faceHeight, _distance);
         }
@@ -227,7 +228,7 @@ namespace MySecondWorld.UI
             if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
             if (_potionButton != null)
                 _potionButton.interactable = _companion != null && _companion.IsAlive
-                                            && _companion.CurrentHP > 0f && _companion.CurrentHP < _companion.MaxHP
+                                            && _companion.CurrentHP > 0f && _companion.CurrentHP < ((IHealthView)_companion).MaxHP
                                             && potions > 0;
         }
 
