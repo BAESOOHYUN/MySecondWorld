@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Text;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using MySecondWorld.Combat;
 using MySecondWorld.Combat.Vfx;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.Combat.Companion;
@@ -10,8 +12,12 @@ using MySecondWorld.Inventory;
 
 namespace MySecondWorld.Editor
 {
-    // combat-vfx-feedback(20260830) 계획으로 만든 SO/컴포넌트를 실제 프리팹·에셋에
-    // 일괄 연결하는 1회성(재실행 안전) 셋업 도구. 매핑표/경로는 CHECKLIST 문서 참고.
+    // 전투 이펙트 SO를 만들고 프리팹에 일괄 연결하는 에디터 도구 (메뉴: Tools > Combat > Setup Combat Vfx Feedback)
+    //   1) SO 생성·갱신: WeaponAttackVfxMapSO(무기별 공격 이펙트), CombatVfxDefaultsSO(공용 피격·사망 이펙트)
+    //   2) 프리팹 연결: 플레이어 공격 컨트롤러 ← 무기 맵 / 체력 컴포넌트 옆 ActorCombatVisual ← 공용 이펙트
+    //      (ActorCombatVisual이 없으면 붙인다. 2026-12-08 리팩토링 4단계에서 체력 컴포넌트의 _vfxDefaults를 옮김)
+    //   3) 보스 스탯 SO ← 슬램 이펙트
+    // 몬스터 프리팹이 많아 손으로 연결하지 않으려고 만들었다. 여러 번 실행해도 안전하다(같은 값이면 건드리지 않음)
     public static class CombatVfxFeedbackSetup
     {
         private const string CombatSoFolder = "Assets/06.ScriptableObject/Combat";
@@ -216,22 +222,26 @@ namespace MySecondWorld.Editor
             log.AppendLine($"[Companion_Ari] 와이어링 {(changed ? "완료" : "변경 없음")}");
         }
 
+        // 몬스터 프리팹 전부에 ActorCombatVisual을 붙이고 연출 SO를 연결한다
         private static void WireMonsterPrefabs(CombatVfxDefaultsSO vfxDefaults, StringBuilder log)
         {
-            var guids = AssetDatabase.FindAssets("t:Prefab", MonsterPrefabFolders);
-            int scanned = 0, matched = 0, wired = 0;
+            // 원본 프리팹을 먼저, 변형(Variant) 프리팹을 나중에 처리한다
+            // 변형을 먼저 하면 변형에 따로 붙인 뒤 원본에도 붙어서 같은 컴포넌트가 두 개가 될 수 있다
+            var paths = AssetDatabase.FindAssets("t:Prefab", MonsterPrefabFolders)
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(p => PrefabUtility.GetPrefabAssetType(
+                    AssetDatabase.LoadAssetAtPath<GameObject>(p)) == PrefabAssetType.Variant)
+                .ToList();
 
-            foreach (var guid in guids)
+            int matched = 0, wired = 0;
+            foreach (var path in paths)
             {
-                var path = AssetDatabase.GUIDToAssetPath(guid);
-                scanned++;
-
                 var root = PrefabUtility.LoadPrefabContents(path);
-                var serverState = root.GetComponentInChildren<MonsterHealth>(true);
-                if (serverState != null)
+                var health = root.GetComponentInChildren<MonsterHealth>(true);
+                if (health != null)
                 {
                     matched++;
-                    if (SetObjectField(serverState, "_vfxDefaults", vfxDefaults))
+                    if (EnsureCombatVisual(health, vfxDefaults))
                     {
                         PrefabUtility.SaveAsPrefabAsset(root, path);
                         wired++;
@@ -240,7 +250,7 @@ namespace MySecondWorld.Editor
                 PrefabUtility.UnloadPrefabContents(root);
             }
 
-            log.AppendLine($"[Monster] 스캔 {scanned}개 / MonsterHealth 보유 {matched}개 / 와이어링 {wired}개");
+            log.AppendLine($"[Monster] 스캔 {paths.Count}개 / MonsterHealth 보유 {matched}개 / 와이어링 {wired}개");
         }
 
         private static void WireBossStats(GameObject slamVfx, StringBuilder log)
@@ -269,7 +279,22 @@ namespace MySecondWorld.Editor
             log.AppendLine($"[BossStatsSO] 에셋 {guids.Length}개 중 {wired}개 슬램 VFX 연결");
         }
 
-        // private [SerializeField] 필드에 오브젝트 참조를 설정. 값이 이미 같으면 false(변경 없음) 반환.
+        // 체력 컴포넌트가 붙은 오브젝트에 ActorCombatVisual이 없으면 붙이고, 연출 SO를 연결한다
+        // 체력 쪽이 Awake에서 GetComponent로 찾으니 반드시 같은 오브젝트에 붙인다. 바뀐 게 있으면 true
+        private static bool EnsureCombatVisual(Component health, CombatVfxDefaultsSO vfxDefaults)
+        {
+            bool added = false;
+            if (!health.TryGetComponent(out ActorCombatVisual visual))
+            {
+                visual = health.gameObject.AddComponent<ActorCombatVisual>();
+                added = true;
+            }
+            return SetObjectField(visual, "_vfxDefaults", vfxDefaults) || added;
+        }
+
+        // 컴포넌트의 private [SerializeField] 필드에 값을 넣는다 (인스펙터에서 끌어다 넣는 것과 같은 방식)
+        // private이라 코드로 직접 못 넣어서 SerializedObject로 필드 이름을 찾아 넣는다
+        // 반환: 값을 바꿨으면 true / 이미 같은 값이거나 필드를 못 찾으면 false (true일 때만 프리팹을 저장한다)
         private static bool SetObjectField(Object target, string fieldName, Object value)
         {
             var so = new SerializedObject(target);
