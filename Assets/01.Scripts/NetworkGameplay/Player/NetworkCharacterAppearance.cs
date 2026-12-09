@@ -74,7 +74,7 @@ namespace MySecondWorld.Network
 
         #region DI
 
-        private ObservableCharacterCustomizer _customizer;
+        private PlayerCharacterCustomizer _customizer;
         private AvatarPartKeyTableSO _avatarPartKeyTable;
         private LocalPlayerInventoryProvider _localInventoryProvider;
         private LocalAppearanceCache _appearanceCache;
@@ -85,7 +85,7 @@ namespace MySecondWorld.Network
 
         [Inject]
         public void Construct(
-            ObservableCharacterCustomizer customizer,
+            PlayerCharacterCustomizer customizer,
             AvatarPartKeyTableSO avatarPartKeyTable,
             LocalPlayerInventoryProvider localInventoryProvider,
             LocalAppearanceCache appearanceCache,

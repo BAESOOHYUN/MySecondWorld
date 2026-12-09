@@ -36,7 +36,7 @@ namespace MySecondWorld.DI
             builder.RegisterComponent(GetComponent<MovementController>());
             builder.RegisterComponent(GetComponent<PlayerAnimationController>());
             builder.RegisterComponent(GetComponentInChildren<ThirdPersonCameraController>());
-            builder.RegisterComponent(GetComponent<ObservableCharacterCustomizer>());
+            builder.RegisterComponent(GetComponent<PlayerCharacterCustomizer>());
             builder.RegisterComponent(GetComponent<NetworkCharacterAppearance>());
             builder.RegisterComponent(GetComponent<NetworkPlayerController>());
             builder.RegisterComponent(GetComponent<NetworkInventoryActions>());

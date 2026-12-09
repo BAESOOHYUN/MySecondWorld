@@ -11,7 +11,7 @@ namespace MySecondWorld.Editor
     // Assets/Models/.../Characters_Presets 하위의 Synty 사전 세팅 캐릭터 프리팹은
     // Modular_Characters 밑에 "부위별 후보 여러 개 + 그 중 하나만 activeSelf=true" 구조로
     // 파츠가 이미 조합되어 있다. 이 도구는 그 활성 조합을 읽어서
-    // NPC가 그대로 사용할 수 있는 CharacterAppearanceSO(런타임에 ObservableCharacterCustomizer가
+    // NPC가 그대로 사용할 수 있는 CharacterAppearanceSO(런타임에 NPCCharacterCustomizer가
     // 소비하는 그 SO)로 변환해준다 — 즉 "프리셋 프리팹 → NPC 외형 데이터" 원클릭 변환기.
     // 프리팹 1개씩 처리하는 단일 임포트와, 폴더 안의 프리팹을 전부 처리하는 일괄 임포트 두 가지를 제공한다.
     //
@@ -558,7 +558,7 @@ namespace MySecondWorld.Editor
         // AvatarPartKeyTableSO.GetCandidates(part, gender) 리스트(전용 파츠 + AllGender 파츠를 이어붙인 순서) 안에서 찾아
         // 몇 번째(index)에 해당하는지 알아내는 것.
         // 이 인덱스가 곧 CharacterAppearanceData[part]에 들어갈 값이다
-        // (런타임에 ObservableCharacterCustomizer가 같은 GetCandidates 순서로 Addressables를 로드하므로 순서가 어긋나면 안 됨).
+        // (런타임에 CharacterCustomizerBase(NPC·플레이어 공통)가 같은 GetCandidates 순서로 Addressables를 로드하므로 순서가 어긋나면 안 됨).
         private bool TryResolveIndex(PartType part, Gender gender, string leafName, out int index)
         {
             var candidates = _partKeyTable.GetCandidates(part, gender);

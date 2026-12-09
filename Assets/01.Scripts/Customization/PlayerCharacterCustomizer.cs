@@ -4,7 +4,7 @@ using VContainer;
 namespace MySecondWorld.Customization
 {
     // 서버 외형(SyncVar)이 바뀌면 부모가 파츠를 적용한다. 이 클래스는 DI로 필요한 테이블만 받는다.
-    public class ObservableCharacterCustomizer : CharacterCustomizerBase
+    public class PlayerCharacterCustomizer : CharacterCustomizerBase
     {
         [Inject]
         public void Construct(
