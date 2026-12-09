@@ -47,16 +47,15 @@ namespace MySecondWorld.Combat
         // 살아 있는가 (클라에서도 읽을 수 있는 동기화된 값)
         public bool IsAlive => _isAlive;
 
+        // 생사가 바뀌었다는 알림 (true = 살아남, false = 죽음)
+        public event Action<bool> AliveChanged;
+
         // 연출 담당. 서버·클라 모두에서 Awake 때 찾아 둔다
         protected ActorCombatVisual Visual { get; private set; }
 
         // 피격·사망 이펙트를 띄울 위치. 기본은 발밑(피벗)
         // 몬스터는 몸통 중심으로 바꾼다 (슬라임·드래곤마다 키가 달라서)
         protected virtual Vector3 VfxPosition => transform.position;
-
-        // 생사가 바뀌었다는 알림 (true = 살아남, false = 죽음)
-        public event Action<bool> AliveChanged;
-
 
         // 같은 오브젝트의 ActorCombatVisual을 찾아 둔다
         // 자식이 Awake를 쓰면 override하고 base.Awake()를 먼저 불러야 한다
@@ -152,7 +151,7 @@ namespace MySecondWorld.Combat
             ServerHealth.OnDied += HandleServerDied;
         }
 
-        // [서버] 디스폰될 때: 구독 해제 (풀 재사용 시 중복 구독 방지)
+        // [서버] 디스폰될 때: 구독 해제 ((몬스터만)풀 재사용 시 중복 구독 방지)
         public override void OnStopServer()
         {
             if (ServerHealth == null) return;
