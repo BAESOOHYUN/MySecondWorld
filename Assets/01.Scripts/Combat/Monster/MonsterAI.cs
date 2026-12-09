@@ -917,7 +917,7 @@ namespace MySecondWorld.Combat.Monster
             if (health == null || health.IsDead || !health.IsTargetable)
                 return false;
             // 2. 컴패니언인 경우: 죽었거나(IsAlive == false) 소환 해제(IsPresent == false)면 즉시 공격 불가
-            if (target.TryGetComponent(out MySecondWorld.Combat.Companion.ICompanionServerState compState))
+            if (target.TryGetComponent(out MySecondWorld.Combat.Companion.ICompanion compState))
             {
                 if (!compState.IsAlive || !compState.IsPresent)
                     return false;

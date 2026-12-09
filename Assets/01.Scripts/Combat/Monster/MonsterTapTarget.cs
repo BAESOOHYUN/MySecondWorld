@@ -8,7 +8,7 @@ namespace MySecondWorld.Combat.Monster
     ///
     /// 판정은 이 컴포넌트가 런타임에 만드는 TapTarget 레이어 트리거 캡슐로 한다.
     /// 프리팹마다 손으로 캡슐을 재지 않는 이유: 몸통 치수는 MonsterStatsSO에만 있고,
-    /// 그 값은 MonsterServerState가 동기화해준다.
+    /// 그 값은 MonsterHealth가 동기화해준다.
     /// </summary>
     [DisallowMultipleComponent]
     public class MonsterTapTarget : MonoBehaviour, ITapTargetable
@@ -31,7 +31,7 @@ namespace MySecondWorld.Combat.Monster
 
         private void Awake() => _serverState = GetComponent<MonsterHealth>();
 
-        /// <summary>MonsterServerState.OnStartClient가 동기화된 몸통 치수로 호출한다.</summary>
+        /// <summary>MonsterHealth.OnStartClient가 동기화된 몸통 치수로 호출한다.</summary>
         public void BuildTapCollider(Vector3 center, float radius, float height)
         {
             if (_tapLayer < 0)

@@ -6,7 +6,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Mirror;
-using MySecondWorld.Combat.Companion; // ICompanionServerState
+using MySecondWorld.Combat.Companion; // ICompanion
 using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.Network
@@ -322,7 +322,7 @@ namespace MySecondWorld.Network
 
                 // 이전 씬에 남겨진 몬스터(_targetM)를 계속 쫓아가려는 상태를 초기화
                 // — 안 하면 이제 존재하지 않는 씬의 좌표를 향해 영원히 길찾기를 시도한다
-                if (compGo.TryGetComponent(out ICompanionServerState companionState))
+                if (compGo.TryGetComponent(out ICompanion companionState))
                     companionState.ResetCombatState();
             }
 
@@ -370,7 +370,7 @@ namespace MySecondWorld.Network
 
                 // 필드 복귀 시 죽어있던 companion 부활
                 if (session.companionIdentity != null
-                    && session.companionIdentity.TryGetComponent(out ICompanionServerState companionState)
+                    && session.companionIdentity.TryGetComponent(out ICompanion companionState)
                     && !companionState.IsAlive)
                 {
                     companionState.Revive(conn.identity.transform.position);
@@ -541,7 +541,7 @@ namespace MySecondWorld.Network
                 // 2. 컴패니언도 플레이어 바로 옆으로 동반 텔레포트
                 if (session.companionIdentity != null && session.companionPresent)
                 {
-                    if (session.companionIdentity.TryGetComponent(out ICompanionServerState compState))
+                    if (session.companionIdentity.TryGetComponent(out ICompanion compState))
                     {
                         compState.Warp(rescuePos);
                         Debug.Log($"[Portal] 컴패니언 동반 텔레포트(Warp) 완료: {rescuePos}");
@@ -694,7 +694,7 @@ namespace MySecondWorld.Network
             // 컴패니언도 옆으로 동반 텔레포트
             if (session.Value.companionIdentity != null && session.Value.companionPresent)
             {
-                if (session.Value.companionIdentity.TryGetComponent(out ICompanionServerState compState))
+                if (session.Value.companionIdentity.TryGetComponent(out ICompanion compState))
                 {
                     compState.Warp(targetPos + (Vector3.right * 1.0f));
                 }

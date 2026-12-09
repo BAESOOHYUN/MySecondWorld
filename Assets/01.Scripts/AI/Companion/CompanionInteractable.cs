@@ -39,8 +39,8 @@ namespace MySecondWorld.AI.Companion
         }
 
         // 대화·상점을 열어 둔 채 죽으면 닫는다
-        // 닫히는 시점: AliveChanged는 사망 모션이 끝나고 MarkDead가 불린 뒤에 온다.
-        // 그래서 창은 HP가 0이 된 순간이 아니라 쓰러지는 모션 뒤에 닫힌다.
+        // 닫히는 시점: HP가 0이 된 순간 CompanionHealth가 생사를 바꾸면 AliveChanged가 와서 바로 닫힌다
+        // (2026-12-10 사망 확정 시점 통일 전에는 쓰러지는 모션이 끝난 뒤에 닫혔다)
         private void HandleAliveChanged(bool alive)
         {
             if (!alive) CloseInteraction();

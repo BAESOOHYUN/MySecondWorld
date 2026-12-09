@@ -12,7 +12,7 @@ namespace MySecondWorld.Combat.Companion
 {
     [RequireComponent(typeof(NetworkIdentity))]
     [RequireComponent(typeof(NetworkMatch))]
-    public class CompanionHealth : NetworkActorHealth, ICompanionServerState, IHealable, IRevivable
+    public class CompanionHealth : NetworkActorHealth, ICompanion, IHealable, IRevivable
     {
         #region 필드·프로퍼티·이벤트
 
@@ -41,7 +41,7 @@ namespace MySecondWorld.Combat.Companion
         private CharacterCustomizerBase _customizer; // 컴패니언 외형 담당 컴포넌트를 기억
         public Transform Anchor => transform;
 
-        // 현재 HP. ICompanionServerState가 공개로 요구해서, 부모의 IHealthView 값을 꺼내 준다
+        // 현재 HP. ICompanion이 공개로 요구해서, 부모의 IHealthView 값을 꺼내 준다
         public float CurrentHP => ((IHealthView)this).CurrentHP;
 
         // 쓰러져 있어서 부활시킬 수 있는 상태인가? (HP 0 순간 확정되니 사망 모션 중도 포함, 서버·클라 모두 읽힘)

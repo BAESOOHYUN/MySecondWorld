@@ -98,7 +98,8 @@ namespace MySecondWorld.Combat.Companion
             }
         }
 
-        // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
+        // 내 컴패니언인가 — 컴패니언은 주인 없이(서버 소유로) 스폰되어 Mirror의 isOwned로는 알 수 없다.
+        // CompanionHealth가 주인 netId를 내 플레이어와 비교해 Local로 표시해 둔 것을 본다
         public bool IsLocalCompanion =>
             CompanionHealth.Local != null &&
             CompanionHealth.Local.gameObject == gameObject;
@@ -109,7 +110,7 @@ namespace MySecondWorld.Combat.Companion
         bool ICombatant.IsInCombat => TryGetComponent(out CompanionHealth state) && state.IsInCombat;
 
 
-        // 생사 변경 알림을 CompanionServerState에 그대로 연결해 준다
+        // 생사 변경 알림을 CompanionHealth에 그대로 연결해 준다
         // add/remove는 누가 +=, -= 할 때 실행되는 코드다. CompanionAI는 구독자를 보관하지 않고 원본 이벤트에 넘기기만 한다.
         public event Action<bool> AliveChanged
         {
@@ -117,7 +118,7 @@ namespace MySecondWorld.Combat.Companion
             remove { if (TryGetComponent(out CompanionHealth state)) state.AliveChanged -= value; }
         }
 
-        // 전투 상태 변경 알림도 CompanionServerState에 그대로 연결해 준다
+        // 전투 상태 변경 알림도 CompanionHealth에 그대로 연결해 준다
         public event Action<bool> CombatChanged
         {
             add { if (TryGetComponent(out CompanionHealth state)) state.CombatChanged += value; }
@@ -349,7 +350,7 @@ namespace MySecondWorld.Combat.Companion
             enabled = true;
         }
 
-        // CompanionServerState.Revive() 또는 포탈/낙하 시 서버에서 호출 — NavMeshAgent 경유로 안전하게 위치 이동
+        // CompanionHealth.Revive() 또는 포탈/낙하 시 서버에서 호출 — NavMeshAgent 경유로 안전하게 위치 이동
         public void Warp(Vector3 position)
         {
             // 오너(_owner)를 전달하여 플레이어의 우측 후방 안전 지면을 확실하게 계산
@@ -382,7 +383,7 @@ namespace MySecondWorld.Combat.Companion
             SetAgentStopped(_followPaused);
         }
 
-        // CompanionServerState.Revive()가 부활 시 호출 — Dead에서 못 빠져나오는 상태머신을 통째로 재초기화
+        // CompanionHealth.Revive()가 부활 시 호출 — Dead에서 못 빠져나오는 상태머신을 통째로 재초기화
         public void ResetForRevive()
         {
             // 사망 시 껐던 피격 콜라이더와 NavMeshAgent 다시 활성화

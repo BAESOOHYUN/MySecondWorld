@@ -47,7 +47,7 @@ namespace MySecondWorld.Network
         {
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
-            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
                 serverState.DebugKill();
         }
 
@@ -77,18 +77,15 @@ namespace MySecondWorld.Network
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
 
-            // 정상:      HP 0 → 사망 애니메이션 → MarkDead() → companionAlive = false
-            // 도중 해제: HP 0 → 사망 애니메이션 중 → 해제(오브젝트 삭제)
-            // → MarkDead() 안 불림 → companionAlive = true 그대로
-            // → 재소환 때 풀피로 부활
-
-            // 즉, 사망 애니메이션 도중에 해제하면 MarkDead() 전에 오브젝트가 지워지므로, Dismiss()가 사망 기록을 대신 한다.
-            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            // 사망 기록(companionAlive = false)은 HP 0 순간 CompanionHealth.OnServerDied의 SetAlive(false)
+            // → ServerSessionService가 구독한 AliveChanged로 이미 적힌다 (2026-12-10 사망 확정 시점 통일 뒤).
+            // 아래 HP 0 검사는 그 기록이 빠졌을 때를 대비한 안전장치다.
+            // (통일 전에는 쓰러지는 모션이 끝나야 기록돼서, 모션 도중 해제하면 재소환 때 풀피로 부활했다)
+            if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
             {
                 session.companionHP = serverState.CurrentHP;
                 Debug.Log($"[해제] 기록한 HP={session.companionHP}");
-                // 쓰러지는 도중에 소환 해제하면 재소환시 풀피로 부활하게 된다.
-                // 원래 MarkDead에서 기록하지만 애니메이션 중 삭제하면 MarkDead까지 도달 못함. 따라서 사망 처리를 여기서 함.
+                // 안전장치: HP 0이면 죽은 것으로 기록 (위 설명 참고)
                 if (serverState.CurrentHP <= 0f) 
                     session.companionAlive = false;
             }
@@ -101,7 +98,7 @@ namespace MySecondWorld.Network
         {
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
-            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
                 serverState.ToggleFollowPaused();
         }
 

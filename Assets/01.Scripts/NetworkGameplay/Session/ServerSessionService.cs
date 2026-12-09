@@ -362,7 +362,7 @@ namespace MySecondWorld.Network
                 companionMatch.matchId = conn.GetPlayerComponent<NetworkMatch>().matchId;
 
             // 실전투 사망/부활 등 생사가 바뀔 때마다 세션에 자동 기록 — 재접속 시 그대로 재현하기 위함
-            if (companion.TryGetComponent(out ICompanionServerState serverState))
+            if (companion.TryGetComponent(out ICompanion serverState))
                 serverState.AliveChanged += alive => session.companionAlive = alive;
         }
 
@@ -386,7 +386,7 @@ namespace MySecondWorld.Network
             Debug.Log($"[재소환] 영입이력={alreadyRecruited}, 생존={session.companionAlive}, HP={session.companionHP}");
 
             // 마지막 기록대로 HP를 되돌린다. 죽은 채였으면 HP 0 → RestoreHP가 모션 없이 바로 누운 자세로 만든다
-            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
             {
                 if (!session.companionAlive)
                     serverState.RestoreHP(0f);

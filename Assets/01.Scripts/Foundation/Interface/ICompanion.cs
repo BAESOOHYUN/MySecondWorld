@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat.Companion
 {
-    public interface ICompanionServerState
+    public interface ICompanion
     {
         bool IsAlive { get; }
         bool IsPresent { get; }

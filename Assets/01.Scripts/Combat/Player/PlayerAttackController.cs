@@ -639,7 +639,7 @@ namespace MySecondWorld.Combat.Player
         //
         // 물리 질의를 안 쓰는 이유: 클라 몬스터 사본에는 실체 콜라이더가 없다(호스트 제외 —
         // CapsuleCollider는 MonsterAI가 서버에서만 붙이고, 탭 판정용 캡슐은 트리거라
-        // QueryTriggerInteraction.Ignore에 걸러진다). MonsterServerState의 관측 목록을 쓰면
+        // QueryTriggerInteraction.Ignore에 걸러진다). MonsterHealth의 클라 몬스터 명단을 쓰면
         // 호스트·원격이 똑같이 동작하고, 죽어가는 몬스터도 자동으로 제외된다
         // (콜라이더 기반은 시체 콜라이더가 남아 있어 시체를 겨눴다).
         //

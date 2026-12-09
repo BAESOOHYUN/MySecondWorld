@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 namespace MySecondWorld.Network
 {
     // 씬 전환 알림 전용 정적 이벤트 허브 (1층 Network.Core).
-    // 3층(ClientSceneSyncService)이 발행하고, 2층(CompanionServerState) 등이 구독해 역방향 의존을 막는다.
+    // 3층(ClientSceneSyncService)이 발행하고, 2층(CompanionHealth) 등이 구독해 역방향 의존을 막는다.
     public static class SceneSyncEvents
     {
         public static event Action<Scene> OnDestinationSceneActivated;
