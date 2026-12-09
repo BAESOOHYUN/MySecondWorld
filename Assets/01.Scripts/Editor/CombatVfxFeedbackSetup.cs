@@ -209,11 +209,13 @@ namespace MySecondWorld.Editor
             var root = PrefabUtility.LoadPrefabContents(CompanionPrefabPath);
             bool changed = false;
 
-            var serverState = root.GetComponentInChildren<CompanionHealth>(true);
-            if (serverState != null)
-                changed |= SetObjectField(serverState, "_vfxDefaults", vfxDefaults);
+            // 컴패니언 체력 컴포넌트 옆에 ActorCombatVisual을 붙이고 공용 이펙트 SO를 연결한다
+            // (4-3에서 _vfxDefaults가 CompanionHealth → ActorCombatVisual로 옮겨 감)
+            var health = root.GetComponentInChildren<CompanionHealth>(true);
+            if (health != null)
+                changed |= EnsureCombatVisual(health, vfxDefaults);
             else
-                log.AppendLine("[Companion_Ari] CompanionServerState 컴포넌트 없음");
+                log.AppendLine("[Companion_Ari] CompanionHealth 컴포넌트 없음");
 
             if (changed)
                 PrefabUtility.SaveAsPrefabAsset(root, CompanionPrefabPath);
