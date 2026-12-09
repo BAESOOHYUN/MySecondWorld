@@ -4,30 +4,27 @@ using Mirror;
 using UnityEngine;
 using MySecondWorld.Foundation;
 using MySecondWorld.Move;
-using MySecondWorld.Combat.Vfx;
 using MySecondWorld.Customization;
 
 namespace MySecondWorld.Combat.Player
 {
     /// <summary>
-    /// 플레이어 HP를 클라이언트로 동기화한다. PlayerBase 프리팹에 부착.
-    /// Health(서버 권위 계산)와 분리하는 구조는 Monster/CompanionServerState와 같다.
+    /// 플레이어 HP·생사를 클라이언트로 동기화한다. PlayerBase 프리팹에 부착.
+    /// 공통 동기화는 부모 NetworkActorHealth, 연출은 ActorCombatVisual이 맡고
+    /// 여기서는 플레이어만의 일(피격 경직·사망 화면·부활)을 한다.
     /// </summary>
     [RequireComponent(typeof(Health))]
     [DisallowMultipleComponent]
-    public class PlayerHealthState : NetworkBehaviour, IHealthView, IStunnable, IHealable, ISavableHealth, IRevivable
+    public class PlayerHealth : NetworkActorHealth, IStunnable, IHealable, ISavableHealth, IRevivable
     {
         #region Constants & Statics
 
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
         private const float HitCooldown = 2.0f; // 피격 모션·경직은 2초에 한 번까지
-
-        private static readonly int DeathTrigger = Animator.StringToHash(nameof(DeathTrigger));
-        private static readonly int HitTrigger = Animator.StringToHash(nameof(HitTrigger));
-        public static PlayerHealthState Local { get; private set; }
+        public static PlayerHealth Local { get; private set; }
         public static event Action<NetworkConnectionToClient, bool> OnServerRespawnRequested;
         public static event Action<NetworkConnectionToClient> OnServerTeleportToNpcRequested;
-        public static event Action<PlayerHealthState> LocalReady;   // "내 캐릭터가 생겼다"는 알림
+        public static event Action<PlayerHealth> LocalReady;   // "내 캐릭터가 생겼다"는 알림
         public static event Action LocalDeathStarted;               // 내 캐릭터의 사망 모션이 시작됨
         public static bool IsLocalDown => Local != null && Local.IsDown;
 
@@ -55,83 +52,55 @@ namespace MySecondWorld.Combat.Player
 
         [Header("사망 처리")]
         [SerializeField] private MovementController _movement;
-        [SerializeField] private NetworkAnimator _networkAnimator;
-        [SerializeField] private Animator _animator;
+        [SerializeField] private Animator _animator; // 피격 시 '공격 중인가' 검사용 (모션 재생은 Visual이 한다)
         [SerializeField] private Collider _playerCollider;
-
-        [Header("VFX")]
-        [SerializeField] private CombatVfxDefaultsSO _vfxDefaults;
-
-        #endregion
-
-        #region SyncVars
-
-        // 비율이 아니라 절대값 두 개를 나른다 — "78/100" 숫자 표시가 필요해서다.
-        [SyncVar(hook = nameof(OnHPValueChanged))]
-        private float _currentHP;
-
-        [SyncVar(hook = nameof(OnHPValueChanged))]
-        private float _maxHP = 1f;   // 0이면 UI의 나눗셈이 터진다
 
         #endregion
 
         #region Private Fields
-
-        private Health _health;
+        
         private UniTaskCompletionSource _deathAnimationTcs;
         private float _lastHitTime = -999f;
         private bool _isStunned;
-        private bool _isDying; // 서버: 사망 모션이 끝나기 전
+        private bool _isDying; // 서버: 사망 모션이 끝나기 전 (이 동안 부활 요청을 막는다)
 
         #endregion
 
         #region Properties & Events
 
-        public Transform Anchor => transform;      // IHealthView 구현체. 화면 고정 바에서는 안 쓰이지만 계약이라 채운다
-        public float CurrentHP => _currentHP;
-        public float MaxHP => _maxHP;
-                                                    // _currentHP <= 0f (플레이어)	동기화된 HP가 0. 클라에서도 판정하려고 같이 봄
-        public bool IsDead => (_health != null && _health.IsDead) || _currentHP <= 0f;
-        public bool IsDown => IsDead;               // IRevivable용 이름 "쓰러져 있어서 부활시킬 수 있는 상태인가"
+        // 죽었는가. HP 0인 순간 서버가 SetAlive(false)를 하므로 사망 모션 중도 포함 (클라에서도 판정 가능)
+        public bool IsDead => !IsAlive;
+
+        // IRevivable용 이름 "쓰러져 있어서 부활시킬 수 있는 상태인가"
+        public bool IsDown => IsDead;
+
+        // 피격 경직 중인가 (공격 입력을 막는 데 쓴다)
         public bool IsStunned => _isStunned;
-        public event Action HPChanged;
+
+        // 세이브가 읽는 HP. 저장은 서버에서 하므로 서버의 진짜 HP를 준다
+        float ISavableHealth.CurrentHP => ServerHealth.CurrentHP;
+
+        // [주인 클라] 사망 화면을 띄우라는 알림
         public event Action OnLocalDied;
+
+        // [주인 클라] 사망 화면을 닫으라는 알림 (부활)
         public event Action OnLocalRespawned;
 
         #endregion
 
         #region Unity Lifecycle & Network Callbacks
 
-        // Awake()는 서버와 클라이언트 모두에서 실행됨
-        private void Awake()
+        // 부모(Visual 찾기) 다음에 비워 둔 참조를 채우고, 스탯의 최대 HP로 Health를 준비한다 (서버·클라 모두)
+        protected override void Awake()
         {
+            base.Awake();
+            if (_movement == null) _movement = GetComponent<MovementController>();
             if (_animator == null) _animator = GetComponentInChildren<Animator>();
             if (_playerCollider == null) _playerCollider = GetComponent<Collider>();
-            if (_movement == null) _movement = GetComponent<MovementController>();
-            if (_health == null) _health = GetComponent<Health>();
             if (_stats != null)
-                _health.Initialize(_stats.MaxHP);
+                GetComponent<Health>().Initialize(_stats.MaxHP);
             else
                 Debug.LogError("PlayerCombatStatsSO가 비어 있음", this);
-        }
-
-        // OnStartServer()는 Awake 뒤라 바뀐 값이 동기화 됨
-        public override void OnStartServer()
-        {
-            _health = GetComponent<Health>();
-            _maxHP = _health.MaxHP;
-            _currentHP = _health.CurrentHP;
-            _health.OnDamaged += HandleDamaged;
-            _health.OnDied += HandleDied;
-        }
-
-        public override void OnStopServer()
-        {
-            if (_health != null)
-            {
-                _health.OnDamaged -= HandleDamaged;
-                _health.OnDied -= HandleDied;
-            }
         }
 
         public override void OnStartLocalPlayer()
@@ -149,32 +118,16 @@ namespace MySecondWorld.Combat.Player
 
         #region 피격 및 데미지 처리
 
-        private void OnHPValueChanged(float oldValue, float newValue) => HPChanged?.Invoke();
-        
-        [Server]
-        private void HandleDamaged(float newCurrentHP)
+        // [서버] 살아 있는 채로 맞았을 때 (HP 복사·피격 이펙트는 부모가 이미 했다)
+        protected override void OnServerDamaged()
         {
-            _currentHP = newCurrentHP;
-            if (_health.IsDead) return;
-
-            // 히트 VFX는 전원이 봐야 해서 쿨다운과 무관하게 매 타격 브로드캐스트한다
-            // (쿨다운은 피격 애니메이션/경직 스팸 방지용이지 데미지 표현용이 아니다).
-            RpcPlayHitVfx(transform.position);
-
-            // [쿨다운] 플레이어도 잡몹 여러 마리한테 맞을 때 무한 윽윽 방지
+            // 피격 모션·경직은 2초에 한 번만
             if (Time.time - _lastHitTime < HitCooldown) return;
             _lastHitTime = Time.time;
-
-            // 오너 클라이언트에게 피격 모션 트리거 지시
+            // 주인 클라에게 시킨다(플레이어 애니메이터 권한자 = 주인 클라)
             TargetPlayHitAnimation(connectionToClient);
         }
 
-        [ClientRpc]
-        private void RpcPlayHitVfx(Vector3 position)
-        {
-            if (_vfxDefaults == null || _vfxDefaults.HitVfxPrefab == null) return;
-            CombatVfxSpawner.Spawn(_vfxDefaults.HitVfxPrefab, position, Quaternion.identity);
-        }
 
         [TargetRpc]
         private void TargetPlayHitAnimation(NetworkConnection target)
@@ -199,10 +152,7 @@ namespace MySecondWorld.Combat.Player
                     return;
             }
 
-            if (_networkAnimator != null)
-                _networkAnimator.SetTrigger(HitTrigger);
-            else if (_animator != null)
-                _animator.SetTrigger(HitTrigger);
+            Visual.PlayHitAnimation(); // 주인 클라 = 권한자 → NetworkAnimator가 모든 화면에 퍼뜨림
 
             // [피격 경직] 0.35초 동안 플레이어 조작/이동 잠금 (조작 탈출감 개선)
             ApplyHitStun().Forget();
@@ -238,23 +188,18 @@ namespace MySecondWorld.Combat.Player
             catch (OperationCanceledException) { }
         }
 
+        // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
         [Server]
-        public bool TryHeal(float amount)
-        {
-            if (_health.IsDead || _health.CurrentHP >= _health.MaxHP) return false;
-            _health.SetCurrentHP(_health.CurrentHP + amount); // 최대치를 넘으면 잘린다
-            _currentHP = _health.CurrentHP; // _health.CurrentHP(서버의 진짜 HP (데미지·회복이 여기서 계산됨))가 클라에 보내려고 만든 복사본 _currentHP에 동기화 
-            return true;
-        }
+        public bool TryHeal(float amount) => TryHealCore(amount);
 
-
-        // 접속할 때 저장해 둔 HP를 되돌려 넣는다
+        // [서버] 접속할 때 저장해 둔 HP를 되돌려 넣는다. 죽은 채로 끊었으면 다시 사망 상태로 (사망 이펙트 없이)
         [Server]
         public void RestoreHP(float hp)
         {
-            _health.SetCurrentHP(hp);
-            _currentHP = _health.CurrentHP; // 클라 HP바에 동기화
-            if (_health.IsDead) EnterDeadState(); // 죽은 채로 끊었으면 다시 사망 상태로
+            RestoreHPCore(hp);
+            if (!ServerHealth.IsDead) return;
+            SetAlive(false);
+            EnterDeadState();
         }
 
         #endregion
@@ -272,11 +217,12 @@ namespace MySecondWorld.Combat.Player
 
         [Command]
         private void CmdOnDeathAnimationEnd() => _deathAnimationTcs?.TrySetResult();
-
-        [Server]
-        private void HandleDied()
+                
+        // [서버] HP가 0이 된 순간: 모든 화면에 사망 이펙트 → 죽음 확정 → 사망 처리(모션·사망 화면)
+        protected override void OnServerDied()
         {
-            RpcPlayDeathVfx(transform.position);  // 이펙트는 실제로 죽는 순간에만
+            PlayDeathVfxForAll();
+            SetAlive(false);
             EnterDeadState();
         }
 
@@ -288,13 +234,6 @@ namespace MySecondWorld.Combat.Player
             if (_movement != null) _movement.MovementLocked = true;
             if (_playerCollider != null) _playerCollider.enabled = false;
             PlayDeathSequence().Forget();
-        }
-
-       [ClientRpc]
-        private void RpcPlayDeathVfx(Vector3 position)
-        {
-            if (_vfxDefaults == null || _vfxDefaults.DeathVfxPrefab == null) return;
-            CombatVfxSpawner.Spawn(_vfxDefaults.DeathVfxPrefab, position, Quaternion.identity);
         }
 
         private async UniTaskVoid PlayDeathSequence()
@@ -338,16 +277,7 @@ namespace MySecondWorld.Combat.Player
                 attackController.AbortAttack();
             }
 
-            if (_networkAnimator != null)
-            {
-                _networkAnimator.ResetTrigger(HitTrigger);
-                _networkAnimator.SetTrigger(DeathTrigger);
-            }
-            else if (_animator != null)
-            {
-                _animator.ResetTrigger(HitTrigger);
-                _animator.SetTrigger(DeathTrigger);
-            }
+            Visual.PlayDeathAnimation(); // 남은 피격 트리거를 끄고 사망 트리거 → 모든 화면에서 쓰러짐
         }
 
         [TargetRpc]
@@ -362,7 +292,7 @@ namespace MySecondWorld.Combat.Player
         {
             // !IsDead  : 살아있는데 리스폰 요청은 무시(조작 방지)
             // _isDying : 사망 모션 중에는 마을 부활 요청도 막는다.
-            if (!_health.IsDead || _isDying) return;
+            if (!ServerHealth.IsDead || _isDying) return;
 
             // 마을에서 부활
             if (toTown)
@@ -379,7 +309,7 @@ namespace MySecondWorld.Combat.Player
         [Server]
         public bool TryRevive()
         {
-            if (!_health.IsDead || _isDying) return false;
+            if (!ServerHealth.IsDead || _isDying) return false;
             Respawn(false);
             return true;
         }
@@ -387,8 +317,7 @@ namespace MySecondWorld.Combat.Player
         [Server]
         private void Respawn(bool toTown)
         {
-            _health.ReviveFull();
-            _currentHP = _health.CurrentHP; // 클라에 보내는 복사본(SyncVar)
+            ReviveHealthFull(); // HP 가득 + 클라 복사본 갱신 + 살아 있음으로 되돌리기
 
             // 1. 스폰 구역으로 텔레포트 (마을 부활 여부 전달)
             OnServerRespawnRequested?.Invoke(connectionToClient, toTown);
@@ -400,23 +329,18 @@ namespace MySecondWorld.Combat.Player
             if (_playerCollider != null) _playerCollider.enabled = true;
             if (_movement != null) _movement.MovementLocked = false;
             TargetHideDeathScreen();
-            RpcOnRespawn(); // 전체 클라이언트에 부활 애니메이션 브로드캐스트
         }
 
-        // 부활 시 눕는 모션에서 탈출하여 기본 이동 블렌드트리로 강제 복귀
-        [ClientRpc]
-        private void RpcOnRespawn()
-        {
-            if (_movement != null) _movement.MovementLocked = false; // 부활 시 이동 조작 락 해제
-            if (_animator != null)
-            {
-                _animator.ResetTrigger(DeathTrigger);
-                _animator.Play("MoveBlendTree", 0, 0f);
-            }
-        }
-
+        // [주인 클라] 부활: 이동 잠금 풀기
+        // → 이동 블렌드트리로 복귀(NetworkAnimator가 모든 화면에 퍼뜨림)
+        // → 사망 화면 닫기
         [TargetRpc]
-        private void TargetHideDeathScreen() => OnLocalRespawned?.Invoke();
+        private void TargetHideDeathScreen()
+        {
+            if (_movement != null) _movement.MovementLocked = false;
+            Visual.ResetToMoveBlendTree();
+            OnLocalRespawned?.Invoke();
+        }
 
         // 지형 갇힘 등 탈출 리스폰: 현재 체력 그대로 마을 스폰 장소로 이동
         [Command]

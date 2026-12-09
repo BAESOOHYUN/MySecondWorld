@@ -2,9 +2,10 @@ using UnityEngine;
 using Cysharp.Threading.Tasks;
 using UnityEngine.UI;
 using TMPro;
-using MySecondWorld.Combat.Player;
+using MySecondWorld.Foundation;
 using MySecondWorld.Network;
 using MySecondWorld.Inventory.Items;
+using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.UI
 {
@@ -23,7 +24,7 @@ namespace MySecondWorld.UI
         [SerializeField] private Button _potionButton;
         [SerializeField] private TMP_Text _potionCountText;
 
-        private PlayerHealthState _player;   // 이벤트를 구독해 둔 내 캐릭터
+        private PlayerHealth _player;   // 이벤트를 구독해 둔 내 캐릭터
         private Inventory _inventory;        // 이벤트를 구독해 둔 내 가방
         private RenderTexture _portraitRT;
 
@@ -51,8 +52,8 @@ namespace MySecondWorld.UI
             MySecondWorld.Network.NetworkCharacterAppearance.LocalAppearanceReady += HandleAppearanceReady;
             UpdateUsername();
 
-            PlayerHealthState.LocalReady += BindPlayer;
-            if (PlayerHealthState.Local != null) BindPlayer(PlayerHealthState.Local);
+            PlayerHealth.LocalReady += BindPlayer;
+            if (PlayerHealth.Local != null) BindPlayer(PlayerHealth.Local);
             RefreshPotionButton();
         }
 
@@ -60,7 +61,7 @@ namespace MySecondWorld.UI
         {
             MySecondWorld.Network.NetworkCharacterAppearance.LocalAppearanceReady -= HandleAppearanceReady;
 
-            PlayerHealthState.LocalReady -= BindPlayer;
+            PlayerHealth.LocalReady -= BindPlayer;
             UnbindPlayer();
         }
 
@@ -95,7 +96,7 @@ namespace MySecondWorld.UI
         {
             await UniTask.NextFrame(destroyCancellationToken);
 
-            var local = PlayerHealthState.Local;
+            var local = PlayerHealth.Local;
             if (local == null) return;
 
             // 누운 상태로 찍으면 배경만 찍힌다 → 부활할 때까지 기다린다
@@ -108,19 +109,19 @@ namespace MySecondWorld.UI
 
             if (local != null)
             {
-                PortraitCapture.Instance?.Capture(local.Anchor, _portraitRT, _faceHeight, _distance);
+                PortraitCapture.Instance?.Capture(((IHealthView)local).Anchor, _portraitRT, _faceHeight, _distance);
 
-                Debug.Log($"[초상화] 촬영 down={local.IsDown} pos={local.Anchor.position}");
+                Debug.Log($"[초상화] 촬영 down={local.IsDown} pos={((IHealthView)local).Anchor.position}");
             }
         }
 
         #region 포션 퀵슬롯
 
-        private void BindPlayer(PlayerHealthState player)
+        private void BindPlayer(PlayerHealth player)
         {
             UnbindPlayer();
             _player = player;
-            _player.HPChanged += RefreshPotionButton;
+            ((IHealthView)_player).HPChanged += RefreshPotionButton;
             _player.OnLocalRespawned += HandleRespawned;
             if (_player.TryGetComponent(out _inventory))
                 _inventory.OnChanged += HandleInventoryChanged;
@@ -131,7 +132,7 @@ namespace MySecondWorld.UI
         {
             if (_player != null)
             {
-                _player.HPChanged -= RefreshPotionButton;
+                ((IHealthView)_player).HPChanged -= RefreshPotionButton;
                 _player.OnLocalRespawned -= HandleRespawned;
             }
             if (_inventory != null) _inventory.OnChanged -= HandleInventoryChanged;
@@ -148,8 +149,8 @@ namespace MySecondWorld.UI
             int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
             if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
             if (_potionButton != null)
-                _potionButton.interactable = _player != null && _player.CurrentHP > 0f
-                                            && _player.CurrentHP < _player.MaxHP && potions > 0;
+                _potionButton.interactable = _player != null && ((IHealthView)_player).CurrentHP > 0f
+                                            && ((IHealthView)_player).CurrentHP < ((IHealthView)_player).MaxHP && potions > 0;
         }
 
         private void OnPotionClicked()

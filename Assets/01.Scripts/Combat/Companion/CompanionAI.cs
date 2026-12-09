@@ -94,7 +94,7 @@ namespace MySecondWorld.Combat.Companion
         {
             get
             {
-                Transform me = PlayerHealthState.LocalTransform;
+                Transform me = PlayerHealth.LocalTransform;
                return me != null && me.TryGetComponent(out ICombatant combatant) && combatant.IsInCombat;
             }
         }

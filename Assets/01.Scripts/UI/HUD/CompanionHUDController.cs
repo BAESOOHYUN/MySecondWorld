@@ -50,9 +50,9 @@ namespace MySecondWorld.UI
         private void OnEnable()
         {
             // HUD가 켜질 때 내 가방을 구독해야 한다. 그때 내 캐릭터가 있을지 없을지 몰라서 두 줄이 필요하다
-            PlayerHealthState.LocalReady += BindInventory; // 캐릭터 생기기 전이면 등록하여 후에 Invoke하여 처리.
-            if (PlayerHealthState.Local != null) 
-                BindInventory(PlayerHealthState.Local); // 캐릭터가 이미 등장한 경우는 지금 처리
+            PlayerHealth.LocalReady += BindInventory; // 캐릭터 생기기 전이면 등록하여 후에 Invoke하여 처리.
+            if (PlayerHealth.Local != null) 
+                BindInventory(PlayerHealth.Local); // 캐릭터가 이미 등장한 경우는 지금 처리
             RefreshButtons();
 
             CompanionHealth.LocalCompanionReady += HandleCompanionReady;
@@ -69,7 +69,7 @@ namespace MySecondWorld.UI
             CompanionHealth.LocalCompanionReady -= HandleCompanionReady;
             CompanionHealth.LocalCompanionLost -= HandleCompanionLost;
 
-            PlayerHealthState.LocalReady -= BindInventory;
+            PlayerHealth.LocalReady -= BindInventory;
             UnbindInventory();
             UnbindCompanion();
         }
@@ -192,7 +192,7 @@ namespace MySecondWorld.UI
 
         #region 가방 연결
 
-        private void BindInventory(PlayerHealthState player)
+        private void BindInventory(PlayerHealth player)
         {
             UnbindInventory();  // 두 번 구독하지 않게 먼저 푼다
             if (player.TryGetComponent(out _inventory))

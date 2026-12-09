@@ -41,7 +41,7 @@ namespace MySecondWorld.DI
             builder.RegisterComponent(GetComponent<NetworkPlayerController>());
             builder.RegisterComponent(GetComponent<NetworkInventoryActions>());
             builder.RegisterComponent(GetComponent<NetworkWeaponEquip>());
-            builder.RegisterComponent(GetComponent<PlayerHealthState>());
+            builder.RegisterComponent(GetComponent<PlayerHealth>());
         }
     }
 }

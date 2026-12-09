@@ -328,7 +328,7 @@ namespace MySecondWorld.AI
                 _highlightUI?.SetActive(true);
             }
 
-            PlayerHealthState.LocalDeathStarted -= CloseInteraction;
+            PlayerHealth.LocalDeathStarted -= CloseInteraction;
         }
 
         private void OnEnterMenu()
@@ -352,7 +352,7 @@ namespace MySecondWorld.AI
 
             OnConversationStateChanged(true);
 
-            PlayerHealthState.LocalDeathStarted += CloseInteraction;
+            PlayerHealth.LocalDeathStarted += CloseInteraction;
         }
 
         private void OnExitMenu() => _menuUI.Close();
@@ -374,7 +374,7 @@ namespace MySecondWorld.AI
 
                 _dialogueUI.Open(SessionKey, _brain != null ? _brain.Memory : null,
                                  _brain != null ? _brain.SystemPrompt : null);
-                DialogueCameraController.Instance?.FocusOnNPC(transform, PlayerHealthState.LocalTransform);
+                DialogueCameraController.Instance?.FocusOnNPC(transform, PlayerHealth.LocalTransform);
 
                 // R3 구독 — _cts 해제 시 자동으로 함께 해제된다
                 _dialogueUI.OnSubmit
@@ -480,7 +480,7 @@ namespace MySecondWorld.AI
             if (_playerInProximity)
                 SafeFire(NpcTrigger.PlayerEntered); // 플레이어가 계속 범위 안에 있었으면 즉시 InRange로 복귀
 
-            PlayerHealthState.LocalDeathStarted -= CloseInteraction;
+            PlayerHealth.LocalDeathStarted -= CloseInteraction;
         }
 
         #endregion
@@ -549,7 +549,7 @@ namespace MySecondWorld.AI
         public virtual void Interact()
         {
             if (OnUIChecker.IsInputFieldFocused()) return;
-            if (PlayerHealthState.IsLocalDown) return;      // 죽은 채로는 열 수 없다
+            if (PlayerHealth.IsLocalDown) return;      // 죽은 채로는 열 수 없다
 
             SafeFire(NpcTrigger.Interact);
         }

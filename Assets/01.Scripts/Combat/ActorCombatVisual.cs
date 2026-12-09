@@ -68,6 +68,7 @@ namespace MySecondWorld.Combat
         {
             if (!HasAnimatorAuthority)
             {
+                // 권한 없는 곳에서 켜면 내 화면에서만 모션이 재생됨
                 Debug.LogWarning($"[ActorCombatVisual] 권한자가 아닌 곳에서 트리거를 켜려 함 — {name}", this);
                 return;
             }
@@ -76,8 +77,9 @@ namespace MySecondWorld.Combat
         }
 
         // 트리거를 끈다. 권한자면 나머지에도 퍼뜨리고, 아니면 내 컴퓨터 것만 끈다(뒷정리용)
-        private void ResetTriggerSynced(int trigger)
+        private void ResetTriggerSyncedOrLocal(int trigger)
         {
+            // 끄기는 남은 찌꺼기를 치우는 뒷정리. 내 화면에서만 해도 어긋날 게 없다.
             if (HasAnimatorAuthority && _networkAnimator != null) _networkAnimator.ResetTrigger(trigger);
             else if (_animator != null) _animator.ResetTrigger(trigger);
         }
@@ -87,14 +89,14 @@ namespace MySecondWorld.Combat
         #region 애니메이션 재생
         // ───────── 애니메이션 동기화 규칙 ─────────
         // 애니메이션은 '권한자' 한 곳에서만 바꾼다. 다른 컴퓨터에는 NetworkAnimator가 퍼뜨린다.
-        //   - 트리거 켜기·끄기 → _networkAnimator로 직접 (SetTriggerSynced / ResetTriggerSynced)
+        //   - 트리거 켜기·끄기 → _networkAnimator로 직접 (SetTriggerSynced / ResetTriggerSyncedOrLocal)
         //   - 상태 점프(Play)   → _animator만 바꾸면 NetworkAnimator가 감지해서 퍼뜨림
         //
         // ┌─────┬────────┬────────────────────────┐
         // │ 캐릭터   │ 권한자         │ 누가 무엇을 부르나                             │
         // ├─────┼────────┼────────────────────────┤
         // │ 플레이어 │ 본인 클라      │ 본인 클라: 피격·사망 모션, 부활 시 이동 복귀  │
-        // │ 컴패니언 │ 서버           │ 서버: 쓰러진 자세(재소환, 트리거), 부활 시 이동 복귀│
+        // │ 컴패니언 │ 서버           │ 서버: 쓰러진 자세(재소환, 트리거), 부활 시 이동 복귀 │
         // │          │                │ 각 클라: 외형 파츠가 붙은 뒤 쓰러진 자세       │
         // │ 몬스터   │ 서버           │ 각 클라: 풀 재사용 시 초기화(Rebind)           │
         // └─────┴────────┴────────────────────────┘
@@ -112,7 +114,7 @@ namespace MySecondWorld.Combat
         // 그 외에서 부르면 → 경고 로그만 남고 아무 일 없음
         public void PlayDeathAnimation()
         {
-            ResetTriggerSynced(HitTrigger);
+            ResetTriggerSyncedOrLocal(HitTrigger);
             SetTriggerSynced(DeathTrigger);
         }
 
@@ -123,7 +125,7 @@ namespace MySecondWorld.Combat
         // ※ 이미 쓰러진 상태에서 부르면 트리거가 소모되지 않고 남아 부활 직후 다시 쓰러진다 → 재소환에서만 쓸 것
         public void ShowDeadPoseSynced()
         {
-            ResetTriggerSynced(HitTrigger);
+            ResetTriggerSyncedOrLocal(HitTrigger);
             SetTriggerSynced(DeadPoseTrigger);
         }
 
@@ -139,8 +141,8 @@ namespace MySecondWorld.Combat
             if (_animator.GetCurrentAnimatorStateInfo(0).shortNameHash == DeathState
                 || _animator.GetNextAnimatorStateInfo(0).shortNameHash == DeathState) return;
 
-            ResetTriggerSynced(DeathTrigger);
-            ResetTriggerSynced(HitTrigger);
+            ResetTriggerSyncedOrLocal(DeathTrigger);
+            ResetTriggerSyncedOrLocal(HitTrigger);
             _animator.Play(DeathState, 0, 1f); // 1f = 마지막 프레임. 권한자면 NetworkAnimator가 전파
         }
 
@@ -152,9 +154,9 @@ namespace MySecondWorld.Combat
         public void ResetToMoveBlendTree()
         {
             if (_animator == null) return;
-            ResetTriggerSynced(DeathTrigger);
-            ResetTriggerSynced(DeadPoseTrigger);
-            ResetTriggerSynced(HitTrigger);
+            ResetTriggerSyncedOrLocal(DeathTrigger);
+            ResetTriggerSyncedOrLocal(DeadPoseTrigger);
+            ResetTriggerSyncedOrLocal(HitTrigger);
             _animator.Play(MoveBlendTreeState, 0, 0f);
         }
 

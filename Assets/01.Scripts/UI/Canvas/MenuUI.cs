@@ -62,12 +62,12 @@ public class MenuUI : MonoBehaviour
 
     private void OnEscapeClicked()
     {
-        PlayerHealthState.Local?.CmdRequestEscape();
+        PlayerHealth.Local?.CmdRequestEscape();
     }
 
     private void OnNpcTeleportClicked()
     {
-        PlayerHealthState.Local?.CmdTeleportToNpc();
+        PlayerHealth.Local?.CmdTeleportToNpc();
     }
 
     private void DoLogout()

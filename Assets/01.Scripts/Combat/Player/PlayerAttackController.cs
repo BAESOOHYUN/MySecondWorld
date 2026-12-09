@@ -192,7 +192,7 @@ namespace MySecondWorld.Combat.Player
         {
             if (!isLocalPlayer ) return;
             if (OnUIChecker.IsGameplayBlockedByUI) return;   // 대화 중·입력창에 글 쓰는 중에는 공격 안 함
-            if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned)) return;
+            if (TryGetComponent(out PlayerHealth health) && (health.IsDead || health.IsStunned)) return;
 
             if (!IsBowEquipped)
             {
@@ -208,7 +208,7 @@ namespace MySecondWorld.Combat.Player
         private void OnAttackHoldReleased(InputAction.CallbackContext ctx)
         {
             if (!isLocalPlayer ) return;
-            if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned))
+            if (TryGetComponent(out PlayerHealth health) && (health.IsDead || health.IsStunned))
             {
                 CancelAimCharge();
                 return;
@@ -235,7 +235,7 @@ namespace MySecondWorld.Combat.Player
         public void TryAttack()
         {
             if (!isLocalPlayer ) return; // 원격 플레이어 — 내 입력에 반응하면 안 됨
-            if (TryGetComponent(out PlayerHealthState health) && (health.IsDead || health.IsStunned)) return;
+            if (TryGetComponent(out PlayerHealth health) && (health.IsDead || health.IsStunned)) return;
             if (!IsReadyToAttack()) return;
 
             ConfirmAttack(IsBowEquipped);

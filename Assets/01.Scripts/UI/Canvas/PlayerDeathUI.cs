@@ -28,29 +28,29 @@ namespace MySecondWorld.UI
             if (_townRespawnButton != null)
                 _townRespawnButton.onClick.AddListener(OnTownRespawnClicked);
 
-            if (PlayerHealthState.Local != null)
-                Subscribe(PlayerHealthState.Local);
-            PlayerHealthState.LocalReady += Subscribe;
+            if (PlayerHealth.Local != null)
+                Subscribe(PlayerHealth.Local);
+            PlayerHealth.LocalReady += Subscribe;
         }
 
         private void OnDestroy()
         {
-            PlayerHealthState.LocalReady -= Subscribe;
-            if (PlayerHealthState.Local != null)
-                Unsubscribe(PlayerHealthState.Local);
+            PlayerHealth.LocalReady -= Subscribe;
+            if (PlayerHealth.Local != null)
+                Unsubscribe(PlayerHealth.Local);
             if (_respawnButton != null)
                 _respawnButton.onClick.RemoveListener(OnImmediateRespawnClicked);
             if (_townRespawnButton != null)
                 _townRespawnButton.onClick.RemoveListener(OnTownRespawnClicked);
         }
 
-        private void Subscribe(PlayerHealthState state)
+        private void Subscribe(PlayerHealth state)
         {
             state.OnLocalDied += ShowPanel;
             state.OnLocalRespawned += HidePanel;
         }
 
-        private void Unsubscribe(PlayerHealthState state)
+        private void Unsubscribe(PlayerHealth state)
         {
             state.OnLocalDied -= ShowPanel;
             state.OnLocalRespawned -= HidePanel;
@@ -78,13 +78,13 @@ namespace MySecondWorld.UI
         private void OnImmediateRespawnClicked()
         {
             SetButtonsInteractable(false);
-            PlayerHealthState.Local?.CmdRequestRespawn(toTown: false); // 제자리 부활
+            PlayerHealth.Local?.CmdRequestRespawn(toTown: false); // 제자리 부활
         }
 
         public void OnTownRespawnClicked()
         {
             SetButtonsInteractable(false);
-            PlayerHealthState.Local?.CmdRequestRespawn(toTown: true);  // 마을 부활
+            PlayerHealth.Local?.CmdRequestRespawn(toTown: true);  // 마을 부활
         }
 
         private void SetButtonsInteractable(bool interactable)

@@ -184,11 +184,13 @@ namespace MySecondWorld.Editor
             else
                 log.AppendLine("[PlayerBase] PlayerAttackController 컴포넌트 없음");
 
-            var healthState = root.GetComponentInChildren<PlayerHealthState>(true);
-            if (healthState != null)
-                changed |= SetObjectField(healthState, "_vfxDefaults", vfxDefaults);
+            // 플레이어 체력 컴포넌트 옆에 ActorCombatVisual을 붙이고 공용 이펙트 SO를 연결한다
+            // (4-3에서 _vfxDefaults가 PlayerHealth(옛 PlayerHealthState) → ActorCombatVisual로 옮겨 감)
+            var health = root.GetComponentInChildren<PlayerHealth>(true);
+            if (health != null)
+                changed |= EnsureCombatVisual(health, vfxDefaults);
             else
-                log.AppendLine("[PlayerBase] PlayerHealthState 컴포넌트 없음");
+                log.AppendLine("[PlayerBase] PlayerHealth 컴포넌트 없음");
 
             if (changed)
                 PrefabUtility.SaveAsPrefabAsset(root, PlayerPrefabPath);
