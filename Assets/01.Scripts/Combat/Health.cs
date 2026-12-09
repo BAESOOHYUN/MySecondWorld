@@ -13,7 +13,7 @@ namespace MySecondWorld.Combat
         public bool IsDead => CurrentHP <= 0f;
         public CombatFaction Faction => _faction;
         public event Action OnDied;
-        public event Action<float> OnDamaged; // 데미지로 CurrentHP가 바뀔 때마다 새 CurrentHP 값을 실어 발행
+        public event Action OnDamaged; // 데미지로 CurrentHP가 바뀔 때마다 발행 (새 값은 CurrentHP로 직접 읽는다)
         public event Action<float, GameObject> OnDamagedWithAttacker; // 공격자 정보가 포함된 피격 이벤트
 
         // 죽지 않았어도 "지금은 공격 대상이 될 수 없음" 상태(소환해제 등)를 알리는 이벤트.
@@ -71,7 +71,7 @@ namespace MySecondWorld.Combat
 
             Debug.Log($"<color=orange>[DamageTrack]</color> <b>{gameObject.name}</b> 피격! -{damage:F1} (남은 HP: {CurrentHP:F1}) | 공격자: {(attacker != null ? attacker.name : "None")}");
 
-            OnDamaged?.Invoke(CurrentHP);
+            OnDamaged?.Invoke();
             OnDamagedWithAttacker?.Invoke(CurrentHP, attacker);
             if (CurrentHP <= 0)
                 OnDied?.Invoke();

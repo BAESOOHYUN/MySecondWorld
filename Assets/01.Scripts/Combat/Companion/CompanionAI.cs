@@ -63,7 +63,6 @@ namespace MySecondWorld.Combat.Companion
         private NavMeshAgent _agent;
         private Health _health;
         private NetworkAnimator _networkAnimator;
-        private UniTaskCompletionSource _deathAnimationTcs;
         private Transform _owner;   // 따라다녀야 할 플레이어 
         private Transform _targetM;  // 감지된 몬스터
         private Health _targetMHealth; // 현재 감지된 몬스터의 Health — 사망을 직접 감지하기 위함
@@ -497,7 +496,7 @@ namespace MySecondWorld.Combat.Companion
         #region 피격 처리
 
         // 서버에서만 불린다 (OnEnable에서 구독하는데, 이 컴포넌트는 서버만 켠다)
-        private void HandleDamaged(float currentHp)
+        private void HandleDamaged()
         {
             if (_health.IsDead || _stateMachine.State == CompanionState.Dead)
                 return;
@@ -553,8 +552,8 @@ namespace MySecondWorld.Combat.Companion
 
         #region 사망 처리
 
-        // Death 클립 마지막 프레임 근처에 Animation Event로 연결
-        public void OnDeathAnimationEnd() => _deathAnimationTcs?.TrySetResult();
+        // Death 클립의 Animation Event 수신자. 할 일은 없지만, 없으면 "no receiver" 에러가 나서 남겨 둔다
+        public void OnDeathAnimationEnd() {}
 
         private void HandleDied()
         {
@@ -570,33 +569,12 @@ namespace MySecondWorld.Combat.Companion
             SafeFire(CompanionTrigger.Died);
         }
 
+        // [서버] Dead 상태 진입: 멈추고 쓰러지는 모션만 튼다
+        // (죽음 확정·사망 이펙트는 HP 0 순간 CompanionHealth.OnServerDied가 이미 했다)
         private void HandleEnterDead()
         {
             SetAgentStopped(true);
-            PlayDeathSequence().Forget();
-        }
-
-        private async UniTaskVoid PlayDeathSequence()
-        {
-            try
-            {
-                _deathAnimationTcs = new UniTaskCompletionSource();
-
-                if (_networkAnimator != null)
-                    _networkAnimator.SetTrigger(DeathTrigger);
-
-                await UniTask.WhenAny(
-                   _deathAnimationTcs.Task,
-                   UniTask.Delay(TimeSpan.FromSeconds(_stats.DeathDuration),
-                   cancellationToken: this.GetCancellationTokenOnDestroy()));
-
-                // 사망 모션이 끝났으니 죽음 확정 + 사망 이펙트
-                if (TryGetComponent(out CompanionHealth health)) health.ConfirmDeath();
-            }
-            catch (OperationCanceledException)
-            {
-                // 대기 중 오브젝트가 파괴됨 — 정상 흐름
-            }
+            if (_networkAnimator != null) _networkAnimator.SetTrigger(DeathTrigger);
         }
 
         #endregion

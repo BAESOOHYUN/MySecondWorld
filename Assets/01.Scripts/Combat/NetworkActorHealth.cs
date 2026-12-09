@@ -118,11 +118,11 @@ namespace MySecondWorld.Combat
 
         // --------Health 이벤트를 받는 메서드 2개----------------
 
-        // [서버] Health.OnDamaged 수신 → HP 복사본 갱신 → (살아 있으면) 피격 이펙트 + 자식의 피격 반응
+        // [서버] Health.OnDamaged 수신 → HP 복사본을 원본에서 다시 복사  → (살아 있으면) 피격 이펙트 + 자식의 피격 반응
         [Server]
-        private void HandleServerDamaged(float newCurrentHP)
+        private void HandleServerDamaged()
         {
-            _currentHP = newCurrentHP;
+            SyncHPFromHealth();
             if (ServerHealth.IsDead) return;  // 죽는 타격은 사망 쪽(사망 이펙트)이 처리
             RpcPlayHitVfx(VfxPosition);
             OnServerDamaged();

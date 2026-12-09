@@ -44,10 +44,8 @@ namespace MySecondWorld.Combat.Companion
         // 현재 HP. ICompanionServerState가 공개로 요구해서, 부모의 IHealthView 값을 꺼내 준다
         public float CurrentHP => ((IHealthView)this).CurrentHP;
 
-        // 쓰러져 있어서 부활시킬 수 있는 상태인가? (사망 모션 중 포함)
-        // ServerHealth.IsDead : HP가 0. 서버에만 있다 (클라에선 null)
-        // !IsAlive            : 사망이 확정되고 동기화된 상태. 클라에서도 읽힘
-        public bool IsDown => (ServerHealth != null && ServerHealth.IsDead) || !IsAlive;
+        // 쓰러져 있어서 부활시킬 수 있는 상태인가? (HP 0 순간 확정되니 사망 모션 중도 포함, 서버·클라 모두 읽힘)
+        public bool IsDown => !IsAlive;
         public bool IsInCombat => _isInCombat;
         public bool IsPresent => _isPresent;
 
@@ -156,13 +154,12 @@ namespace MySecondWorld.Combat.Companion
         [Server]
         public void DebugKill() => GetComponent<Health>().TakeDamage(99999f);
 
-        // [서버] 사망 모션이 끝나면 죽음을 '확정'하고, 모든 화면에 사망 이펙트 (CompanionAI.PlayDeathSequence가 부름)
-        // HP는 이미 0이다. 몬스터 OnServerDied와 같은 일을 '모션이 끝난 뒤'에 할 뿐이다
-        [Server]
-        public void ConfirmDeath()
+        // [서버] HP 0이 된 순간 모든 화면에 사망 이펙트 + 죽음 확정 (몬스터·플레이어와 같은 시점)
+        // 쓰러지는 모션은 CompanionAI가 따로 튼다. 모션이 끝난 뒤 할 일은 없다
+        protected override void OnServerDied()
         {
-            SetAlive(false);
             PlayDeathVfxForAll();
+            SetAlive(false);
         }
 
         // [서버] 마지막 기록이 '죽음'인 컴패니언을 '소환 직후 죽은 상태로' 되돌린다 (ServerSessionService.RecruitCompanion)
@@ -213,7 +210,8 @@ namespace MySecondWorld.Combat.Companion
 
         #region SyncVar 훅
 
-        // [서버] 생사가 바뀌면 AI·공격 판정을 켜고 끈다 (자세는 ConfirmDeath·RestoreDead·Revive가 각자 맞춘다)
+        // [서버] 생사가 바뀌면 AI·공격 판정을 켜고 끈다
+        // (쓰러지는 모션은 CompanionAI, 누운 자세는 RestoreDead, 일어서기는 Revive가 맞춘다)
         protected override void OnAliveStateChanged(bool isAlive)
         {
             if (!isServer) return;

@@ -128,7 +128,6 @@ namespace MySecondWorld.Combat.Player
             TargetPlayHitAnimation(connectionToClient);
         }
 
-
         [TargetRpc]
         private void TargetPlayHitAnimation(NetworkConnection target)
         {
