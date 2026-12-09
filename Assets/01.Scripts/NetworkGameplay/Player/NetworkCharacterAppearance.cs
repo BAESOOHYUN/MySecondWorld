@@ -25,7 +25,7 @@ namespace MySecondWorld.Network
     //    ▼
     // [Mirror] SyncVar 값이 바뀌었으면 → 모든 클라이언트에 자동 전송
     //    ▼
-    // [All Clients] OnAppearanceChanged 훅 → _customizer.ApplyAppearance(next) → 모델에 파츠를 입힌다
+    // [All Clients] OnAppearanceChanged 훅 → _customizer.ReplaceWholeAppearance(next) → 모델에 파츠를 입힌다
     //               (내 캐릭터는 마지막 요청의 답을 기다리는 동안 훅을 무시한다)
     [RequireComponent(typeof(Inventory))]
     public class NetworkCharacterAppearance : NetworkBehaviour, IUseInventory
@@ -191,13 +191,13 @@ namespace MySecondWorld.Network
                 if (_hasServerAppearance)
                 {
                     _appearanceCache.Set(_serverAppearance);
-                    await _customizer.ApplyAppearance(_serverAppearance);
+                    await _customizer.ReplaceWholeAppearance(_serverAppearance);
                     LocalAppearanceReady?.Invoke();
                 }
                 else
                 {
                     _appearanceCache.Clear();
-                    await _customizer.ApplyAppearance(_appearanceCache.Get());
+                    await _customizer.ReplaceWholeAppearance(_appearanceCache.Get());
                     LocalAppearanceReady?.Invoke();
                     _initialCustomizePublisher.Publish(new RequestInitialCustomizeEvent());
                 }
@@ -213,7 +213,7 @@ namespace MySecondWorld.Network
         }
 
         // 아바타 로딩 과정에서는 다음처럼 여러 상황이 겹쳐서 발생할 수 있다:
-        //   - 정상적으로 외형 로딩이 완료된 순간(ApplyAppearance 완료)
+        //   - 정상적으로 외형 로딩이 완료된 순간(ReplaceWholeAppearance 완료)
         //   - 서버 동기화 훅이 실행된 순간(OnAppearanceChanged)
         //   - 만약 네트워크 랙이나 에셋 로딩 지연으로 5초 타임아웃 타이머가 울린 순간
         //
@@ -510,7 +510,7 @@ namespace MySecondWorld.Network
         // 외형을 모델에 입히고, 다 입혀지면 얼굴 사진(HUD 썸네일) 촬영 신호를 보낸다
         private async UniTaskVoid ApplyAndNotify(CharacterAppearanceData next)
         {
-            await _customizer.ApplyAppearance(next); // 모든 파츠 로딩 대기
+            await _customizer.ReplaceWholeAppearance(next); // 모든 파츠 로딩 대기
 
             if (isLocalPlayer)
             {

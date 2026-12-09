@@ -65,7 +65,7 @@ namespace MySecondWorld.UI
         [SerializeField] private Toggle _showAllGendersToggle;   // "전체 보기" 토글 (씬에서 직접 만들어 연결)
 
         [Header("프리뷰 캐릭터")]
-        [SerializeField] private LocalCharacterCustomizer _previewCustomizer;
+        [SerializeField] private PreviewCharacterCustomizer _previewCustomizer;
 
         // ── DI ──
         private AvatarPartKeyTableSO _keyTable;
@@ -135,7 +135,7 @@ namespace MySecondWorld.UI
             _saveRequestPub = saveRequestPub;
             initialCustomizeSub.Subscribe(_ => Open(isInitialSetup: true)).AddTo(destroyCancellationToken);
 
-            _previewCustomizer ??= GetComponentInChildren<LocalCharacterCustomizer>(true) ?? FindAnyObjectByType<LocalCharacterCustomizer>();
+            _previewCustomizer ??= GetComponentInChildren<PreviewCharacterCustomizer>(true) ?? FindAnyObjectByType<PreviewCharacterCustomizer>();
             _previewCustomizer?.Construct(keyTable, defaultAppearanceSO);
         }
 
@@ -698,9 +698,9 @@ namespace MySecondWorld.UI
             {
                 // 미러 쌍이면 반대쪽도 같은 index로 순차 반영 (Right 탭은 씬에서 숨김 처리됨)
                 if (MirroredPartPairs.TryGetMirror(part, out var mirrorPart))
-                    await _previewCustomizer.SetPartPair(part, mirrorPart, index);
-                else // 미러 쌍 아니면 기존 SetPart 그대로
-                    await _previewCustomizer.SetPart(part, index);
+                    await _previewCustomizer.ReplacePartPair(part, mirrorPart, index);
+                else // 미러 쌍 아니면 기존 ReplaceSinglePart 그대로
+                    await _previewCustomizer.ReplaceSinglePart(part, index);
             }
             finally
             {
@@ -756,14 +756,14 @@ namespace MySecondWorld.UI
 
         private async UniTask ApplyCurrentAppearance()
         {
-            await _previewCustomizer.ApplyAppearance(BuildData());
+            await _previewCustomizer.ReplaceWholeAppearance(BuildData());
 
             SyncIndicesFromPreview();
             UpdateThumbnailSelection();
         }
 
         // 프리뷰 캐릭터의 현재 파츠 번호를 UI 캐시(_currentIndices)로 가져온다 (프리뷰 → UI 방향)
-        // CharacterCustomizerUI.ApplyAppearance의 상호배제 연쇄(헬멧을 쓰면 머리카락이 0이 되는 식)로
+        // CharacterCustomizerBase.ReplaceWholeAppearance의 상호배제 연쇄(헬멧을 쓰면 머리카락이 0이 되는 식)로
         // 프리뷰가 UI가 고른 값과 달라질 수 있어서, 프리뷰에 적용한 뒤에는 항상 이 함수로 UI 캐시를 프리뷰 쪽에 맞춘다
         private void SyncIndicesFromPreview()
         {
@@ -876,7 +876,7 @@ namespace MySecondWorld.UI
             data.ScarColor = Random.ColorHSV(0.03f, 0.10f, 0.2f, 0.5f, 0.5f, 1.0f);
             data.EyesColor = Random.ColorHSV(0f, 1f, 0.3f, 0.8f, 0.7f, 1.0f);
             data.BodyArtColor = Random.ColorHSV(0f, 1f, 0f, 1f, 0f, 1f);
-            await _previewCustomizer.ApplyAppearance(data);
+            await _previewCustomizer.ReplaceWholeAppearance(data);
             // 동기화
             SyncIndicesFromPreview();
             // 현재 탭 썸네일 하이라이트 갱신
@@ -891,7 +891,7 @@ namespace MySecondWorld.UI
             var d = _defaultAppearanceSO.DefaultAppearance;
             d.Gender = _currentGender; // SO의 Gender(항상 Male)로 덮어쓰지 않고, 지금 커스터마이징 중인 성별 유지
             SetIndicesFromData(d);
-            await _previewCustomizer.ApplyAppearance(d); // 인덱스+색상 전부 기본값으로
+            await _previewCustomizer.ReplaceWholeAppearance(d); // 인덱스+색상 전부 기본값으로
             SyncIndicesFromPreview(); // 상호배제 캐스케이드 결과로 _currentIndices 재동기화
 
             RefreshTabVisibility(); // 성별이 바뀌었을 수 있으니 탭 가시성도 갱신
@@ -942,7 +942,7 @@ namespace MySecondWorld.UI
 
             // 검증 후 되돌려진 인덱스가 있으면 UI/미리보기도 즉시 그 모습으로 맞춘다
             SetIndicesFromData(data);
-            _previewCustomizer.ApplyAppearance(data).Forget();
+            _previewCustomizer.ReplaceWholeAppearance(data).Forget();
             UpdateThumbnailSelection();
 
             _isInitialSetup = false;
@@ -961,7 +961,7 @@ namespace MySecondWorld.UI
             ShowTopTab(0); // 파츠 탭(0) 먼저
 
             if (_previewCustomizer != null)
-                await _previewCustomizer.ApplyAppearance(saved); // 프리뷰 캐릭터에 현재 옷 그대로 반영
+                await _previewCustomizer.ReplaceWholeAppearance(saved); // 프리뷰 캐릭터에 현재 옷 그대로 반영
 
             SyncIndicesFromPreview(); // 상호배제 캐스케이드 결과로 _currentIndices 재동기화
             UpdateThumbnailSelection();
@@ -975,7 +975,7 @@ namespace MySecondWorld.UI
             _currentGender = saved.Gender;
             SetIndicesFromData(saved); // 저장된 외형으로 인덱스 캐시 채움
             RefreshTabVisibility();
-            await _previewCustomizer.ApplyAppearance(saved); // 프리뷰 캐릭터에 현재 옷 그대로 반영
+            await _previewCustomizer.ReplaceWholeAppearance(saved); // 프리뷰 캐릭터에 현재 옷 그대로 반영
            
             SyncIndicesFromPreview(); // 상호배제 캐스케이드 결과로 _currentIndices 재동기화
             UpdateThumbnailSelection();

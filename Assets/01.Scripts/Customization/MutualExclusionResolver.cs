@@ -21,8 +21,8 @@ namespace MySecondWorld.Customization
     // Type-2 (영구 취소) : desired 자체가 바뀜. ApplyDirectSelectionRules가 직접 수정.
     //   왜: 사용자가 "방금 직접 고른 것"이 기존 선택과 양립할 수 없으면 직접 선택이 이긴다.
     //       이걸 가림으로 처리하면 방금 고른 파츠가 안 보이는 모순이 생긴다(예: 후드를 쓴 채 머리카락을 골랐는데 머리가 안 보임).
-    //       그래서 충돌하는 쪽을 desired에서 지운다. 직접 고르는 순간(SetPart/SetPartPair)에만 실행하고,
-    //       불러오기·랜덤(ApplyAppearance)에서는 실행하지 않는다.
+    //       그래서 충돌하는 쪽을 desired에서 지운다. 직접 고르는 순간(ReplaceSinglePart/ReplacePartPair)에만 실행하고,
+    //       불러오기·랜덤(ReplaceWholeAppearance)에서는 실행하지 않는다.
     //   - 헬멧 쓴 채 Head(All_Elements) 직접 선택 → HelmetAttachment desired = 0
     //   - HeadCoverings 직접 선택(착용) → HelmetAttachment desired = 0
     //     (헤드커버와 헬멧장신구는 동시 착용 불가 — Head case의 대칭 규칙, 2026-07-19 버그 수정으로 추가)

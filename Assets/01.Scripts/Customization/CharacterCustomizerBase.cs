@@ -41,9 +41,9 @@ namespace MySecondWorld.Customization
         private readonly Dictionary<PartType, PartInstance> _activePartInstances = new(); // 지금 캐릭터에 실제로 꽂혀 있는 파츠 오브젝트의 장부
         private readonly Dictionary<string, Transform> _boneMap = new();
         private readonly HashSet<PartType> _loadingParts = new(); //연타방지
-        private readonly SemaphoreSlim _appearanceLock = new(1, 1); //동시에 ApplyAppearance/SetPart가 겹쳐 돌지 못하게 세마포어로 직렬화
+        private readonly SemaphoreSlim _appearanceLock = new(1, 1); //동시에 ReplaceWholeAppearance/SetPart가 겹쳐 돌지 못하게 세마포어로 직렬화
                                                                     //(처음 허용 수, 최대 허용 수)한 번에 한 작업만 들어가고 나머지는 줄을 섬
-        private int _applyTicket;   // 가장 최근 ApplyAppearance 요청의 번호
+        private int _applyTicket;   // 가장 최근 ReplaceWholeAppearance 요청의 번호
         public event System.Action AppearanceApplied;    // 파츠 인스턴스화 완료 시점 알림 — 초상화 캡처처럼 "완성된 모습"이 필요한 쪽에서 구독
         
         // 파츠별 subtype 후보가 여러 개일 때, 사용자가 마지막으로 직접 고른 인덱스를 기억 —
@@ -91,7 +91,7 @@ namespace MySecondWorld.Customization
             if (_defaultAppearanceSO == null) return; // 옷 데이터를 못 받았으면(서버 NPC) 옷을 입히지 않는다
             
             // 디폴트 SO로 외형 적용
-            ApplyAppearance(_defaultAppearanceSO.DefaultAppearance).Forget();
+            ReplaceWholeAppearance(_defaultAppearanceSO.DefaultAppearance).Forget();
         }
 
         protected virtual void OnDestroy()
@@ -102,9 +102,9 @@ namespace MySecondWorld.Customization
 
         #region 공개 API
         // 전체 외형 "통째로 다시" 교체 (로그인 시 / 랜덤 / 불러오기)
-        public async UniTask ApplyAppearance(CharacterAppearanceData data)
+        public async UniTask ReplaceWholeAppearance(CharacterAppearanceData data)
         {
-            Debug.Log($"[CustomizerBase] ApplyAppearance 시작! Gender={data.Gender}, Head={data.Head}, Torso={data.Torso}, Hair={data.Hair}, Table={(_avatarPartKeyTable != null ? "OK" : "NULL")}, PartRoot={(_partRoot != null ? _partRoot.name : "NULL")}");
+            Debug.Log($"[CustomizerBase] ReplaceWholeAppearance 시작! Gender={data.Gender}, Head={data.Head}, Torso={data.Torso}, Hair={data.Hair}, Table={(_avatarPartKeyTable != null ? "OK" : "NULL")}, PartRoot={(_partRoot != null ? _partRoot.name : "NULL")}");
             int ticket = ++_applyTicket;
             await _appearanceLock.WaitAsync(); //레이스컨디션을 막음
             try
@@ -155,7 +155,7 @@ namespace MySecondWorld.Customization
 
                 OnAppearanceChanged();
                 AppearanceApplied?.Invoke();
-                Debug.Log($"[CustomizerBase] ✅ ApplyAppearance 완료! 인스턴스화된 파츠 수={_activePartInstances.Count}");
+                Debug.Log($"[CustomizerBase] ✅ ReplaceWholeAppearance 완료! 인스턴스화된 파츠 수={_activePartInstances.Count}");
             }
             finally
             {
@@ -164,7 +164,7 @@ namespace MySecondWorld.Customization
         }
 
         // 단일 파츠 변경 (UI 버튼에서 호출). 연타 방지 필요
-        public async UniTask SetPart(PartType part, int index)
+        public async UniTask ReplaceSinglePart(PartType part, int index)
         {
             if (_loadingParts.Contains(part)) return;  // 파츠 하나 단위 가드 — 2026-07-18 확정, 확장 안 함
             
@@ -204,7 +204,7 @@ namespace MySecondWorld.Customization
 
         // 미러 쌍 전용 — 락 1번 + visible 계산 1번으로 두 파츠를 함께 반영 (CharacterCustomizeUI 전용, 결정 4)
         // SetPart와 로직은 동일하되, 로드 단계만 순차가 아니라 WhenAll로 병렬 처리해 체감 지연을 줄인다
-        public async UniTask SetPartPair(PartType partA, PartType partB, int index)
+        public async UniTask ReplacePartPair(PartType partA, PartType partB, int index)
         {
             if (_loadingParts.Contains(partA) || _loadingParts.Contains(partB)) return;
 

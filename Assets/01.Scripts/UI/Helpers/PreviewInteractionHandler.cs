@@ -45,7 +45,7 @@ namespace MySecondWorld.UI
         {
             if (_characterRoot == null)
             {
-                var customizer = Object.FindAnyObjectByType<MySecondWorld.Customization.LocalCharacterCustomizer>();
+                var customizer = Object.FindAnyObjectByType<MySecondWorld.Customization.PreviewCharacterCustomizer>();
                 if (customizer != null)
                 {
                     _characterRoot = customizer.transform;

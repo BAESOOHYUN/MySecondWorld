@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace MySecondWorld.Customization
 {
-    // 로컬에서만 외형 적용, 이벤트 없음
-    public class LocalCharacterCustomizer : CharacterCustomizerBase
+    // 커스터마이즈 화면의 프리뷰 캐릭터 전용 — 로컬에서만 외형 적용, 이벤트 없음
+    public class PreviewCharacterCustomizer : CharacterCustomizerBase
     {
         protected override void Start()
         {
