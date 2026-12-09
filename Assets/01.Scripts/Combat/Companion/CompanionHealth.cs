@@ -138,9 +138,15 @@ namespace MySecondWorld.Combat.Companion
 
         #region 서버: HP·피격
 
-        // [서버] 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다
+        // [서버] 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다. 죽은 채였으면(HP 0) 다시 사망 상태로 (모션·이펙트 없이 바로 누운 자세)
         [Server]
-        public void RestoreHP(float hp) => RestoreHPCore(hp);
+        public void RestoreHP(float hp)
+        {
+            RestoreHPCore(hp);
+            if (!ServerHealth.IsDead) return;
+            SetAlive(false);
+            Visual.ShowDeadPoseSynced();
+        }
 
         // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
         [Server]
@@ -160,16 +166,6 @@ namespace MySecondWorld.Combat.Companion
         {
             PlayDeathVfxForAll();
             SetAlive(false);
-        }
-
-        // [서버] 마지막 기록이 '죽음'인 컴패니언을 '소환 직후 죽은 상태로' 되돌린다 (ServerSessionService.RecruitCompanion)
-        // 사망 모션·이펙트 없이: HP 0 → 죽음 → 쓰러진 자세(트리거로 모든 화면에)
-        [Server]
-        public void RestoreDead()
-        {
-            RestoreHPCore(0f);
-            SetAlive(false);
-            Visual.ShowDeadPoseSynced();
         }
 
         #endregion
@@ -211,7 +207,7 @@ namespace MySecondWorld.Combat.Companion
         #region SyncVar 훅
 
         // [서버] 생사가 바뀌면 AI·공격 판정을 켜고 끈다
-        // (쓰러지는 모션은 CompanionAI, 누운 자세는 RestoreDead, 일어서기는 Revive가 맞춘다)
+        // (쓰러지는 모션은 CompanionAI, 누운 자세는 RestoreHP(HP 0일 때), 일어서기는 Revive가 맞춘다)
         protected override void OnAliveStateChanged(bool isAlive)
         {
             if (!isServer) return;

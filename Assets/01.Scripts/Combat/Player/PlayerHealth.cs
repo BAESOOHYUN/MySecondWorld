@@ -68,11 +68,8 @@ namespace MySecondWorld.Combat.Player
 
         #region Properties & Events
 
-        // 죽었는가. HP 0인 순간 서버가 SetAlive(false)를 하므로 사망 모션 중도 포함 (클라에서도 판정 가능)
-        public bool IsDead => !IsAlive;
-
-        // IRevivable용 이름 "쓰러져 있어서 부활시킬 수 있는 상태인가"
-        public bool IsDown => IsDead;
+        // 쓰러져 있는가? (HP 0 순간 확정되니 사망 모션 중도 포함, 서버·클라 모두 읽힘)
+        public bool IsDown => !IsAlive;
 
         // 피격 경직 중인가 (공격 입력을 막는 데 쓴다)
         public bool IsStunned => _isStunned;
@@ -181,7 +178,7 @@ namespace MySecondWorld.Combat.Player
                 await UniTask.Delay(TimeSpan.FromSeconds(duration), cancellationToken: ct);
                 _isStunned = false;
                 // 사망 상태가 아닐 때만 이동 락 해제
-                if (_movement != null && !IsDead)
+                if (_movement != null && !IsDown)
                     _movement.MovementLocked = false;
             }
             catch (OperationCanceledException) { }

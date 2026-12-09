@@ -385,16 +385,13 @@ namespace MySecondWorld.Network
 
             Debug.Log($"[재소환] 영입이력={alreadyRecruited}, 생존={session.companionAlive}, HP={session.companionHP}");
 
-            // 마지막 기록이 죽음이면, 방금 만든 컴패니언을 애니메이션 없이 바로 죽은 상태(피 0)로 만든다
-            if (!session.companionAlive &&
-                session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
+            // 마지막 기록대로 HP를 되돌린다. 죽은 채였으면 HP 0 → RestoreHP가 모션 없이 바로 누운 자세로 만든다
+            if (session.companionIdentity.TryGetComponent(out ICompanionServerState serverState))
             {
-                serverState.RestoreDead();
-            }
-            else if (alreadyRecruited && session.companionHP > 0f &&
-                session.companionIdentity.TryGetComponent(out ICompanionServerState restore))
-            {
-                restore.RestoreHP(session.companionHP); // 재소환할 때 적어 둔 HP를 되돌려 넣는다.
+                if (!session.companionAlive)
+                    serverState.RestoreHP(0f);
+                else if (alreadyRecruited && session.companionHP > 0f)
+                    serverState.RestoreHP(session.companionHP);
             }
 
             // recruitedCompanionIds는 "이 플레이어가 지금까지 영입한 companion들의 ID 목록"

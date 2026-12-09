@@ -120,7 +120,7 @@ namespace MySecondWorld.Combat
 
         // [권한자] 쓰러진 마지막 자세로 바꾸고, 모든 화면에 퍼뜨린다 (사망 모션 없이)
         // 권한자: 플레이어 = 주인 클라 / 컴패니언 = 서버
-        // 부르는 곳: CompanionHealth.RestoreDead(죽은 채 재소환), PlayerHealth.TargetShowDeadPose(죽은 채 재접속)
+        // 부르는 곳: CompanionHealth.RestoreHP(HP 0으로 재소환), PlayerHealth.TargetShowDeadPose(죽은 채 재접속)
         // 트리거라서 스폰 직후에도 NetworkAnimator가 다른 화면에 보낸다 (상태 점프 Play는 스폰 직후엔 안 보냄)
         // 권한자가 아닌 곳에서 부르면 경고 로그만 남는다
         // ※ 이미 쓰러진 상태에서 부르면 트리거가 소모되지 않고 남아 부활 직후 다시 쓰러진다 → 재소환·재접속에서만 쓸 것
