@@ -219,7 +219,7 @@ namespace MySecondWorld.Combat.Player
         {
             if (isServer)
                 _deathAnimationTcs?.TrySetResult();
-            else if (isClient)
+            else if (isOwned)
                 CmdOnDeathAnimationEnd();
         }
 
