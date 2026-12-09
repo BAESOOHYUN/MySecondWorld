@@ -73,7 +73,7 @@ namespace MySecondWorld.Combat
         }
 
         // 자식 클래스가 생사 변화에 반응하는 자리. 부모는 아무것도 하지 않는다
-        // (예: 몬스터는 탭 판정 끄기, 컴패니언은 쓰러진 자세 보여주기)
+        // (예: 몬스터는 탭 판정 끄기, 컴패니언은 AI·공격 판정 끄기)
         protected virtual void OnAliveStateChanged(bool isAlive) { }
 
 
@@ -171,8 +171,11 @@ namespace MySecondWorld.Combat
         [Server]
         protected bool TryHealCore(float amount)
         {
-            // ServerHealth.IsDead : HP가 0 (사망 모션 중이라 _isAlive가 아직 true인 구간 포함)
-            // !_isAlive          : 죽음이 확정된 상태
+            // 죽었으면 회복하지 않는다.
+            // ServerHealth.IsDead : HP가 0
+            // !_isAlive          : 죽음이 확정된 상태 (SetAlive(false) 뒤)
+            // 2026-12-10 사망 확정 시점 통일 뒤로는 셋 다 HP 0 순간 OnServerDied에서 바로 SetAlive(false)를 하므로
+            // 두 조건이 사실상 같은 상태를 본다. 둘 다 두는 건 순서가 어긋날 때를 대비한 안전장치
             if (ServerHealth.IsDead || !_isAlive) return false;
             if (ServerHealth.CurrentHP >= ServerHealth.MaxHP) return false;
             ServerHealth.SetCurrentHP(ServerHealth.CurrentHP + amount); // 최대치 초과분은 Health가 잘라 준다
@@ -214,7 +217,7 @@ namespace MySecondWorld.Combat
         private void RpcPlayDeathVfx(Vector3 position) => Visual.PlayDeathVfx(position);
 
         // [서버] 모든 화면에 사망 이펙트를 띄운다
-        // 언제 띄울지가 셋이 달라서 자식이 부른다 (플레이어·몬스터 = 죽는 순간, 컴패니언 = 사망 모션 끝)
+        // 자식이 OnServerDied(HP 0 순간)에서 부른다. 셋 다 죽는 순간에 띄운다
         [Server]
         protected void PlayDeathVfxForAll() => RpcPlayDeathVfx(VfxPosition);
 
