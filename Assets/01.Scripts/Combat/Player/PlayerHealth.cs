@@ -22,8 +22,8 @@ namespace MySecondWorld.Combat.Player
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
         private const float HitCooldown = 2.0f; // 피격 모션·경직은 2초에 한 번까지
         public static PlayerHealth Local { get; private set; }
-        public static event Action<NetworkConnectionToClient, bool> OnServerRespawnRequested;
-        public static event Action<NetworkConnectionToClient> OnServerTeleportToNpcRequested;
+        public static event Action<NetworkConnectionToClient, bool> ServerRespawnRequested;
+        public static event Action<NetworkConnectionToClient> ServerTeleportToNpcRequested;
         public static event Action<PlayerHealth> LocalReady;   // "내 캐릭터가 생겼다"는 알림
         public static event Action LocalDeathStarted;               // 내 캐릭터의 사망 모션이 시작됨
         public static bool IsLocalDown => Local != null && Local.IsDown;
@@ -39,8 +39,8 @@ namespace MySecondWorld.Combat.Player
             Local = null;
             LocalReady = null;
             LocalDeathStarted = null;
-            OnServerRespawnRequested = null;
-            OnServerTeleportToNpcRequested = null;
+            ServerRespawnRequested = null;
+            ServerTeleportToNpcRequested = null;
         }
 
         #endregion
@@ -78,10 +78,10 @@ namespace MySecondWorld.Combat.Player
         float ISavableHealth.CurrentHP => ServerHealth.CurrentHP;
 
         // [주인 클라] 사망 화면을 띄우라는 알림
-        public event Action OnLocalDied;
+        public event Action LocalDied;
 
         // [주인 클라] 사망 화면을 닫으라는 알림 (부활)
-        public event Action OnLocalRespawned;
+        public event Action LocalRespawned;
 
         #endregion
 
@@ -286,7 +286,7 @@ namespace MySecondWorld.Combat.Player
         }
 
         [TargetRpc]
-        private void TargetShowDeathScreen() => OnLocalDied?.Invoke();
+        private void TargetShowDeathScreen() => LocalDied?.Invoke();
 
         // [주인 클라] 모션 없이 바로 쓰러진 마지막 자세 (죽은 채 재접속). 내 이동도 잠근다
         // 주인 클라 = 권한자라서 트리거가 NetworkAnimator로 모든 화면에 퍼진다
@@ -334,7 +334,7 @@ namespace MySecondWorld.Combat.Player
             ReviveHealthFull(); // HP 가득 + 클라 복사본 갱신 + 살아 있음으로 되돌리기
 
             // 1. 스폰 구역으로 텔레포트 (마을 부활 여부 전달)
-            OnServerRespawnRequested?.Invoke(connectionToClient, toTown);
+            ServerRespawnRequested?.Invoke(connectionToClient, toTown);
 
             // 2. 물리 엔진에 텔레포트 위치 즉시 반영 (1프레임 간극 방지)
             Physics.SyncTransforms();
@@ -353,14 +353,14 @@ namespace MySecondWorld.Combat.Player
         {
             if (_movement != null) _movement.MovementLocked = false;
             Visual.ResetToMoveBlendTree();
-            OnLocalRespawned?.Invoke();
+            LocalRespawned?.Invoke();
         }
 
         // 지형 갇힘 등 탈출 리스폰: 현재 체력 그대로 마을 스폰 장소로 이동
         [Command]
         public void CmdRequestEscape()
         {
-            OnServerRespawnRequested?.Invoke(connectionToClient, true);
+            ServerRespawnRequested?.Invoke(connectionToClient, true);
             Physics.SyncTransforms();
             if (_playerCollider != null) _playerCollider.enabled = true;
             if (_movement != null) _movement.MovementLocked = false;
@@ -371,7 +371,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdTeleportToNpc()
         {
-            OnServerTeleportToNpcRequested?.Invoke(connectionToClient);
+            ServerTeleportToNpcRequested?.Invoke(connectionToClient);
         }
 
         #endregion

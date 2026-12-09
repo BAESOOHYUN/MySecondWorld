@@ -16,16 +16,16 @@ namespace MySecondWorld.Combat.Companion
     {
         #region 필드·프로퍼티·이벤트
 
-        public static CompanionHealth LocalCompanion { get; private set; }
-        public static event Action<CompanionHealth> LocalCompanionReady;
-        public static event Action LocalCompanionLost;
+        public static CompanionHealth Local { get; private set; }
+        public static event Action<CompanionHealth> LocalReady;
+        public static event Action LocalLost;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            LocalCompanion = null;
-            LocalCompanionReady = null;
-            LocalCompanionLost = null;
+            Local = null;
+            LocalReady = null;
+            LocalLost = null;
         }
 
         // 소환/소환해제 — 생사와 별개다. 죽은 채로 소환해제하면 다음에 다시 불러도 죽은 채로 나온다.
@@ -54,7 +54,7 @@ namespace MySecondWorld.Combat.Companion
             && _ownerNetId == NetworkClient.localPlayer.netId;
 
         public event Action<bool> CombatChanged;
-        public event Action<bool> OnPresenceChanged; // 소환/소환해제 상태가 바뀔 때마다 알림 (AI 쪽 NPCBrain 등이 구독)
+        public event Action<bool> PresenceChanged; // 소환/소환해제 상태가 바뀔 때마다 알림 (AI 쪽 NPCBrain 등이 구독)
 
         #endregion
 
@@ -83,9 +83,9 @@ namespace MySecondWorld.Combat.Companion
             // 구독 해제
             SceneSyncEvents.OnDestinationSceneActivated -= HandleDestinationSceneActivated;
             SceneSyncEvents.OnAdditiveSceneUnloading -= HandleAdditiveSceneUnloading;
-            if (LocalCompanion != this) return;
-            LocalCompanion = null;
-            LocalCompanionLost?.Invoke();
+            if (Local != this) return;
+            Local = null;
+            LocalLost?.Invoke();
         }
 
         #endregion
@@ -236,7 +236,7 @@ namespace MySecondWorld.Combat.Companion
             if (ai != null) ai.enabled = activeState;
             if (hitbox != null) hitbox.enabled = activeState;
 
-            OnPresenceChanged?.Invoke(activeState);
+            PresenceChanged?.Invoke(activeState);
         }
 
         private void OnOwnerChanged(uint oldValue, uint newValue) => TryMarkLocal();
@@ -264,10 +264,10 @@ namespace MySecondWorld.Combat.Companion
         {
             ApplyPresenceVisual(_isPresent);
 
-            if (LocalCompanion == this || !IsMine) return;
+            if (Local == this || !IsMine) return;
 
-            LocalCompanion = this;
-            LocalCompanionReady?.Invoke(this);
+            Local = this;
+            LocalReady?.Invoke(this);
         }
 
         // 렌더러·콜라이더·타겟 가능 여부를 지금 상태에 맞춘다
@@ -305,7 +305,7 @@ namespace MySecondWorld.Combat.Companion
         {
             if (this == null) return;
 
-            if (LocalCompanion == this && gameObject.scene != newScene && newScene.IsValid() && newScene.isLoaded)
+            if (Local == this && gameObject.scene != newScene && newScene.IsValid() && newScene.isLoaded)
             {
                 if (transform.parent != null)
                     transform.SetParent(null);
@@ -319,7 +319,7 @@ namespace MySecondWorld.Combat.Companion
         private void HandleAdditiveSceneUnloading(Scene unloadingScene)
         {
             if (this == null) return;
-            if (LocalCompanion != this) return;
+            if (Local != this) return;
             if (gameObject.scene != unloadingScene) return;
 
             var permanentScene = SceneManager.GetSceneAt(0);

@@ -28,18 +28,18 @@ namespace MySecondWorld.UI
 
         private void OnEnable()
         {
-            CompanionHealth.LocalCompanionReady += Attach;
-            CompanionHealth.LocalCompanionLost += Detach;
+            CompanionHealth.LocalReady += Attach;
+            CompanionHealth.LocalLost += Detach;
 
             // HUD가 먼저일 수도, 컴패니언이 이미 있을 수도 있다.
-            if (CompanionHealth.LocalCompanion != null) Attach(CompanionHealth.LocalCompanion);
+            if (CompanionHealth.Local != null) Attach(CompanionHealth.Local);
             else Refresh();
         }
 
         private void OnDisable()
         {
-            CompanionHealth.LocalCompanionReady -= Attach;
-            CompanionHealth.LocalCompanionLost -= Detach;
+            CompanionHealth.LocalReady -= Attach;
+            CompanionHealth.LocalLost -= Detach;
             Detach();
         }
 

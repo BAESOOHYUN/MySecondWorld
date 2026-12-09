@@ -46,14 +46,14 @@ namespace MySecondWorld.UI
 
         private void Subscribe(PlayerHealth state)
         {
-            state.OnLocalDied += ShowPanel;
-            state.OnLocalRespawned += HidePanel;
+            state.LocalDied += ShowPanel;
+            state.LocalRespawned += HidePanel;
         }
 
         private void Unsubscribe(PlayerHealth state)
         {
-            state.OnLocalDied -= ShowPanel;
-            state.OnLocalRespawned -= HidePanel;
+            state.LocalDied -= ShowPanel;
+            state.LocalRespawned -= HidePanel;
         }
 
         public void Close()

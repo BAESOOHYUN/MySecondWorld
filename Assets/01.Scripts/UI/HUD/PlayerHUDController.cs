@@ -122,7 +122,7 @@ namespace MySecondWorld.UI
             UnbindPlayer();
             _player = player;
             ((IHealthView)_player).HPChanged += RefreshPotionButton;
-            _player.OnLocalRespawned += HandleRespawned;
+            _player.LocalRespawned += HandleRespawned;
             if (_player.TryGetComponent(out _inventory))
                 _inventory.OnChanged += HandleInventoryChanged;
             RefreshPotionButton();
@@ -133,7 +133,7 @@ namespace MySecondWorld.UI
             if (_player != null)
             {
                 ((IHealthView)_player).HPChanged -= RefreshPotionButton;
-                _player.OnLocalRespawned -= HandleRespawned;
+                _player.LocalRespawned -= HandleRespawned;
             }
             if (_inventory != null) _inventory.OnChanged -= HandleInventoryChanged;
             _player = null;

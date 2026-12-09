@@ -140,7 +140,7 @@ namespace MySecondWorld.AI
 #else
             Debug.Log($"[NPCBrain] {name}: UNITY_SERVER 없음 — 정상 활성화 상태");
             if (TryGetComponent(out MySecondWorld.Combat.Companion.CompanionHealth companionState))
-                companionState.OnPresenceChanged += active => enabled = active;
+                companionState.PresenceChanged += active => enabled = active;
 #endif
         }
 

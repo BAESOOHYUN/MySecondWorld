@@ -100,8 +100,8 @@ namespace MySecondWorld.Combat.Companion
 
         // 내 컴패니언인가 — AI 어셈블리는 Mirror를 몰라서 CompanionServerState를 직접 못 본다
         public bool IsLocalCompanion =>
-            CompanionHealth.LocalCompanion != null &&
-            CompanionHealth.LocalCompanion.gameObject == gameObject;
+            CompanionHealth.Local != null &&
+            CompanionHealth.Local.gameObject == gameObject;
 
         //  "쓰러졌는가?"    밖에서 읽는 값: 서버·클라 모두 맞다 (CompanionInteractable은 이 프로퍼티를 거쳐 확인)
         public bool IsDown => TryGetComponent(out CompanionHealth state) && state.IsDown;

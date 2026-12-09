@@ -33,8 +33,8 @@ namespace MySecondWorld.Network
             _manager = manager;
             _sessionService = sessionService;
             _roomRegistry = roomRegistry;
-            PlayerHealth.OnServerRespawnRequested += RespawnPlayer;
-            PlayerHealth.OnServerTeleportToNpcRequested += (conn) => {
+            PlayerHealth.ServerRespawnRequested += RespawnPlayer;
+            PlayerHealth.ServerTeleportToNpcRequested += (conn) => {
                 TeleportToPoint(conn, _manager.npcTeleportPoint, _manager.defaultSubScene);
             };
         }

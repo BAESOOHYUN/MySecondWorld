@@ -55,19 +55,19 @@ namespace MySecondWorld.UI
                 BindInventory(PlayerHealth.Local); // 캐릭터가 이미 등장한 경우는 지금 처리
             RefreshButtons();
 
-            CompanionHealth.LocalCompanionReady += HandleCompanionReady;
-            CompanionHealth.LocalCompanionLost += HandleCompanionLost;
+            CompanionHealth.LocalReady += HandleCompanionReady;
+            CompanionHealth.LocalLost += HandleCompanionLost;
 
-            if (CompanionHealth.LocalCompanion != null)
-                HandleCompanionReady(CompanionHealth.LocalCompanion);
+            if (CompanionHealth.Local != null)
+                HandleCompanionReady(CompanionHealth.Local);
             else
                 ClearPortrait();   // 이전 접속의 그림이 남지 않게
         }
 
         private void OnDisable()
         {
-            CompanionHealth.LocalCompanionReady -= HandleCompanionReady;
-            CompanionHealth.LocalCompanionLost -= HandleCompanionLost;
+            CompanionHealth.LocalReady -= HandleCompanionReady;
+            CompanionHealth.LocalLost -= HandleCompanionLost;
 
             PlayerHealth.LocalReady -= BindInventory;
             UnbindInventory();
@@ -97,7 +97,7 @@ namespace MySecondWorld.UI
         // 초상화 버튼 하나 = 소환/소환해제 토글. 생사와 무관 — 컴패니언이 없으면 영입(재소환 포함), 있으면 해제(서버가 Destroy).
         public void OnSummonToggleClicked()
         {
-            var companion = CompanionHealth.LocalCompanion;
+            var companion = CompanionHealth.Local;
 
             if (companion == null)
                 WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
@@ -174,7 +174,7 @@ namespace MySecondWorld.UI
 
         private void HandleAppearanceApplied()
         {
-            var companion = CompanionHealth.LocalCompanion;
+            var companion = CompanionHealth.Local;
             if (companion != null)
                 PortraitCapture.Instance?.Capture(companion.Anchor, _portraitRT, _faceHeight, _distance);
         }
