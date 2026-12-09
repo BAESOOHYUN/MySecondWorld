@@ -90,52 +90,6 @@ namespace MySecondWorld.Combat.Companion
 
         #endregion
 
-        #region 서버: 초기화·이동
-
-        [Server]
-        public void Initialize(Transform ownerTransform)
-        {
-            if (ownerTransform != null && ownerTransform.TryGetComponent(out NetworkIdentity owner))
-                _ownerNetId = owner.netId;
-
-            GetComponent<CompanionAI>().Initialize(ownerTransform);
-        }
-
-        [Server]
-        public void ResetCombatState()
-        {
-            if (TryGetComponent(out CompanionAI ai))
-                ai.ResetToFollow();
-        }
-
-        [Server]
-        public void SetInCombat(bool value) => _isInCombat = value;
-
-        [Server]
-        public void ToggleFollowPaused()
-        {
-            var ai = GetComponent<CompanionAI>();
-            if (ai.IsFollowPaused) ai.ResumeFollow();
-            else ai.PauseFollow();
-        }
-
-        // 포탈/낙하 구조 시 서버 AI 이동 + 네트워크 텔레포트 + 클라이언트 스냅 동기화
-        [Server]
-        public void Warp(Vector3 position)
-        {
-            // 1. 서버에서 자리 결정 (주인 옆 NavMesh 위)
-            // CompanionAI.Warp 내부에서 GetSafeOffsetPosition 계산
-            if (TryGetComponent(out CompanionAI ai))
-                ai.Warp(position);
-
-            // 2. 결정된 자리를 클라에 알림
-            // Mirror NetworkTransform 텔레포트 (보간 버퍼 리셋)
-            if (TryGetComponent(out NetworkTransformBase netTransform))
-                netTransform.ServerTeleport(transform.position, transform.rotation);
-        }
-
-        #endregion
-
         #region 서버: HP·피격
 
         // [서버] 재소환 때 세션에 적어 둔 HP를 되돌려 넣는다. 죽은 채였으면(HP 0) 다시 사망 상태로 (모션·이펙트 없이 바로 누운 자세)
@@ -151,7 +105,7 @@ namespace MySecondWorld.Combat.Companion
         // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
         [Server]
         public bool TryHeal(float amount) => TryHealCore(amount);
-       
+
         #endregion
 
         #region 생사: 사망
@@ -240,6 +194,52 @@ namespace MySecondWorld.Combat.Companion
         }
 
         private void OnOwnerChanged(uint oldValue, uint newValue) => TryMarkLocal();
+
+        #endregion
+
+        #region 서버: 초기화·이동
+
+        [Server]
+        public void Initialize(Transform ownerTransform)
+        {
+            if (ownerTransform != null && ownerTransform.TryGetComponent(out NetworkIdentity owner))
+                _ownerNetId = owner.netId;
+
+            GetComponent<CompanionAI>().Initialize(ownerTransform);
+        }
+
+        [Server]
+        public void ResetCombatState()
+        {
+            if (TryGetComponent(out CompanionAI ai))
+                ai.ResetToFollow();
+        }
+
+        [Server]
+        public void SetInCombat(bool value) => _isInCombat = value;
+
+        [Server]
+        public void ToggleFollowPaused()
+        {
+            var ai = GetComponent<CompanionAI>();
+            if (ai.IsFollowPaused) ai.ResumeFollow();
+            else ai.PauseFollow();
+        }
+
+        // 포탈/낙하 구조 시 서버 AI 이동 + 네트워크 텔레포트 + 클라이언트 스냅 동기화
+        [Server]
+        public void Warp(Vector3 position)
+        {
+            // 1. 서버에서 자리 결정 (주인 옆 NavMesh 위)
+            // CompanionAI.Warp 내부에서 GetSafeOffsetPosition 계산
+            if (TryGetComponent(out CompanionAI ai))
+                ai.Warp(position);
+
+            // 2. 결정된 자리를 클라에 알림
+            // Mirror NetworkTransform 텔레포트 (보간 버퍼 리셋)
+            if (TryGetComponent(out NetworkTransformBase netTransform))
+                netTransform.ServerTeleport(transform.position, transform.rotation);
+        }
 
         #endregion
 

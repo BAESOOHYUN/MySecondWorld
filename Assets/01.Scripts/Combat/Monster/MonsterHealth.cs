@@ -13,26 +13,7 @@ namespace MySecondWorld.Combat.Monster
     [DisallowMultipleComponent]
     public class MonsterHealth : NetworkActorHealth
     {
-        // 몸통 캡슐 치수. 클라 사본엔 MonsterAI도 MonsterStatsSO도 없어서
-        // 자기 몸 크기를 알 방법이 이것뿐이다 — 탭 판정 캡슐을 이 값으로 만든다.
-        // 스폰 메시지에 실려 오므로 OnStartClient 시점엔 이미 채워져 있다.
-        [SyncVar] private Vector3 _bodyCenter;
-        [SyncVar] private float _bodyRadius;
-        [SyncVar] private float _bodyHeight;
-
-        private MonsterTapTarget _tapTarget;
-      
-        // 몸통 중심의 월드 좌표. 원거리 조준점으로 쓴다 — 피벗(발밑)에 고정 오프셋을 더하면
-        // 몬스터 종류마다 어긋난다(슬라임은 머리 위로, 드래곤은 발목으로).
-        public Vector3 BodyCenterWorld =>
-            _bodyCenter.sqrMagnitude > 0.001f
-                ? transform.TransformPoint(_bodyCenter)
-                : transform.position + Vector3.up * 1.0f;
-        
-        // 피격·사망 이펙트는 몸통 중심에 띄운다 (발밑이면 키 큰 몬스터는 발목에 뜬다)
-        protected override Vector3 VfxPosition => BodyCenterWorld;
-
-        public event Action Died;
+        #region 필드·프로퍼티·이벤트
 
         // 클라이언트에 살아있는 몬스터 목록. HP바를 몇 개 띄울지 UI가 알아야 해서 노출한다.
         private static readonly List<MonsterHealth> _activeOnClient = new();
@@ -51,6 +32,30 @@ namespace MySecondWorld.Combat.Monster
             ClientDespawned = null;
         }
 
+        // 몸통 캡슐 치수. 클라 사본엔 MonsterAI도 MonsterStatsSO도 없어서
+        // 자기 몸 크기를 알 방법이 이것뿐이다 — 탭 판정 캡슐을 이 값으로 만든다.
+        // 스폰 메시지에 실려 오므로 OnStartClient 시점엔 이미 채워져 있다.
+        [SyncVar] private Vector3 _bodyCenter;
+        [SyncVar] private float _bodyRadius;
+        [SyncVar] private float _bodyHeight;
+
+        private MonsterTapTarget _tapTarget;
+
+        // 몸통 중심의 월드 좌표. 원거리 조준점으로 쓴다 — 피벗(발밑)에 고정 오프셋을 더하면
+        // 몬스터 종류마다 어긋난다(슬라임은 머리 위로, 드래곤은 발목으로).
+        public Vector3 BodyCenterWorld =>
+            _bodyCenter.sqrMagnitude > 0.001f
+                ? transform.TransformPoint(_bodyCenter)
+                : transform.position + Vector3.up * 1.0f;
+        
+        // 피격·사망 이펙트는 몸통 중심에 띄운다 (발밑이면 키 큰 몬스터는 발목에 뜬다)
+        protected override Vector3 VfxPosition => BodyCenterWorld;
+
+        public event Action Died;
+
+        #endregion
+
+        #region 생명주기
 
         // 부모(Visual 찾기) 다음에 탭 판정 컴포넌트를 찾아 둔다
         protected override void Awake()
@@ -107,6 +112,10 @@ namespace MySecondWorld.Combat.Monster
                 ClientDespawned?.Invoke(this);
         }
 
+        #endregion
+
+        #region 생사: 사망
+
         // [서버] HP가 0이 된 순간: 죽음 확정 + 모든 화면에 사망 이펙트
         protected override void OnServerDied()
         {
@@ -114,11 +123,17 @@ namespace MySecondWorld.Combat.Monster
             PlayDeathVfxForAll();
         }
 
+        #endregion
+
+        #region SyncVar 훅
+
         // 생사가 바뀌면: 죽은 몸이 뒤의 몬스터를 가리지 않게 탭 판정을 끄고, 죽었으면 Died 알림
         protected override void OnAliveStateChanged(bool isAlive)
         {
             _tapTarget?.SetTappable(isAlive);
             if (!isAlive) Died?.Invoke();
         }
+
+        #endregion
     }
 }

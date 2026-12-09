@@ -17,7 +17,7 @@ namespace MySecondWorld.Combat.Player
     [DisallowMultipleComponent]
     public class PlayerHealth : NetworkActorHealth, IStunnable, IHealable, ISavableHealth, IRevivable
     {
-        #region Constants & Statics
+        #region 필드·프로퍼티·이벤트
 
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
         private const float HitCooldown = 2.0f; // 피격 모션·경직은 2초에 한 번까지
@@ -43,10 +43,6 @@ namespace MySecondWorld.Combat.Player
             ServerTeleportToNpcRequested = null;
         }
 
-        #endregion
-
-        #region Inspector Fields
-
         [Header("스탯")]
         [SerializeField] private PlayerCombatStatsSO _stats;
 
@@ -55,18 +51,11 @@ namespace MySecondWorld.Combat.Player
         [SerializeField] private Animator _animator; // 피격 시 '공격 중인가' 검사용 (모션 재생은 Visual이 한다)
         [SerializeField] private Collider _playerCollider;
 
-        #endregion
-
-        #region Private Fields
-        
         private UniTaskCompletionSource _deathAnimationTcs;
         private float _lastHitTime = -999f;
         private bool _isStunned;
         private bool _isDying; // 서버: 사망 모션이 끝나기 전 (이 동안 부활 요청을 막는다)
-
-        #endregion
-
-        #region Properties & Events
+        private System.Threading.CancellationTokenSource _stunCts; // 경직 타이머 (새 경직이 오면 이전 것을 취소)
 
         // 쓰러져 있는가? (HP 0 순간 확정되니 사망 모션 중도 포함, 서버·클라 모두 읽힘)
         public bool IsDown => !IsAlive;
@@ -85,7 +74,7 @@ namespace MySecondWorld.Combat.Player
 
         #endregion
 
-        #region Unity Lifecycle & Network Callbacks
+        #region 생명주기
 
         // 부모(Visual 찾기) 다음에 비워 둔 참조를 채우고, 스탯의 최대 HP로 Health를 준비한다 (서버·클라 모두)
         protected override void Awake()
@@ -113,7 +102,24 @@ namespace MySecondWorld.Combat.Player
 
         #endregion
 
-        #region 피격 및 데미지 처리
+        #region 서버: HP·피격
+
+        // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
+        [Server]
+        public bool TryHeal(float amount) => TryHealCore(amount);
+
+        // [서버] 접속할 때 저장해 둔 HP를 되돌려 넣는다. 죽은 채로 끊었으면 다시 사망 상태로 (사망 이펙트 없이)
+        [Server]
+        public void RestoreHP(float hp)
+        {
+            RestoreHPCore(hp);
+            if (!ServerHealth.IsDead) return;
+            SetAlive(false);
+
+            LockDeadBody();
+            TargetShowDeadPose();      // 쓰러지는 모션 없이 바로 누운 자세
+            TargetShowDeathScreen();   // 기다릴 모션이 없으니 사망 화면도 바로
+        }
 
         // [서버] 살아 있는 채로 맞았을 때 (HP 복사·피격 이펙트는 부모가 이미 했다)
         protected override void OnServerDamaged()
@@ -154,69 +160,10 @@ namespace MySecondWorld.Combat.Player
             ApplyHitStun().Forget();
         }
 
-        /// <summary>
-        /// IStunnable 구현 — 외부 CC기 및 피격 경직 공통 진입점
-        /// </summary>
-        public void ApplyStun(float duration = 0.35f) => ApplyHitStun(duration).Forget();
-
-        private System.Threading.CancellationTokenSource _stunCts;
-
-        private async UniTaskVoid ApplyHitStun(float duration = 0.35f)
-        {
-            if (_movement == null) _movement = GetComponent<MovementController>();
-            if (_movement == null) return;
-
-            _stunCts?.Cancel();
-            _stunCts?.Dispose();
-            _stunCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(this.GetCancellationTokenOnDestroy());
-            var ct = _stunCts.Token;
-
-            _isStunned = true;
-            _movement.MovementLocked = true;
-            try
-            {
-                await UniTask.Delay(TimeSpan.FromSeconds(duration), cancellationToken: ct);
-                _isStunned = false;
-                // 사망 상태가 아닐 때만 이동 락 해제
-                if (_movement != null && !IsDown)
-                    _movement.MovementLocked = false;
-            }
-            catch (OperationCanceledException) { }
-        }
-
-        // [서버] 포션 회복. 회복했으면 true, 못 했으면 false(false면 포션을 소모하지 않는다)
-        [Server]
-        public bool TryHeal(float amount) => TryHealCore(amount);
-
-        // [서버] 접속할 때 저장해 둔 HP를 되돌려 넣는다. 죽은 채로 끊었으면 다시 사망 상태로 (사망 이펙트 없이)
-        [Server]
-        public void RestoreHP(float hp)
-        {
-            RestoreHPCore(hp);
-            if (!ServerHealth.IsDead) return;
-            SetAlive(false);
-
-            LockDeadBody();
-            TargetShowDeadPose();      // 쓰러지는 모션 없이 바로 누운 자세
-            TargetShowDeathScreen();   // 기다릴 모션이 없으니 사망 화면도 바로
-        }
-
         #endregion
 
-        #region 사망 시퀀스
+        #region 생사: 사망
 
-        // Death 클립 마지막 프레임 근처에 Animation Event로 연결
-        public void OnDeathAnimationEnd()
-        {
-            if (isServer)
-                _deathAnimationTcs?.TrySetResult();
-            else if (isClient)
-                CmdOnDeathAnimationEnd();
-        }
-
-        [Command]
-        private void CmdOnDeathAnimationEnd() => _deathAnimationTcs?.TrySetResult();
-                
         // [서버] HP가 0이 된 순간: 모든 화면에 사망 이펙트 → 죽음 확정 → 사망 처리(모션·사망 화면)
         protected override void OnServerDied()
         {
@@ -267,6 +214,18 @@ namespace MySecondWorld.Combat.Player
             }
         }
 
+        // Death 클립 마지막 프레임 근처에 Animation Event로 연결
+        public void OnDeathAnimationEnd()
+        {
+            if (isServer)
+                _deathAnimationTcs?.TrySetResult();
+            else if (isClient)
+                CmdOnDeathAnimationEnd();
+        }
+
+        [Command]
+        private void CmdOnDeathAnimationEnd() => _deathAnimationTcs?.TrySetResult();
+
         // 주인 클라이언트가 NetworkAnimator를 구동하여 Mirror가 전체에 릴레이하도록 함
         [TargetRpc]
         private void TargetPlayDeathAnimation(NetworkConnection target)
@@ -299,13 +258,13 @@ namespace MySecondWorld.Combat.Player
 
         #endregion
 
-        #region 부활 시퀀스 (Respawn Sequence)
+        #region 생사: 부활
 
         [Command]
         public void CmdRequestRespawn(bool toTown)
         {
-            // !IsDead  : 살아있는데 리스폰 요청은 무시(조작 방지)
-            // _isDying : 사망 모션 중에는 마을 부활 요청도 막는다.
+            // !ServerHealth.IsDead : 살아있는데 리스폰 요청은 무시(조작 방지)
+            // _isDying             : 사망 모션 중에는 마을 부활 요청도 막는다.
             if (!ServerHealth.IsDead || _isDying) return;
 
             // 마을에서 부활
@@ -355,6 +314,42 @@ namespace MySecondWorld.Combat.Player
             Visual.ResetToMoveBlendTree();
             LocalRespawned?.Invoke();
         }
+
+        #endregion
+
+        #region 피격 경직
+
+        /// <summary>
+        /// IStunnable 구현 — 외부 CC기 및 피격 경직 공통 진입점
+        /// </summary>
+        public void ApplyStun(float duration = 0.35f) => ApplyHitStun(duration).Forget();
+
+        private async UniTaskVoid ApplyHitStun(float duration = 0.35f)
+        {
+            if (_movement == null) _movement = GetComponent<MovementController>();
+            if (_movement == null) return;
+
+            _stunCts?.Cancel();
+            _stunCts?.Dispose();
+            _stunCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(this.GetCancellationTokenOnDestroy());
+            var ct = _stunCts.Token;
+
+            _isStunned = true;
+            _movement.MovementLocked = true;
+            try
+            {
+                await UniTask.Delay(TimeSpan.FromSeconds(duration), cancellationToken: ct);
+                _isStunned = false;
+                // 사망 상태가 아닐 때만 이동 락 해제
+                if (_movement != null && !IsDown)
+                    _movement.MovementLocked = false;
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        #endregion
+
+        #region 이동 요청
 
         // 지형 갇힘 등 탈출 리스폰: 현재 체력 그대로 마을 스폰 장소로 이동
         [Command]
