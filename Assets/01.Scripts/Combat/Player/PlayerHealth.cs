@@ -199,7 +199,10 @@ namespace MySecondWorld.Combat.Player
             RestoreHPCore(hp);
             if (!ServerHealth.IsDead) return;
             SetAlive(false);
-            EnterDeadState();
+
+            LockDeadBody();
+            TargetShowDeadPose();      // 쓰러지는 모션 없이 바로 누운 자세
+            TargetShowDeathScreen();   // 기다릴 모션이 없으니 사망 화면도 바로
         }
 
         #endregion
@@ -226,13 +229,19 @@ namespace MySecondWorld.Combat.Player
             EnterDeadState();
         }
 
-        // HP가 0이 된 뒤의 처리: 이동·충돌 막기 → 사망 모션 → 사망 화면
-        // 전투 중 사망(HandleDied)과 죽은 채 접속(RestoreHP) 둘 다 여기를 거친다
+        // [서버] 죽은 몸을 묶는다: 이동 잠금 + 충돌 끄기 (전투 사망·죽은 채 재접속 공통)
         [Server]
-        private void EnterDeadState()
+        private void LockDeadBody()
         {
             if (_movement != null) _movement.MovementLocked = true;
             if (_playerCollider != null) _playerCollider.enabled = false;
+        }
+
+        // [서버] 전투 중 사망: 몸 묶기 → 사망 모션 → (모션 끝) 사망 화면
+        [Server]
+        private void EnterDeadState()
+        {
+            LockDeadBody();
             PlayDeathSequence().Forget();
         }
 
@@ -244,7 +253,7 @@ namespace MySecondWorld.Combat.Player
                 _isDying = true;
                 _deathAnimationTcs = new UniTaskCompletionSource();
 
-                // 1. 오너 클라이언트에게 사망 애니메이션 트리거 위임
+                // 1. 주인 클라이언트에게 사망 애니메이션 트리거 위임
                 TargetPlayDeathAnimation(connectionToClient);
 
                 // 2. 애니메이션 종료 또는 1.5초 타임아웃 대기
@@ -262,7 +271,7 @@ namespace MySecondWorld.Combat.Player
             }
         }
 
-        // 오너 클라이언트가 NetworkAnimator를 구동하여 Mirror가 전체에 릴레이하도록 함
+        // 주인 클라이언트가 NetworkAnimator를 구동하여 Mirror가 전체에 릴레이하도록 함
         [TargetRpc]
         private void TargetPlayDeathAnimation(NetworkConnection target)
         {
@@ -282,6 +291,15 @@ namespace MySecondWorld.Combat.Player
 
         [TargetRpc]
         private void TargetShowDeathScreen() => OnLocalDied?.Invoke();
+
+        // [주인 클라] 모션 없이 바로 쓰러진 마지막 자세 (죽은 채 재접속). 내 이동도 잠근다
+        // 주인 클라 = 권한자라서 트리거가 NetworkAnimator로 모든 화면에 퍼진다
+        [TargetRpc]
+        private void TargetShowDeadPose()
+        {
+            if (_movement != null) _movement.MovementLocked = true;
+            Visual.ShowDeadPoseSynced();
+        }
 
         #endregion
 
