@@ -11,8 +11,14 @@ namespace MySecondWorld.Customization
 {
     public abstract class CharacterCustomizerBase : MonoBehaviour
     {
-        #region DI
         [SerializeField] Transform _partRoot; // Modular_Characters
+        // 이 캐릭터의 애니메이터 (자기 오브젝트 → 없으면 부모). 처음 찾을 때 기억해 둔다
+        private Animator _animator;
+        private Animator CharacterAnimator =>
+            _animator != null ? _animator : (_animator = GetComponentInParent<Animator>());
+
+
+        #region DI
         private AvatarPartKeyTableSO _avatarPartKeyTable;
         private CharacterAppearanceSO _defaultAppearanceSO;
         #endregion
@@ -75,10 +81,12 @@ namespace MySecondWorld.Customization
 
         protected virtual void Start()
         {
+            var anim = CharacterAnimator;
+
             // ★중요! 이 설정을 안하면 T포즈로 굳는다.
-            var anim = GetComponent<Animator>() ?? GetComponentInParent<Animator>();
             if (anim != null)
                 anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
 
             if (_defaultAppearanceSO == null) return; // 옷 데이터를 못 받았으면(서버 NPC) 옷을 입히지 않는다
             
@@ -139,6 +147,12 @@ namespace MySecondWorld.Customization
 
                 _lastAppliedVisible = visible;
                 ReapplyColors();
+
+                // 새 파츠를 다 붙인 뒤 애니메이터를 지금 한 번 돌려 뼈 자세를 잡는다
+                // 그 프레임의 애니메이션 계산이 끝난 뒤에 생긴 캐릭터는 이게 없으면 그 프레임에 T포즈로 그려진다
+                // (예전 무기 교체 T포즈 B6와 같은 해법)
+                if (CharacterAnimator != null) CharacterAnimator.Update(0f);
+
                 OnAppearanceChanged();
                 AppearanceApplied?.Invoke();
                 Debug.Log($"[CustomizerBase] ✅ ApplyAppearance 완료! 인스턴스화된 파츠 수={_activePartInstances.Count}");
