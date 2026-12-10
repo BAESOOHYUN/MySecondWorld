@@ -16,6 +16,9 @@ namespace MySecondWorld.Combat.Monster
         #region 필드·프로퍼티·이벤트
 
         // 클라이언트에 살아있는 몬스터 목록. HP바를 몇 개 띄울지 UI가 알아야 해서 노출한다.
+        // 스스로 등록하는 명단(registry) :
+        // static 필드는 클래스 전체에 딱 하나만 있다.
+        // 몬스터가 100마리여도 명단은 1개고, 몬스터마다 들어 있는 건 "그 명단에 나를 적어라"라는 코드뿐
         private static readonly List<MonsterHealth> _activeOnClient = new();
         public static IReadOnlyList<MonsterHealth> ActiveOnClient => _activeOnClient;
 
