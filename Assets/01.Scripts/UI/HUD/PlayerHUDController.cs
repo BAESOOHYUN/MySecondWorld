@@ -112,7 +112,6 @@ namespace MySecondWorld.UI
             UnbindPlayer();
             _player = player;
             ((IHealthView)_player).HPChanged += RefreshPotionButton;
-            _player.LocalRespawned += HandleRespawned;
             if (_player.TryGetComponent(out _inventory))
                 _inventory.OnChanged += HandleInventoryChanged;
             RefreshPotionButton();
@@ -123,14 +122,12 @@ namespace MySecondWorld.UI
             if (_player != null)
             {
                 ((IHealthView)_player).HPChanged -= RefreshPotionButton;
-                _player.LocalRespawned -= HandleRespawned;
             }
             if (_inventory != null) _inventory.OnChanged -= HandleInventoryChanged;
             _player = null;
             _inventory = null;
         }
 
-        private void HandleRespawned() => CaptureNextFrameAsync().Forget();
         private void HandleInventoryChanged(int slotIndex) => RefreshPotionButton();
 
         // 살아 있음 + HP가 덜 참 + 1개 이상일 때만 누를 수 있다

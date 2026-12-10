@@ -312,7 +312,7 @@ namespace MySecondWorld.Combat.Player
         {
             if (_movement != null) _movement.MovementLocked = false;
             Visual.ResetToMoveBlendTree();
-            LocalRespawned?.Invoke(); //초상화 촬영으로 이어짐
+            LocalRespawned?.Invoke(); //사망 화면 닫기로 이어짐
         }
 
         #endregion

@@ -465,6 +465,7 @@ namespace MySecondWorld.AI
 
             // 이력에는 정상 태그를 붙여 둔다 — 모델이 이전 답을 보고 '추천하면 태그를 붙인다'를 따라 하게
             // (모델이 태그를 빼먹었어도 이름으로 찾았으면 올바른 번호로 붙여 둔다)
+            // clean: 태그를 뺀 답, pick: 추천한 상품이 목록의 몇 번째?(추천이 없으면 -1), listAtRequest[pick]: 그 번호의 실제 아이템 
             string historyText = pick >= 0 ? $"{clean} [[추천:{pick + 1}]]" : clean;
             return (clean, pick >= 0 ? listAtRequest[pick] : null, historyText);   // 번호 → 아이템으로 바꿔서 돌려줌
         }
