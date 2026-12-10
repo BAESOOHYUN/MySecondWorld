@@ -62,7 +62,7 @@ namespace MySecondWorld.Combat
             _networkAnimator == null ||
             (_networkAnimator.clientAuthority ? _networkAnimator.isOwned : _networkAnimator.isServer);
 
-       
+
         // 트리거를 켠다. 권한자만 켤 수 있고, NetworkAnimator가 나머지 컴퓨터에 퍼뜨린다
         private void SetTriggerSynced(int trigger)
         {
@@ -171,6 +171,31 @@ namespace MySecondWorld.Combat
         {
             if (_animator == null) return;
             _animator.Rebind();
+            _animator.Update(0f);
+        }
+
+        // [내 화면만] 초상화 촬영용: 누워 있어도 찍는 순간만 선 자세로 계산해 render를 부르고, 원래 자세로 되돌린다
+        // 계산 → 촬영 → 복귀가 이 함수 안에서 끝나므로 메인 카메라에는 선 자세가 한 번도 안 그려진다
+        // NetworkAnimator는 FixedUpdate에서 모션 변화를 검사하는데, 그때는 이미 원래 모션이라 다른 화면에 안 퍼진다
+        public void RenderInStandingPose(System.Action render)
+        {
+            if (_animator == null)
+            {
+                render();
+                return;
+            }
+
+            // 걸려 있던 Play(예: 부활의 일어서기)를 먼저 반영해야, 되돌릴 때 그걸 지우지 않는다
+            _animator.Update(0f);
+            // 지금 모션과 그 모션의 몇 % 지점인지 기억
+            AnimatorStateInfo before = _animator.GetCurrentAnimatorStateInfo(0);
+
+            // 선 자세로 바꾸고 바로 계산 (Update(0f): 시간은 안 흐르고 자세만 계산, T포즈 때 쓴 방법)
+            _animator.Play(MoveBlendTreeState, 0, 0f);
+            _animator.Update(0f);
+            render();
+            // 원래 모션의 같은 지점으로 되돌리고 다시 계산
+            _animator.Play(before.fullPathHash, 0, before.normalizedTime);
             _animator.Update(0f);
         }
 

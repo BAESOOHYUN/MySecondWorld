@@ -99,19 +99,9 @@ namespace MySecondWorld.UI
             var local = PlayerHealth.Local;
             if (local == null) return;
 
-            // 누운 상태로 찍으면 배경만 찍힌다 → 부활할 때까지 기다린다
-            if (local.IsDown)
-            {
-                await UniTask.WaitUntil(() => local == null || !local.IsDown,
-                    cancellationToken: destroyCancellationToken);
-                await UniTask.NextFrame(destroyCancellationToken); // 일어난 자세가 반영된 뒤
-            }
-
             if (local != null)
             {
                 PortraitCapture.Instance?.Capture(((IHealthView)local).Anchor, _portraitRT, _faceHeight, _distance);
-
-                Debug.Log($"[초상화] 촬영 down={local.IsDown} pos={((IHealthView)local).Anchor.position}");
             }
         }
 
