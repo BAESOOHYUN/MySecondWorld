@@ -217,13 +217,9 @@ namespace MySecondWorld.Combat
             _animator.Update(0f);
             render();
 
-            // 레이어 가중치, 원래 모션의 같은 지점 순서로 되돌리고 다시 계산
+            // 레이어 가중치·속도를 되돌린다
             for (int i = 1; i < weights.Length; i++)
                 _animator.SetLayerWeight(i, weights[i]);
-            _animator.Play(before.fullPathHash, 0, before.normalizedTime);
-            _animator.Update(0f);
-
-            // 스피드를 다시 되돌림
             if (hasSpeed) _animator.SetFloat(SpeedParam, speed);
 
             // 원래 모션의 같은 지점으로 되돌리고 다시 계산
