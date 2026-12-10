@@ -195,6 +195,7 @@ namespace MySecondWorld.Combat
             }
 
             // 걸려 있던 Play(예: 부활의 일어서기)를 먼저 반영해야, 되돌릴 때 그걸 지우지 않는다
+            // 부활버튼 눌렀는데도 여전히 죽은 채로 누워있는 오류 때문에 넣은 코드 
             _animator.Update(0f);
             // 지금 모션과 그 모션의 몇 % 지점인지 기억
             AnimatorStateInfo before = _animator.GetCurrentAnimatorStateInfo(0);
