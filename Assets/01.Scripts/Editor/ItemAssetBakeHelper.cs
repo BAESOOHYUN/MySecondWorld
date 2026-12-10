@@ -112,8 +112,8 @@ namespace MySecondWorld.Editor
             //    GenerateMissingPrefabsFromModels(_csvPath);
             GUI.enabled = true;
 
-            if (GUILayout.Button("빠진 Weapon Addressable 등록 (RemoteArtPrefab)"))
-                RegisterWeaponModelsAddressable();
+            if (GUILayout.Button("빠진 Addressable 등록 (모든 아이템 RemoteArtPrefab)"))
+                RegisterRemoteArtPrefabsAddressable();
 
             // 커스터마이징 파츠 (그룹 B,C 아이템)
             EditorGUILayout.Space();
@@ -559,7 +559,40 @@ namespace MySecondWorld.Editor
             item.Effects.Add(effect);
         }
 
-        private static void RegisterWeaponModelsAddressable()
+        private const string WeaponsGroupName = "Remote_Weapons";
+        private const string ConsumablesGroupName = "Remote_Consumables";
+        private const string CharacterPartsGroupName = "Remote_CharacterParts";
+
+        // 아이템 종류에 맞는 원격 그룹 이름을 돌려준다 — 소모품·잡템(음식·재료) / 옷 파츠(바닥 표시용 Static 모델) / 그 외(무기 등)
+        // (2026-12-11 사용자 결정: GenericItem도 Remote_Consumables에 합침)
+        private static string GetRemoteGroupName(RootItem item, string itemPath)
+        {
+            if (item is ConsumableItem || item is GenericItem) return ConsumablesGroupName;
+            if (itemPath.StartsWith(WearablesOutputFolder)) return CharacterPartsGroupName;
+            return WeaponsGroupName;
+        }
+
+        // 그룹을 찾고, 없으면 Remote_Weapons의 설정(원격 빌드·로드 경로 등)을 복사해 새로 만든다
+        private static AddressableAssetGroup FindOrCreateRemoteGroup(AddressableAssetSettings settings, string groupName)
+        {
+            var group = settings.FindGroup(groupName);
+            if (group != null) return group;
+
+            var template = settings.FindGroup(WeaponsGroupName);
+            if (template == null)
+            {
+                Debug.LogError($"[ItemAssetBakeHelper] '{groupName}' 그룹이 없고, 설정을 복사할 '{WeaponsGroupName}'도 없음");
+                return null;
+            }
+
+            group = settings.CreateGroup(groupName, false, false, true, template.Schemas);
+            Debug.Log($"[ItemAssetBakeHelper] '{groupName}' 그룹 새로 만듦 ('{WeaponsGroupName}' 설정 복사)");
+            return group;
+        }
+
+        // 모든 아이템의 RemoteArtPrefab을 아이템 종류별 그룹에 등록한다. 이미 등록됐지만 다른 그룹에 있으면 맞는 그룹으로 옮긴다.
+        // 등록이 빠지면 RuntimeKeyIsValid()는 true(GUID 형식만 봄)인데 런타임 로드는 InvalidKeyException으로 실패한다.
+        private static void RegisterRemoteArtPrefabsAddressable()
         {
             var settings = AddressableAssetSettingsDefaultObject.Settings;
             if (settings == null)
@@ -568,19 +601,14 @@ namespace MySecondWorld.Editor
                 return;
             }
 
-            var group = settings.FindGroup("Remote_Weapons");
-            if (group == null)
-            {
-                Debug.LogError("[ItemAssetBakeHelper] 'Remote_Weapons' 그룹을 찾을 수 없음");
-                return;
-            }
+            int alreadyOk = 0, skippedNoRef = 0, failed = 0, moved = 0;
+            var markedPerGroup = new Dictionary<string, int>();
 
-            int marked = 0, alreadyOk = 0, skippedNoRef = 0;
-
-            var guids = AssetDatabase.FindAssets("t:EquipmentItem", new[] { AssetOutputFolder });
+            var guids = AssetDatabase.FindAssets("t:RootItem", new[] { AssetOutputFolder });
             foreach (var soGuid in guids)
             {
-                var item = AssetDatabase.LoadAssetAtPath<EquipmentItem>(AssetDatabase.GUIDToAssetPath(soGuid));
+                string itemPath = AssetDatabase.GUIDToAssetPath(soGuid);
+                var item = AssetDatabase.LoadAssetAtPath<RootItem>(itemPath);
                 if (item == null || item.RemoteArtPrefab == null || string.IsNullOrEmpty(item.RemoteArtPrefab.AssetGUID))
                 {
                     skippedNoRef++;
@@ -588,18 +616,33 @@ namespace MySecondWorld.Editor
                 }
 
                 var assetGuid = item.RemoteArtPrefab.AssetGUID;
-                if (settings.FindAssetEntry(assetGuid) != null)
+                string groupName = GetRemoteGroupName(item, itemPath);
+                var existing = settings.FindAssetEntry(assetGuid);
+                if (existing != null && existing.parentGroup != null && existing.parentGroup.Name == groupName)
                 {
                     alreadyOk++;
                     continue;
                 }
 
+                var group = FindOrCreateRemoteGroup(settings, groupName);
+                if (group == null)
+                {
+                    failed++;
+                    continue;
+                }
+
                 settings.CreateOrMoveEntry(assetGuid, group);
-                marked++;
+                if (existing != null)
+                    moved++;  // 등록은 돼 있었지만 다른 그룹(예: 예전 분류로 Remote_Weapons)에 있던 것
+                else
+                    markedPerGroup[groupName] = markedPerGroup.TryGetValue(groupName, out int n) ? n + 1 : 1;
             }
 
             AssetDatabase.SaveAssets();
-            Debug.Log($"[ItemAssetBakeHelper] Addressable 신규 등록 {marked}개 / 이미 등록됨 {alreadyOk}개 / RemoteArtPrefab 없음 {skippedNoRef}개 → 그룹 'Remote_Weapons'");
+            string marked = markedPerGroup.Count == 0
+                ? "0개"
+                : string.Join(", ", markedPerGroup.Select(kv => $"{kv.Key} {kv.Value}개"));
+            Debug.Log($"[ItemAssetBakeHelper] Addressable 신규 등록 [{marked}] / 그룹 이동 {moved}개 / 이미 등록됨 {alreadyOk}개 / RemoteArtPrefab 없음 {skippedNoRef}개 / 그룹 없음으로 실패 {failed}개");
         }
 
         private static void GenerateMissingPrefabsFromModels(string csvPath)
@@ -1031,7 +1074,9 @@ namespace MySecondWorld.Editor
             item.Stats = csvCols != null ? ParseStats(csvCols, csvHeader) : new List<StatModifier>();
             item.MaxStackSize = 1;
             item.ArtPrefab = null;
-            item.RemoteArtPrefab = null;
+            // 바닥에 떨어졌을 때 보일 모델 — 썸네일과 같은 Static(리그 없는 MeshRenderer) 프리팹을 원격 참조로 연결.
+            // 등록은 "빠진 Addressable 등록" 버튼이 Remote_CharacterParts 그룹에 한다.
+            item.RemoteArtPrefab = FindStaticPartReference(thumbnailName);
 
             var restriction = FindSlotRestriction(partType.ToString(), restrictionCache);
             if (restriction != null)
@@ -1060,6 +1105,24 @@ namespace MySecondWorld.Editor
 
             SetRequiredItem(table, partType, genderTag, index, item);
 
+        }
+
+        // 썸네일 이름(= Static 프리팹 이름, 예: Chr_Torso_Female_03_Static)으로 Static 파츠 프리팹을 찾아 원격 참조로 만든다
+        private static AssetReferenceGameObject FindStaticPartReference(string thumbnailName)
+        {
+            if (string.IsNullOrEmpty(thumbnailName))
+                return null;
+
+            const string root = "Assets/Models/PolygonFantasyHeroCharacters/Prefabs/Characters_ModularParts_Static";
+            foreach (var guid in AssetDatabase.FindAssets($"{thumbnailName} t:Prefab", new[] { root }))
+            {
+                // FindAssets는 부분 일치라, 파일명이 정확히 같은 것만 채택
+                if (Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(guid)) == thumbnailName)
+                    return new AssetReferenceGameObject(guid);
+            }
+
+            Debug.LogWarning($"[ItemAssetBakeHelper] Static 파츠 프리팹 없음: {thumbnailName}");
+            return null;
         }
 
         private static Sprite FindThumbnailSprite(AvatarPartKeyTableSO table, string thumbnailName, Dictionary<string, Sprite> cache)

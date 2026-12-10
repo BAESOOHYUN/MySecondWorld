@@ -1,0 +1,798 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Remote_Consumables
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Remote_Consumables
+  m_GUID: 6591056e8a5f436499e749b0f8991ac6
+  m_SerializeEntries:
+  - m_GUID: 00074a28ecad94141a82f39652ab02b7
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_15.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0157de2689e321649af99bc0f15d477b
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Salami_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 03eb254be55316240929244bd19caa02
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_03.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 057efd152bfbe4f42ba0f1b7c43fb397
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Cheese_Slice_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 058d45c07dcbf614eb64938250268571
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_09.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0791c641554147b49bb514b3d368f400
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_Pole_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 099569158edc44846aaaa52f3e359712
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Ribs_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0d8d529311fb8354497d3d7818059e40
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Gem_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0f670902550648d41bf44ae4df70c5c8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_11.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 11d5b83fa486cf841b3a8ec0b6fc5264
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Crystal_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1214ee8e5ef5ca44aa77515466a7c1c0
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Food_Bowl_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1292f716e572d2844b35815e36083975
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Tongs_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 12ba07210a4d7c54fbbd1aacdf8ef9ca
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Mushroom_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 130e3ab413aaec842adf3db347b7ad75
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Broom_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 17ec1150daf4f66468a415f03833bb98
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Ladle_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1b5426d3429a5204ebd0d2122e403f7d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Gem_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1bbb3fb4b5006014da5b34f49d1a0551
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Fish_05.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1bede1038e1bcad4782cbd94796561a7
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Pie_04.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1edc1db076a80384cad615358119b0d7
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_16.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 20b7b23b86efa8e46a703fab1a8a1058
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Coins_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 22f570b4b9aa83c4f93debe93735cb88
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_05.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2356939cc9000b74ca419bfafcb460a3
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Feather_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 23e6dc9158cc20e4c896d8dc3f145dbb
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Bones.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 256d506733371b246a9966f29f9f3be1
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 26dea9fd074f6824f9f35d4362f38fbc
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 297c68ae1aa449e4980df269ef9393a8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Ladle_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 29cdf5d2987f20843a3adbc2c425a605
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Fish_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2a76acfcfbac1a34cb32a1e46631a9a4
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2bc65c559a73ded4ba8f2f4c346dd8a5
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_05.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2c70562ca10765c42a41667567224154
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Coins_03.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2f735bb11bfdf4549b4cd222655775c9
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Cheese_Wheel_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3328d5d74c357064087a925505b79caf
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Arrow_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 34a4b30627127ef4eb7b43addfd36a69
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 35b5bfec1350dbd4bb1de6dbc4a9c5f8
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Bags.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 38b37fc70593362469ef101414624bae
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Fish_07.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3ae4724fb1ff3e945bff78c432b85209
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_Clear_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3d46dd40c8a0b11449b521ae928abf22
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_04.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3d5e12ba10dcc794b9de40c840deff20
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Watering_Can_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3ecd2fd629479b147a201300bfddd022
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_07.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4104c1991c859ea48b57b7884bd32d58
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Saw_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 42f8c6ff8f4be3a46b1237c464672089
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Crystal_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 432e90641b77e1641bbe326c4647207e
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Book_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 44ea89553105aa54db7a9d5d8337b7f8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_06.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 49b08fa060fc10547b87a0dff4e2c8f1
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Kettle_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4b469b890d8c4b74197a25e07390f8fd
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Lockpick_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4b4e4f54dca4c3847bd0e52542628be4
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Chicken_Raw_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4c3b1efaab39f27448c3644152aa4b57
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_Clear_03.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4d2c926e64d706d45957a831eead6d7f
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Prop_Arrow_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4d2fa0babfa988c42befff910f936131
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Gem_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4df38592a53ad344bbf5abd4d0071e68
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Shrooms.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4fd173864c3f0cb47861de81a212e11d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Turkey_Cooked_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5451bcd6138a79b4ab1ad12959ffb6d8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pitchfork_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 54d6e102e1f8ea949af396b4e7c022da
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Prop_Arrow_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 56f9a377dc415d04daf6ee51af7fe6e4
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Cheese_Slice_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5744558aaac6da34f98d51fbab52728e
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Cauldron_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5909770aa5aa442449976086cf7e276b
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 595c557aa3e458c4c9f6030e5eba98eb
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 59f9183f9bbf9614fb5f270b5374fa19
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Chicken_Cooked_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5aa7d0d30f380b84bab1d64be479d55d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_07.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5bf71b0a1448e0e4594d89102439d273
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Pie_Bowl_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5e966a5749f9b264a9eee5c9fffdfde9
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Coins_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5ea10564cc1d8f3428158f0be0a2da57
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Mushroom_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 627135715d527064b95c81b3745d7280
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Turkey_Raw_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6287ec09470ae5245a958ea71f2ee7ba
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_File_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 641cb1a9114eb0640b236cf37c4dd5de
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Vial_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 644fd4549f280d04d9e2937be2c6a84b
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Tongs_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 646a1e440e08cad47a7f0d73fb699ea7
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_08.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 65ef785a2281a1d459fb35c4aee0aced
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Fish_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 66de9ad99e8d9d642821f7a13ffc3d23
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 67e9d0b0d7ee4da4d82f258ee2471dec
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Inkwell_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6affb52eb9260964d9b13329bfa5641a
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Fish_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6c1c1b95bc3da0c4489288bb050cfb6c
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6d619a50f1ad4e942867350bacc9e900
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Weapons/Weapons/SM_Prop_Quiver_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6e97a2b4777dbea4e8479b8ef4f64fe0
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_07.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7160553cdba5f6848a0bc602e3d507d6
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_13.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 718f025779715b842b882fa03cc33d52
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_05.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7301273f7f7760d46af3d95d5658d476
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 73190e19636c0464c8ef450a037f38e5
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Horn.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7903d9b3057e4de44b9af42c8eafc32d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Lockpick_Chain_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7a9a5a3916ac8984787903f5e32d5481
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Crystal_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7cc4832def3b5a2469b0b020b797d26a
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Pie_03.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7e558314203f7e648851f3a64681a111
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Cheese_Wheel_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8345b9439c4962946ad948014796c3fd
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Gem_05.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 84e4c8146d27c4644a3f80d2087c93a2
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bread_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 859784fe42032104996e218e8142dc8e
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Jar_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 85d11c3a7e5e3ca4c872972c805a1848
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_06.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 87b42acd37480b3488a28166a7e3aeb3
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 89c6bc0cdb4ab084e910d8d108148154
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_06.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 89daf665d55412f4b838c5f904c2cb1c
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Steak_Cooked_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8d737cb037a9b0040a1591639071729f
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bread_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8edd7b16e37623b448aaf500f2ff851b
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Cleaver_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 910a294197b01f54a85f5a11df555db0
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Food_Bowl_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 91be741fc58ce0746ad56d17a1404e59
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Cauldron_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 91fd9126ad1a94546981677d8ec1464f
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Tongs_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 921f0174a40284d4b939c5c97627b4c5
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Potato_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 95bebeaa9802c994c8ea3a0ce43f9236
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Vial_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 96e0cc1b2d78fe24f800c2638576e37b
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/Bonus/SM_Item_HoneyJar_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 96fe4627ca7225b4a86c67815e3d38b0
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Rolling_Pin_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 971f9f98d9b1a0e4b9d016016bcd6c77
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Meat_Fish_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 973e05b9f0f54c340a1c4591b29e5f39
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_09.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9f5774717878be54292104cebe396542
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_04.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9f78e8c3007d3dd46a0681fc1a4330da
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Scale_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a0a05e26758ce4040a4056f8eb5ee3dc
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Roast_Fish_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a58a0b4bd68c20343b2ecc2143a2db4d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Feather_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a69d3ce2954c45a4d8eedf2e1477bb10
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bread_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a6b9c9965592d5b41a238124a99a2c2c
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Mortar_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a8ee609cf0cfcea4fb6aee144b4f73f6
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Cheese_Wheel_04.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a8ffd0e8d7bda65479d45a9e263df21f
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Hammer_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ae830968ee05141439e86f9833e2333a
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b09fd4b212e56524b84c5196216e91ee
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pitchfork_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b1b5b89fef00f174d8447662ff003a05
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Weapons/Weapons/SM_Prop_Quiver_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b2a4aa2e93066934a97ff55f45f9de87
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Crystal_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b3159de4f3293414d9968951c827e90e
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Crystal_05.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b3d78aa56c0f0094b86a6d788e1864e1
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Coins_04.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b45c00741dd12fc4da57763421bf168a
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Mushroom_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b674cb11b6548924ab5a2c9f3d632ab3
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Vial_03.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b79ef75f80c4cc04c845276cfba65196
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Pork_Trotter_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b7e8ecd2253b2b64b96b96a7f7aa736d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Compass_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bb3226b8fa2dd9f4ba9b220f9cdb194c
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Potato_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bb363b36c456a3f4cb13db09784df636
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_BookPile_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bc17cdee6350c1843b5f828201c0832d
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Ham_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bdf65d9cdaf8d884ba901017d2332ecb
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_08.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c0391bc2170c2054ebb26f1f425004b4
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_06.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c341d70d4dd30454881fcc7fa6d0baa4
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c669d1f81e26147459660fd53f1174bc
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Salami_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c681d115ff868d2478166eabdadb6eef
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pie_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c80511e30c8768148942c9e655152634
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Magnifying_Glass_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cb37a3e27f84a7b4da2c303064c506b9
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Cheese_Wheel_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cb81cf0c8f4955d439540755219af1e3
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Broom_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cb94d1e7841f09d43a81acdd7f38c1ba
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Broom_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ccaf4367d463c30468081895b88049aa
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pretzel_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ccc24da915cbe564eab030089633086e
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_10.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ceb0b35111fb9264892dba43ca4f6b1a
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Root_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cff321f8d98e203408cffddb528747c3
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Steak_Raw_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d051e4a306621f44da1862e49977bfb6
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Wire_Brush_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d3c6f417ce01fa343be6b85bfc8fb119
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_Clear_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d6ca43a2a2683f346990ba9239e0a318
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_12.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: da897a3b3c33ad64789388ce7736fe9c
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Mortar_Pestle_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: db0b9acf5f036934c915aa7055f95485
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pickaxe_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: db38b17688fcc25468c2a680c61fd401
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Pie_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dd88ef74ed494c24bb575952350472d8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Salt_Pepper_Grinder_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: de550a9ff6636b44b9eda2d2475bb5f1
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Gem_03.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e46a42391976e7a4d813a5cc095a0006
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Meat_Fish_06.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e5b7861d56f93d74daa41db68e8c3518
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_02.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e82773597eff7ad4586be2440d9af7a7
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Ladle_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e82e76be2a7058c46bcaa8b5ddbe1edf
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Roast_Turkey_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e84aea44c2b0d9149900b297dcc438d2
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Potion_02.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e89817f01b0aec54a9e9414e49d12de8
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Shovel_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e9c01370346029d48a638f2281c64072
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Shrunken_Head.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f00398219f408b04fbcb8049ea4a5ff3
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Tongs_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f18ed0b3eceea0d4cbd303545a944848
+    m_Address: Assets/Models/PolygonDungeon/Models/SM_Item_Bag_Large.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fd4d597a58050a1499656d04f83150c7
+    m_Address: Assets/Models/PolygonDungeon/Prefabs/Items/SM_Item_Jar_01.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fd8d8fe2b0685d04ca15c10d2851acda
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Bottle_Clear_Labelled_05.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fdefbd8b5a4224d46ae3c02becbf7f38
+    m_Address: Assets/Models/PolygonFantasyKingdom/Prefabs/Items/SM_Item_Bottle_14.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ffbf4b4cb95bea249b43f9579405f907
+    m_Address: Assets/Models/PolygonFantasyKingdom/Models/SM_Item_Stirring_Stick_01.fbx
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: d2176961fdb6fe549bc4ce1763ceb434, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 7043cda2f7d8e944d90be562896af862, type: 2}
+    - {fileID: 11400000, guid: 2e7a11ce6f4bf2749b768b484e93e826, type: 2}
