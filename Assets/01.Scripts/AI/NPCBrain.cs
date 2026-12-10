@@ -175,12 +175,12 @@ namespace MySecondWorld.AI
                 MySecondWorld.AI.Voice.NPCVoicePlayer.DebugT0 = Time.realtimeSinceStartup; // 진단용(응답 지연 측정)
                 _thinkingPub.Publish(new NPCThinkingStartedEvent(key)); // UI에서 ...(생각신호) 말풍선을 띄우는 용도
         
-                var (response, recommended) = await GenerateResponseAsync(evt.Text, key, evt.CT);
+                var (response, recommended, historyText) = await GenerateResponseAsync(evt.Text, key, evt.CT);
                 Debug.Log($"[NPCBrain] '{name}' LLM 응답 완료: {response}");
 
                 // 1. 대화 히스토리 즉시 반영 및 영구 저장
-                _memory?.AddHistoryEntry(evt.Text, response);
-                NpcMemoryClient.Append(UniqueId, evt.Text, response); // NpcMemoryClient.Append 서버에 대화 한 쌍을 올리라고 요청
+                _memory?.AddHistoryEntry(evt.Text, historyText);
+                NpcMemoryClient.Append(UniqueId, evt.Text, historyText); // NpcMemoryClient.Append 서버에 대화 한 쌍을 올리라고 요청
                 UploadSummary();   // 이번 응답으로 늘어난 conversationCount 등을 올린다
 
                 // 2. 응답 이벤트 발행 (UI 업데이트)
@@ -269,9 +269,12 @@ namespace MySecondWorld.AI
             return sb.ToString().Trim();
         }
 
-        // 문장 부호로 끝나야 완결된 답으로 본다
-        private static bool IsCompleteAnswer(string text) =>
-            !string.IsNullOrWhiteSpace(text) && ".?!~…".IndexOf(text.TrimEnd()[^1]) >= 0;
+        // 답이 문장 부호로 끝났는지 (잘린 답은 이력에서 뺀다). 끝의 추천 태그는 빼고 본다
+        private static bool IsCompleteAnswer(string text)
+        {
+            string body = StripRecommendTag(text);
+            return !string.IsNullOrWhiteSpace(body) && ".?!~…".IndexOf(body.TrimEnd()[^1]) >= 0;
+        }
 
         // LLM에 넘길 이전 대화 쌍 수. 늘리면 이어짐은 좋아지지만 입력 토큰·429 위험이 커진다
         private const int LlmHistoryPairs = 6;
@@ -300,6 +303,10 @@ namespace MySecondWorld.AI
         private static readonly Regex RecommendTag = new(@"\[\[추천:(\d+)\]\]");
         // max_tokens에 잘려 닫히지 않은 태그("[[추천:3" 등)가 본문에 남지 않게 하는 용도
         private static readonly Regex BrokenTag = new(@"\[\[[^\]]*$");
+        // [공용] 추천 태그([[추천:번호]])와 잘린 태그를 지운 본문 — 화면 표시·완결 판정은 태그 없는 글로 한다
+        public static string StripRecommendTag(string text) =>
+            string.IsNullOrEmpty(text) ? text : BrokenTag.Replace(RecommendTag.Replace(text, ""), "").Trim();
+
 
 
         // LLM 원문: "...추천해요! [[추천:3]]"
@@ -317,7 +324,7 @@ namespace MySecondWorld.AI
         private static int ExtractRecommend(string text, int count, out string clean)
         { 
             var m = RecommendTag.Match(text);
-            clean = BrokenTag.Replace(RecommendTag.Replace(text, ""), "").Trim();
+            clean = StripRecommendTag(text);
             if (!m.Success) return -1;
             if (!int.TryParse(m.Groups[1].Value, out int n)) return -1; // 너무 큰 수 방어
             return n >= 1 && n <= count ? n - 1 : -1;
@@ -346,13 +353,13 @@ namespace MySecondWorld.AI
 
         // LLM 스트리밍 응답 생성(문장 단위 TTS 발행 포함) 및 추천 상품 판별 — 팩트 추출은 호출부에서 별도 비동기 실행
         // sessionKey: TTS 이벤트 라우팅용(SessionKey). 영구 저장은 이 메서드 내에서도 항상 UniqueId를 쓴다.
-        private async UniTask<(string text, EquipmentItem recommended)> GenerateResponseAsync(
+        private async UniTask<(string text, EquipmentItem recommended, string historyText)> GenerateResponseAsync(
             string userInput, string sessionKey, CancellationToken ct = default)
         {
             if (_llmService == null || !_llmService.IsReady)
             {
                 Debug.LogWarning("[NPCBrain] LLM 서비스가 아직 준비되지 않았습니다.");
-                return (string.Empty, null);
+                return (string.Empty, null, string.Empty);
             }
 
             float t0 = Time.realtimeSinceStartup;
@@ -441,20 +448,25 @@ namespace MySecondWorld.AI
             Debug.Log($"[{_llmService.GetType().Name}] 추론 시간: {Time.realtimeSinceStartup - t0:F2}s");
 
             if (this == null)
-                return (string.Empty, null);
+                return (string.Empty, null, string.Empty);
 
             _memory?.IncrementConversationCount();
 
             // 태그 있고 번호 정상 (예: [[추천:3]]) → pick = 2
             // 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문
             int pick = ExtractRecommend(response ?? "", listAtRequest.Count, out string clean);
+            
             // pick == -1 일 때(태그가 없으면) → FindMentionedItem로 분기하여, 본문에서 '아이템 이름'으로 추천템을 찾는다.
             if (pick < 0) 
                 pick = FindMentionedItem(clean, listAtRequest);
+
             // 유저 질문에 상점/추천 의도가 없으면 추천 카드를 띄우지 않는다
             if (!_rules.HasShopIntent(userInput)) pick = -1;
 
-            return (clean, pick >= 0 ? listAtRequest[pick] : null);   // 번호 → 아이템으로 바꿔서 돌려줌
+            // 이력에는 정상 태그를 붙여 둔다 — 모델이 이전 답을 보고 '추천하면 태그를 붙인다'를 따라 하게
+            // (모델이 태그를 빼먹었어도 이름으로 찾았으면 올바른 번호로 붙여 둔다)
+            string historyText = pick >= 0 ? $"{clean} [[추천:{pick + 1}]]" : clean;
+            return (clean, pick >= 0 ? listAtRequest[pick] : null, historyText);   // 번호 → 아이템으로 바꿔서 돌려줌
         }
         #endregion
 

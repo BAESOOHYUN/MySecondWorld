@@ -583,7 +583,7 @@ namespace MySecondWorld.UI
                 if (!string.IsNullOrEmpty(entry.npcText) && _npcBubblePrefab != null)
                 {
                     var npcGo = Instantiate(_npcBubblePrefab, _chatContent);
-                    npcGo.GetComponent<ChatBubble>()?.SetText(entry.npcText);
+                    npcGo.GetComponent<ChatBubble>()?.SetText(NPCBrain.StripRecommendTag(entry.npcText));
                 }
             }
 
