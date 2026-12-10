@@ -24,6 +24,7 @@ namespace MySecondWorld.Combat
         private static readonly int DeadPoseTrigger = Animator.StringToHash("DeadPoseTrigger");
         private static readonly int DeathState = Animator.StringToHash("Death");
         private static readonly int MoveBlendTreeState = Animator.StringToHash("MoveBlendTree");
+        private static readonly int SpeedParam = Animator.StringToHash("Speed");
         #endregion
 
         // 인스펙터에서 비워 둔 참조를 채운다
@@ -174,6 +175,14 @@ namespace MySecondWorld.Combat
             _animator.Update(0f);
         }
 
+        // 애니메이터에 이 이름의 float 파라미터가 있는지 (없는 파라미터를 읽으면 경고가 뜬다)
+        private bool HasFloatParameter(int hash)
+        {
+            foreach (AnimatorControllerParameter p in _animator.parameters)
+                if (p.nameHash == hash && p.type == AnimatorControllerParameterType.Float) return true;
+            return false;
+        }
+
         // [내 화면만] 초상화 촬영용: 누워 있어도 찍는 순간만 선 자세로 계산해 render를 부르고, 원래 자세로 되돌린다
         // 계산 → 촬영 → 복귀가 이 함수 안에서 끝나므로 메인 카메라에는 선 자세가 한 번도 안 그려진다
         // NetworkAnimator는 FixedUpdate에서 모션 변화를 검사하는데, 그때는 이미 원래 모션이라 다른 화면에 안 퍼진다
@@ -190,10 +199,33 @@ namespace MySecondWorld.Combat
             // 지금 모션과 그 모션의 몇 % 지점인지 기억
             AnimatorStateInfo before = _animator.GetCurrentAnimatorStateInfo(0);
 
+            // 기본 레이어(0번) 위의 레이어(예: 활 조준 상체)는 찍는 동안 끈다
+            // — 몸통·고개가 돌아가 얼굴이 비뚤게 찍히는 버그 때문에 추가 
+            float[] weights = new float[_animator.layerCount];
+            for (int i = 1; i < weights.Length; i++)
+            {
+                weights[i] = _animator.GetLayerWeight(i);
+                _animator.SetLayerWeight(i, 0f);
+            }
+            // 움직이는 중이면 MoveBlendTree가 달리기 자세(앞으로 숙임)가 된다 → 찍는 동안 속도 0
+            bool hasSpeed = HasFloatParameter(SpeedParam);
+            float speed = hasSpeed ? _animator.GetFloat(SpeedParam) : 0f;
+            if (hasSpeed) _animator.SetFloat(SpeedParam, 0f);
+
             // 선 자세로 바꾸고 바로 계산 (Update(0f): 시간은 안 흐르고 자세만 계산, T포즈 때 쓴 방법)
             _animator.Play(MoveBlendTreeState, 0, 0f);
             _animator.Update(0f);
             render();
+
+            // 레이어 가중치, 원래 모션의 같은 지점 순서로 되돌리고 다시 계산
+            for (int i = 1; i < weights.Length; i++)
+                _animator.SetLayerWeight(i, weights[i]);
+            _animator.Play(before.fullPathHash, 0, before.normalizedTime);
+            _animator.Update(0f);
+
+            // 스피드를 다시 되돌림
+            if (hasSpeed) _animator.SetFloat(SpeedParam, speed);
+
             // 원래 모션의 같은 지점으로 되돌리고 다시 계산
             _animator.Play(before.fullPathHash, 0, before.normalizedTime);
             _animator.Update(0f);
