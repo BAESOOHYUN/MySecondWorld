@@ -486,6 +486,22 @@ namespace MySecondWorld.Network
                 return;
             conn.Send(new AdditiveSceneMessage { sceneName = sceneName, load = false }); // 클라 처리: ClientSceneSyncService.OnAdditiveSceneMessage → UnloadAdditiveScene
             session.loadedScenes.Remove(sceneName);
+            ForgetBundleLabelIfUnused(session, sceneName);   // 지운 다음에 검사해야 방금 내린 씬이 빠진 상태로 판정된다
+        }
+
+        // 플레이어가 그 라벨의 씬을 전부 내렸으면 '보낸 라벨' 목록에서 지운다.
+        // 클라 UnloadAdditiveScene도 같은 조건에서 ReleaseLabel을 하므로, 다시 돌아올 때 번들 메시지를 새로 보내 양쪽 카운트를 맞춘다.
+        private void ForgetBundleLabelIfUnused(PlayerSession session, string sceneName)
+        {
+            var label = _manager.zones.FirstOrDefault(z => z.sceneName == sceneName)?.ZoneAssetLabel?.labelString;
+            if (string.IsNullOrEmpty(label)) return;
+
+            bool anyRemaining = _manager.zones
+                .Where(z => z.ZoneAssetLabel?.labelString == label)
+                .Any(z => session.loadedScenes.Contains(z.sceneName));   // 같은 라벨 씬이 아직 로드돼 있나
+
+            if (!anyRemaining)
+                session.sentBundleLabels.Remove(label);
         }
 
         #endregion
