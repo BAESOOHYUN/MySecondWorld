@@ -68,7 +68,15 @@ namespace MySecondWorld.Combat.Player
             {
                 _selectedState = state;
                 _selectedState.Died += ClearSelection;   // 죽는 즉시 자동 해제
+                MonsterHealth.ClientDespawned += HandleMonsterDespawned;
             }
+        }
+
+        // 선택한 몬스터가 죽지 않고 사라지면(방 닫힘·시야 밖) 선택을 푼다
+        // 풀 재사용으로 같은 오브젝트가 다른 몬스터로 다시 나와도 선택이 옮겨붙지 않게
+        private void HandleMonsterDespawned(MonsterHealth despawned)
+        {
+            if (despawned == _selectedState) ClearSelection();
         }
 
         private void ClearSelection()
@@ -76,6 +84,7 @@ namespace MySecondWorld.Combat.Player
             if (_selectedState != null)
             {
                 _selectedState.Died -= ClearSelection;
+                MonsterHealth.ClientDespawned -= HandleMonsterDespawned;
                 _selectedState = null;
             }
 

@@ -15,6 +15,8 @@ using Cleverous.VaultInventory;
 using MySecondWorld.Save;
 using MySecondWorld.Bundle;
 using MySecondWorld.Customization;
+using MySecondWorld.Combat.Monster;
+
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -94,6 +96,7 @@ namespace MySecondWorld.Network
         private ServerZoneService _zoneService;
         private ClientSceneSyncService _clientSyncService;
         private ClientBundleSyncService _clientBundleService;
+        private ClientMonsterPool _clientMonsterPool;   // 원격 클라의 몬스터 재사용 풀 (Host에선 안 만든다)
         private AddressableLabelLoader _zoneLoader;
         private SaveManager _saveManager;
         private IUIManager _uiManager;
@@ -433,6 +436,14 @@ namespace MySecondWorld.Network
             _clientSyncService = new ClientSceneSyncService(this, _zoneLoader);
             _clientBundleService = new ClientBundleSyncService(_zoneLoader, _progressSub, _progressPub, _uiManager);
 
+            // Host는 서버 오브젝트를 같이 써서 클라 스폰 핸들러가 불리지 않는다 → 원격 클라만
+            if (!NetworkServer.active)
+            {
+                _clientMonsterPool?.Dispose();
+                _clientMonsterPool = new ClientMonsterPool();
+                _clientMonsterPool.RegisterSpawnHandlers(spawnPrefabs);
+            }
+
             // 왜 바닥 드롭 아이템(FloorItem) 관련 핸들러는 없는가?
             // 바닥 드롭 아이템(FloorItem.prefab)은 NetworkFloorItem이 프리팹에 이미 붙어있어
             // Registered Spawnable Prefabs 리스트에만 넣으면 NetworkManager 기본 로직이 알아서 등록해준다 — 커스텀 스폰 핸들러 불필요.
@@ -454,6 +465,14 @@ namespace MySecondWorld.Network
                 _npcMemoryLoopRunning = true;
                 NpcMemoryRetryLoop(destroyCancellationToken).Forget();
             }
+        }
+
+        // [클라 종료] 몬스터 풀을 비운다. 직후 Mirror가 남은 몬스터를 반납하면 풀이 Destroy로 처리한다
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            _clientMonsterPool?.Dispose();
+            _clientMonsterPool = null;
         }
 
         public override void OnClientConnect()
