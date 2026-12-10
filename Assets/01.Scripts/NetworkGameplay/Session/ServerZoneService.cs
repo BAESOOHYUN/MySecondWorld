@@ -122,8 +122,7 @@ namespace MySecondWorld.Network
                                     continue;
 
                                 bool inside = trigger.Bounds.Contains(playerPos);
-
-                                if (trigger.Portal == session.Value.lastUsedPortal)
+                                if (IsSamePortal(trigger.Portal, session.Value.lastUsedPortal))
                                 {
                                     // 방금 이 포탈을 타고 온 경우 — 범위를 벗어난 적이 있어야만 재탑승 허용
                                     if (!inside)
@@ -160,6 +159,11 @@ namespace MySecondWorld.Network
         // currentScene이 유일한 원본이므로 월드를 세션에 따로 저장하지 않는다(두 값이 어긋날 일 없게).
         private string WorldOf(string sceneName) =>
             _manager.zones.FirstOrDefault(z => z.sceneName == sceneName)?.WorldId;
+
+        // 두 포탈이 같은 포탈 에셋인지 판정한다.
+        // Addressables가 씬 번들마다 SO를 복제하므로 참조(==) 대신 에셋 이름으로 비교한다.
+        private static bool IsSamePortal(ZonePortalSO a, ZonePortalSO b) =>
+            a != null && b != null && a.name == b.name;
 
         // [S-Loop-1] 지면 존재 여부 판정 — 존 안이어도 지형이 아직 안 떠 있으면 허공일 수 있음
         public bool CheckGrounded(KeyValuePair<int, PlayerSession> session, NetworkConnectionToClient conn)
@@ -500,7 +504,8 @@ namespace MySecondWorld.Network
             string currentWorld = WorldOf(session.currentScene) ?? WorldOf(_manager.defaultSubScene);
             if (currentWorld != sourceZone.WorldId) return; // 이미 전환됨 — 반대쪽 트리거가 먼저 처리함
 
-            var targetZone = portal.zoneA == sourceZone ? portal.zoneB : portal.zoneA;
+            // 출발 존의 반대편이 목적지 — SO 참조 대신 씬 경로 문자열로 비교(번들 복제 대비)
+            var targetZone = portal.zoneA.sceneName == sourceZone.sceneName ? portal.zoneB : portal.zoneA;
 
             // 이 포탈을 지금 탄다 — 재진입 판정용 상태 기록
             session.lastUsedPortal = portal;
