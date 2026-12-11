@@ -619,7 +619,7 @@ namespace MySecondWorld.Combat.EditorTools
                 float local = _t - v.Start;
                 if (local < 0f || local >= v.Clip.Duration) continue;
                 bool fresh = !_spawned.ContainsKey(v.Key);
-                var instance = Place(v.Key, v.Clip.Prefab, v.Position, CasterRotationAt(v.Start));
+                var instance = Place(v.Key, v.Clip.Prefab, v.Position, v.Clip.RotationFor(CasterRotationAt(v.Start)));
                 if (fresh) v.Clip.ApplyLook(instance);
                 foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>())
                     ps.Simulate(local, false, true, true);

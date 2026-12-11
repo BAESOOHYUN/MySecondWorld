@@ -31,6 +31,9 @@ namespace MySecondWorld.Combat
         private bool _stopAtHomingTarget;
         private float _lifetime;
         private float _elapsed;
+        private float _arcHeight;          // 0이면 직선 비행
+        private Vector3 _arcOrigin;
+        private Vector3 _arcDestination;
 
         private bool _isFlying; // Launch() 전(노킹 대기)이나 결과 확정 후에는 false
         private bool _resolved; // 결과 확정 1회 보장 — 중복 반납/중복 통지 차단
@@ -67,6 +70,24 @@ namespace MySecondWorld.Combat
         private void Update()
         {
             if (!_isFlying) return;
+
+            // 곡선 비행: 이번 프레임에 갈 곡선 위 지점으로 방향·거리를 정하고, 아래 판정·이동은 직선과 똑같이 한다
+            if (_arcHeight > 0f)
+            {
+                float k = Mathf.Clamp01((_elapsed + Time.deltaTime) / _lifetime);
+                var next = ArcPoint(k);
+                var delta = next - transform.position;
+                if (delta.sqrMagnitude > 0.000001f)
+                {
+                    _direction = delta.normalized;
+                    transform.rotation = Quaternion.LookRotation(_direction);
+                }
+                if (_mode == ProjectileMode.Authoritative && TrySweep(delta.magnitude)) return;
+                transform.position = next;
+                _elapsed += Time.deltaTime;
+                if (_elapsed >= _lifetime) Resolve(null); // 목적지(땅)에 닿음
+                return;
+            }
 
             // 유도 — 게이지가 찬 만큼 매 프레임 대상 쪽으로 방향을 꺾는다. 아래 판정(TrySweep)과 달리 모드를 가리지 않는다:
             // 권위 화살의 궤적은 물론, 내 로컬 미리보기 화살도 같이 꺾어야 눈에 보이는 궤적이 실제 명중과 비슷해진다.
@@ -154,6 +175,9 @@ namespace MySecondWorld.Combat
             _resolved = false;
             _onResolved = request.OnResolved;
             _owner = request.Owner;
+            _arcHeight = request.ArcHeight;
+            _arcOrigin = request.Origin;
+            _arcDestination = request.ArcDestination;
 
             _completionSource = new UniTaskCompletionSource<IDamageable>();
 
@@ -215,6 +239,10 @@ namespace MySecondWorld.Combat
             var center = monsterState != null ? monsterState.BodyCenterWorld : _homingTarget.position + Vector3.up * 1.0f;
             return (center - _tip.position).sqrMagnitude <= (step + 0.5f) * (step + 0.5f);
         }
+
+        // 곡선 위 지점 (k: 0 = 출발, 1 = 도착). 직선 위에 포물선 높이를 더한다
+        private Vector3 ArcPoint(float k) =>
+            Vector3.Lerp(_arcOrigin, _arcDestination, k) + Vector3.up * (4f * _arcHeight * k * (1f - k));
 
         private static bool IsInMask(LayerMask mask, int layer) => (mask.value & (1 << layer)) != 0;
 

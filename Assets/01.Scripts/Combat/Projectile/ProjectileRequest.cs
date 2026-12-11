@@ -43,5 +43,10 @@ namespace MySecondWorld.Combat
         // (2026-12-11 전투 개편 소환 클립) 보여주기 화살이 유도 대상의 몸에 닿으면 그 자리에서 사라진다.
         // 보여주기 화살은 판정을 안 해서(클라에 몬스터 몸 콜라이더가 없음) 이게 없으면 대상을 뚫고 수명까지 날아간다. 기본 false = 예전 동작
         public bool StopAtHomingTarget;
+
+        // (2026-12-11 캐스터 화염구) 0보다 크면 직선 대신 위로 곡선을 그리며 ArcDestination까지 날아간다(최고점 = 이 높이 m).
+        // 걸리는 시간은 MaxLifetime — 그 순간 목적지에 닿고 끝난다. 곡선일 땐 유도를 안 쓴다
+        public float ArcHeight;
+        public Vector3 ArcDestination;
     }
 }

@@ -254,6 +254,11 @@ namespace MySecondWorld.Combat.EditorTools
                 box.Add(BuildProjectileClipEditor(element));
                 return box;
             }
+            if (clip is LingerClip linger)
+            {
+                box.Add(BuildLingerClipEditor(element, linger));
+                return box;
+            }
 
             element.isExpanded = true;
             var field = new PropertyField(element, "상세");
@@ -290,13 +295,33 @@ namespace MySecondWorld.Combat.EditorTools
                 return root;
             }
 
-            var onHit = element.FindPropertyRelative("_onHit");
+            AddNestedClipList(root, element.FindPropertyRelative("_onHit"), "타격 시 타임라인 (시각은 맞은 순간 기준)", "+ 타격 시 클립 추가",
+                "비어 있음 — 맞아도 아무 일도 안 일어난다");
+            return root;
+        }
+
+        // 남는 효과 클립 (2026-12-11 3-③) — 시작 시간 + '따로 도는 타임라인' 목록
+        private VisualElement BuildLingerClipEditor(SerializedProperty element, LingerClip linger)
+        {
+            var root = new VisualElement();
+            var start = new PropertyField(element.FindPropertyRelative("_startTime"), "시작 시간(초)");
+            start.Bind(_so);
+            root.Add(start);
+            root.Add(new HelpBox($"시전자가 다음 행동을 해도 끝까지 이어집니다 (지금 {linger.LingerLength:0.##}초). 위치는 조준 지점(폭심지) 기준. 장판 반복 피해·회오리·운석에 씁니다.", HelpBoxMessageType.Info));
+            AddNestedClipList(root, element.FindPropertyRelative("_timeline"), "따로 도는 타임라인 (시각은 이 클립 시작 기준)", "+ 클립 추가",
+                "비어 있음 — 아무 일도 안 일어난다");
+            return root;
+        }
+
+        // 클립 안의 클립 목록([SerializeReference] 목록)을 그린다: 제목 + [추가] 버튼 + 항목마다 [삭제]와 상세 칸
+        private void AddNestedClipList(VisualElement root, SerializedProperty onHit, string title, string addText, string emptyText)
+        {
             var header = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 8 } };
-            header.Add(new Label("타격 시 타임라인 (시각은 맞은 순간 기준)") { style = { unityFontStyleAndWeight = FontStyle.Bold } });
-            header.Add(new Button(() => ShowAddOnHitMenu(onHit)) { text = "+ 타격 시 클립 추가" });
+            header.Add(new Label(title) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
+            header.Add(new Button(() => ShowAddOnHitMenu(onHit)) { text = addText });
             root.Add(header);
 
-            if (onHit.arraySize == 0) root.Add(new Label("비어 있음 — 맞아도 아무 일도 안 일어난다") { style = { opacity = 0.6f } });
+            if (onHit.arraySize == 0) root.Add(new Label(emptyText) { style = { opacity = 0.6f } });
             for (int i = 0; i < onHit.arraySize; i++)
             {
                 int captured = i;
@@ -319,14 +344,13 @@ namespace MySecondWorld.Combat.EditorTools
                 row.Add(field);
                 root.Add(row);
             }
-            return root;
         }
 
         // 쏘는 방식과 상관없이 보이는 소환체 칸 (프리팹·속도·시작 시간·쏘는 방식)
         private static bool IsSharedProjectileField(string name) =>
             name is "_startTime" or "_launch" or "_prefab" or "_speed";
 
-        // '타격 시 타임라인'에 넣을 클립 종류를 고르는 메뉴. 고르면 새 인스턴스를 만들어 끝에 붙인다
+        // 클립 안 목록('타격 시 타임라인'·'따로 도는 타임라인')에 넣을 클립 종류를 고르는 메뉴. 고르면 새 인스턴스를 만들어 끝에 붙인다
         private void ShowAddOnHitMenu(SerializedProperty onHit)
         {
             var menu = new GenericMenu();

@@ -249,6 +249,12 @@ namespace MySecondWorld.Combat
             return true;
         }
 
+        // [주인 클라] 행동 번호 index로 기억해 둔 선입력을 버린다 — '누르는 동안 반복' 키를 뗐을 때, 뗀 뒤에 한 발 더 나가지 않게 (2026-12-11 캐스터 연사)
+        public void CancelBufferedRequest(int index)
+        {
+            if (_bufferedIndex == index) _bufferedIndex = -1;
+        }
+
         // [주인 클라] 행동 번호 index의 힘을 모으기 시작한다 (모으기 행동만). 지금 시작할 수 없으면 false — 입력 쪽이 다음 프레임에 다시 부른다
         public bool TryBeginCharge(int index)
         {
@@ -647,24 +653,33 @@ namespace MySecondWorld.Combat
         #endregion
 
         // [서버] 소환체가 맞았다 → 모든 화면에서 그 소환체 클립의 '타격 시 타임라인' 연출(VFX·SFX)을 맞은 자리에 재생한다 (2026-12-11 F3).
-        // 각 화면 화살은 몬스터 콜라이더가 없어 스스로 맞았는지 모르므로, 맞은 지점은 서버가 알려 준다
+        // 각 화면 화살은 몬스터 콜라이더가 없어 스스로 맞았는지 모르므로, 맞은 지점은 서버가 알려 준다.
+        // next: 튕겨 갈 다음 적(연쇄 번개, 없으면 null) — 각 화면이 맞은 자리에서 그 적에게 날아가는 물체를 보여준다
         [Server]
-        public void ServerShowOnHit(ProjectileClip clip, Vector3 hitPoint, Transform target)
+        public void ServerShowOnHit(ProjectileClip clip, Vector3 hitPoint, Transform target, Transform next = null)
         {
             if (!TryLocateClip(clip, out int index, out int step, out int clipIndex)) return;
-            var id = target != null ? target.GetComponentInParent<NetworkIdentity>() : null;
-            RpcShowOnHit(index, step, clipIndex, hitPoint, id != null ? id.netId : 0);
+            RpcShowOnHit(index, step, clipIndex, hitPoint, NetIdOf(target), NetIdOf(next));
+        }
+
+        // 대상의 네트워크 번호 (없으면 0)
+        private static uint NetIdOf(Transform t)
+        {
+            var id = t != null ? t.GetComponentInParent<NetworkIdentity>() : null;
+            return id != null ? id.netId : 0;
         }
 
         // [각 화면] 행동 index·단계 step 스킬의 clipIndex번째 소환체 클립에서 '타격 시 타임라인' 연출만 맞은 자리에 재생한다
         [ClientRpc]
-        private void RpcShowOnHit(int index, int step, int clipIndex, Vector3 hitPoint, uint targetId)
+        private void RpcShowOnHit(int index, int step, int clipIndex, Vector3 hitPoint, uint targetId, uint nextId)
         {
             if (_profile == null || !_profile.TryGetAction(index, out var entry)) return;
             var skill = entry.GetStep(step);
             if (skill == null || clipIndex < 0 || clipIndex >= skill.Timeline.Count || skill.Timeline[clipIndex] is not ProjectileClip clip) return;
-            var target = targetId != 0 && NetworkClient.spawned.TryGetValue(targetId, out var identity) ? identity.transform : null;
+            var target = FindClientTarget(targetId);
             PlayOnHitCosmetic(clip, BuildCosmeticContext(hitPoint, target, clip.SweepRadius)).Forget();
+            var next = FindClientTarget(nextId);
+            if (next != null) clip.ShowBounce(gameObject, hitPoint, next);
         }
 
         // 타격 시 타임라인의 연출 클립을 재생한다 (끊김 없음 — 맞은 뒤의 일이라 시전자 행동과 무관)

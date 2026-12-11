@@ -38,6 +38,10 @@ namespace MySecondWorld.Combat
         [Min(0f)] [SerializeField] private float _homingTurnRate = 120f;
         [FieldLabel("좌우 각도(도)")] [Tooltip("겨눈 방향에서 좌우로 틀 각도(도, +는 오른쪽). 같은 시각에 각도만 다른 클립 여러 개 = 부채꼴 다발 사격 (2026-12-11 3단계)")]
         [SerializeField] private float _yawOffset;
+        [FieldLabel("곡선 높이(m)")] [Tooltip("0 = 직선. 0보다 크면 위로 곡선을 그리며 타겟 발밑(없으면 조준 지점)으로 떨어진다 — 묵직한 화염구 (2026-12-11). 걸리는 시간 = 거리 ÷ 속도")]
+        [Min(0f)] [SerializeField] private float _arcHeight;
+        [FieldLabel("빗나가도 터지기")] [Tooltip("켜면 아무도 못 맞히고 땅·벽에 닿거나 시간이 다 돼도 그 자리에서 '타격 시 타임라인'을 실행한다 (폭발 마법)")]
+        [SerializeField] private bool _explodeOnMiss;
         [FieldLabel("막히는 레이어")] [Tooltip("막히는 레이어 (벽·지형). 맞으면 피해 없이 사라진다")]
         [SerializeField] private LayerMask _blockMask;
 
@@ -54,6 +58,14 @@ namespace MySecondWorld.Combat
         [FieldLabel("기울기(m)")] [Tooltip("기울기(m). 출발점을 이만큼 시전자 쪽으로 당겨 비스듬히 꽂히게 한다")]
         [Min(0f)] [SerializeField] private float _skySlant = 2f;
 
+        [FieldLabel("튕기는 횟수")] [Header("튕기기 (연쇄 번개) — 앞으로 쏘기 전용")]
+        [Tooltip("맞은 뒤 가까운 다른 적에게 다시 날아가는 횟수. 0 = 안 튕김 (2026-12-11 결정 S3-27)")]
+        [Min(0)] [SerializeField] private int _bounceCount;
+        [FieldLabel("튕기는 거리(m)")] [Tooltip("맞은 자리에서 이 거리 안의, 아직 안 맞은 가장 가까운 적에게 튕긴다")]
+        [Min(0.5f)] [SerializeField] private float _bounceRange = 6f;
+        [FieldLabel("튕길 때마다 피해 배율")] [Tooltip("튕길 때마다 공격력에 곱한다 (0.8 = 80%씩 약해짐)")]
+        [Range(0.1f, 1f)] [SerializeField] private float _bounceFalloff = 0.8f;
+
         public override bool RunsOnBothSides => true;
         public override float Duration => _launch == ProjectileLaunch.FromSky ? _skyDuration : 0f;
 
@@ -69,6 +81,9 @@ namespace MySecondWorld.Combat
         public float SkyDuration => _skyDuration;
         public float SkyHeight => _skyHeight;
         public float SkySlant => _skySlant;
+        public int BounceCount => _bounceCount;
+        public float ArcHeight => _arcHeight;
+        public float BounceRange => _bounceRange;
         // 타격 시 타임라인 (각 화면이 연출만 골라 재생할 때 읽는다)
         public IReadOnlyList<SkillClip> OnHit => _onHit;
         // 판정 굵기 — 타격 시 연출의 폭심지 반경으로도 쓴다
@@ -89,7 +104,8 @@ namespace MySecondWorld.Combat
 
             var caster = ctx.Caster.transform;
             var origin = caster.position + caster.rotation * _spawnOffset;
-            var direction = AimPoint(ctx, origin) - origin;
+            var arcDestination = _arcHeight > 0f ? GroundPoint(ctx) : Vector3.zero;
+            var direction = (_arcHeight > 0f ? arcDestination : AimPoint(ctx, origin)) - origin;
             if (direction.sqrMagnitude < 0.0001f) direction = caster.forward;
             if (_yawOffset != 0f) direction = Quaternion.Euler(0f, _yawOffset, 0f) * direction;
 
@@ -108,19 +124,81 @@ namespace MySecondWorld.Combat
                 HomingTurnRateDegPerSec = _homingTurnRate,
                 StopAtHomingTarget = !ctx.IsJudge,
             };
+            if (_arcHeight > 0f)
+            {
+                request.ArcHeight = _arcHeight;
+                request.ArcDestination = arcDestination;
+                request.MaxLifetime = Mathf.Max(0.1f, (arcDestination - origin).magnitude / _speed); // 그 순간 땅에 닿는다
+                request.HomingTarget = null;
+            }
             var projectile = ProjectileLauncher.Launch(request, ctx.Caster.scene);
             if (ctx.IsJudge && projectile != null && _onHit.Count > 0)
-                RunOnHitWhenResolved(projectile, ctx).Forget();
+                RunOnHitWhenResolved(projectile, ctx, ctx.Power, _bounceCount, new HashSet<IDamageable>()).Forget();
+        }
+
+        // [각 화면] 서버가 알려 준 튕김을 보여주기만 한다 (호스트는 서버 화살이 이미 보여서 건너뛴다)
+        public void ShowBounce(GameObject caster, Vector3 from, Transform next)
+        {
+            if (_prefab == null || caster == null || next == null || NetworkServer.active) return;
+            ProjectileLauncher.Launch(BounceRequest(caster, from, next, 0, false), caster.scene);
+        }
+
+        // 튕겨 나가는 물체의 발사 정보: from에서 next의 몸 중심으로, 강하게 유도해서 반드시 닿게
+        private ProjectileRequest BounceRequest(GameObject caster, Vector3 from, Transform next, LayerMask hitMask, bool judge)
+        {
+            var travel = BodyCenter(next) - from;
+            return new ProjectileRequest
+            {
+                Prefab = _prefab,
+                Origin = from,
+                Direction = travel.sqrMagnitude > 0.0001f ? travel.normalized : caster.transform.forward,
+                Speed = _speed,
+                SweepRadius = _sweepRadius,
+                MaxLifetime = travel.magnitude / _speed + 0.5f,
+                HitMask = judge ? hitMask : (LayerMask)0,
+                BlockMask = _blockMask,
+                Owner = caster,
+                HomingTarget = next,
+                HomingTurnRateDegPerSec = 720f,
+                StopAtHomingTarget = !judge,
+            };
+        }
+
+        // [서버] from에서 튕길 거리 안의, 이번 사슬에서 아직 안 맞은 가장 가까운 적 (없으면 null)
+        private Transform FindBounceTarget(SkillContext ctx, Vector3 from, HashSet<IDamageable> hit)
+        {
+            Transform best = null;
+            float bestSqr = float.MaxValue;
+            foreach (var d in SphereAttackResolver.QueryCandidates(ctx.Caster, from, _bounceRange, ctx.TargetLayers))
+            {
+                if (hit.Contains(d) || d is not Component c) continue;
+                if (!MySecondWorld.Network.MatchScope.Same(ctx.Caster, c.gameObject)) continue;
+                float sqr = (c.transform.position - from).sqrMagnitude;
+                if (sqr < bestSqr) { bestSqr = sqr; best = c.transform; }
+            }
+            return best;
+        }
+
+        // 몸 중심 (몬스터는 몸 중심 값, 그 밖엔 발밑에서 1m 위)
+        private static Vector3 BodyCenter(Transform t)
+        {
+            var monster = t.GetComponentInParent<Monster.MonsterHealth>();
+            return monster != null ? monster.BodyCenterWorld : t.position + Vector3.up * 1.0f;
+        }
+
+        // 곡선으로 떨어질 땅 지점: 타겟 발밑, 없으면 조준 지점, 그것도 없으면 앞쪽 10m (높이는 시전자 발밑)
+        private static Vector3 GroundPoint(SkillContext ctx)
+        {
+            var caster = ctx.Caster.transform;
+            var point = ctx.Target != null ? ctx.Target.position : ctx.Epicenter ?? caster.position + caster.forward * 10f;
+            if (ctx.Target == null) point.y = caster.position.y;
+            return point;
         }
 
         // 겨눌 곳: 타겟이 있으면 몸 중심, 없으면 조준 지점을 출발 높이로 (없으면 앞쪽 10m)
         private static Vector3 AimPoint(SkillContext ctx, Vector3 origin)
         {
-            if (ctx.Target != null)
-            {
-                var monster = ctx.Target.GetComponentInParent<Monster.MonsterHealth>();
-                return monster != null ? monster.BodyCenterWorld : ctx.Target.position + Vector3.up * 1.0f;
-            }
+            if (ctx.Target != null) return BodyCenter(ctx.Target);
             var point = ctx.Epicenter ?? origin + ctx.Caster.transform.forward * 10f;
             point.y = origin.y;
             return point;
@@ -137,7 +215,7 @@ namespace MySecondWorld.Combat
             for (int i = 0; i < _skyCount; i++)
             {
                 if (caster == null) return;
-                var p = UnityEngine.Random.insideUnitCircle * radius;
+                var p = _skyCount == 1 ? Vector2.zero : UnityEngine.Random.insideUnitCircle * radius; // 하나면 한가운데 (운석)
                 var landing = center + new Vector3(p.x, 0f, p.y);
                 var origin = landing + Vector3.up * _skyHeight + back;
                 var travel = landing - origin;
@@ -156,14 +234,35 @@ namespace MySecondWorld.Combat
             }
         }
 
-        // [서버] 화살이 맞거나 사라질 때까지 기다렸다가, 맞았으면 그 대상에게 _onHit 타임라인을 돌린다
-        private async UniTaskVoid RunOnHitWhenResolved(Projectile projectile, SkillContext ctx)
+        // [서버] 화살이 맞거나 사라질 때까지 기다렸다가, 맞았으면 그 대상에게 _onHit 타임라인을 돌린다.
+        // 튕길 횟수가 남았으면 가까운 다른 적에게 다시 쏜다 (power: 이번 물체의 공격력, hit: 이번 사슬에서 이미 맞은 대상)
+        private async UniTaskVoid RunOnHitWhenResolved(Projectile projectile, SkillContext ctx, float power, int bouncesLeft, HashSet<IDamageable> hit)
         {
             var target = await projectile.HitTask;
-            if (target == null) return;
+            if (ctx.Caster == null || projectile == null) return;
+            if (target == null)
+            {
+                if (_explodeOnMiss) RunOnHit(ctx, null, projectile.LastHitPoint, power, null).Forget(); // 땅·벽에 닿은 자리에서 터진다
+                return;
+            }
+            if (!hit.Add(target)) return; // 튕겨 가다 이미 맞은 적에 걸렸으면 사슬이 끝난다 (같은 적 두 번 안 맞음)
             var hitPoint = projectile.LastHitPoint; // 반납 전에 동기적으로 이어져서 아직 맞은 지점이다
 
-            var hitCtx = new SkillContext(ctx.Caster, new[] { target }, ctx.Power, null, ctx.CasterAnimator)
+            var next = bouncesLeft > 0 ? FindBounceTarget(ctx, hitPoint, hit) : null;
+            if (next != null)
+            {
+                var bounced = ProjectileLauncher.Launch(BounceRequest(ctx.Caster, hitPoint, next, ctx.TargetLayers, true), ctx.Caster.scene);
+                if (bounced != null)
+                    RunOnHitWhenResolved(bounced, ctx, power * _bounceFalloff, bouncesLeft - 1, hit).Forget();
+            }
+
+            RunOnHit(ctx, target, hitPoint, power, next).Forget();
+        }
+
+        // [서버] 맞은 자리(target: 맞은 대상, 빗나가 터질 땐 null)에서 _onHit 타임라인을 돌리고, 모든 화면에 연출을 알린다
+        private async UniTaskVoid RunOnHit(SkillContext ctx, IDamageable target, Vector3 hitPoint, float power, Transform next)
+        {
+            var hitCtx = new SkillContext(ctx.Caster, target != null ? new[] { target } : Array.Empty<IDamageable>(), power, null, ctx.CasterAnimator)
             {
                 Target = target is Component c ? c.transform : null,
                 TargetLayers = ctx.TargetLayers,
@@ -172,7 +271,7 @@ namespace MySecondWorld.Combat
             hitCtx.SetEpicenter(hitPoint, _sweepRadius);
             // 연출(VFX·SFX)은 모든 화면에 맞은 자리를 알려 각자 재생 (판정 타임라인은 연출을 건너뛴다, F3)
             var runner = ctx.Caster != null ? ctx.Caster.GetComponent<ActionRunner>() : null;
-            if (runner != null) runner.ServerShowOnHit(this, hitPoint, hitCtx.Target);
+            if (runner != null) runner.ServerShowOnHit(this, hitPoint, hitCtx.Target, next);
             try { await SkillTimelinePlayer.Play(_onHit, hitCtx, ClipFilter.GameplayOnly); }
             catch (OperationCanceledException) { }
             catch (Exception e) { Debug.LogException(e); }
