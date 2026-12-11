@@ -6,19 +6,24 @@ namespace MySecondWorld.Combat
     // 이펙트를 어디에 붙일지 정하는 enum
     public enum VfxAnchor
     {
-        Caster,     // 시전자 위치 (버프, 기모으기)
-        Epicenter,  // 폭심지 (폭발, 스플래시)
+        [InspectorName("시전자")] Caster,     // 시전자 위치 (버프, 기모으기)
+        [InspectorName("폭심지 (조준·맞은 지점)")] Epicenter,  // 폭심지 (폭발, 스플래시)
     }
 
     // 이펙트를 생성하는 클립 (Visual Effect (시각))
 
     [System.Serializable]
+    [SkillClipInfo("VFX", SkillClipRole.Presentation)]
     public class VfxClip : SkillClip
     {
-        [SerializeField] private GameObject _prefab;
-        [SerializeField] private VfxAnchor _anchor;
-        [SerializeField] private Vector3 _offset;
-        [SerializeField] private float _lifetime = 2f;
+        [FieldLabel("이펙트")] [SerializeField] private GameObject _prefab;
+        [FieldLabel("위치 기준")] [SerializeField] private VfxAnchor _anchor;
+        [FieldLabel("위치 보정")] [SerializeField] private Vector3 _offset;
+        [FieldLabel("남는 시간(초)")] [SerializeField] private float _lifetime = 2f;
+        [FieldLabel("크기 배율")] [Tooltip("크기 배율 (2026-12-11 3단계). 같은 이펙트를 고리마다 키울 때")]
+        [Min(0.01f)] [SerializeField] private float _scale = 1f;
+        [FieldLabel("색 바꾸기")] [Tooltip("색 바꾸기 (2026-12-11 3단계). 흰색 = 원래 색. 그 밖엔 파티클의 시작 색을 이 색으로 바꾼다(투명도는 원래 값 유지) — 예) 나뭇잎 이펙트 + 분홍 = 꽃잎")]
+        [SerializeField] private Color _tint = Color.white;
 
         public override float Duration => _lifetime;
 
@@ -35,8 +40,44 @@ namespace MySecondWorld.Combat
 
             var position = ResolvePosition(ctx);
             var instance = Object.Instantiate(_prefab, position, ctx.Caster.transform.rotation);
+            ApplyLook(instance);
             Object.Destroy(instance, _lifetime);
         }
+
+        // 크기 배율·색 바꾸기를 instance에 입힌다 (게임과 스킬 툴 미리보기가 같이 쓴다, 2026-12-11 F8)
+        public void ApplyLook(GameObject instance)
+        {
+            if (!Mathf.Approximately(_scale, 1f)) Scale(instance, _scale);
+            if (_tint != Color.white) Tint(instance, _tint);
+        }
+
+        // 이펙트 전체 크기를 scale배로. 파티클은 기본으로 부모 크기를 무시해서, 부모 크기를 따르게(Hierarchy) 바꾼다
+        private static void Scale(GameObject instance, float scale)
+        {
+            instance.transform.localScale *= scale;
+            foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            }
+        }
+
+        // 이펙트 안 모든 파티클의 시작 색을 tint로 바꾼다. 투명도는 원래 값을 두고, 두 색 사이 무작위면 어두운 쪽을 조금 어둡게 해 색 차이를 남긴다.
+        // 곱하기가 아니라 바꾸기인 이유: 원래 색이 진하면(초록 나뭇잎) 곱해도 원래 색이 남는다 (2026-12-11 꽃잎 시험)
+        private static void Tint(GameObject instance, Color tint)
+        {
+            foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                var c = main.startColor;
+                if (c.mode == ParticleSystemGradientMode.Color) main.startColor = WithAlpha(tint, c.color.a);
+                else if (c.mode == ParticleSystemGradientMode.TwoColors)
+                    main.startColor = new ParticleSystem.MinMaxGradient(WithAlpha(tint * 0.8f, c.colorMin.a), WithAlpha(tint, c.colorMax.a));
+            }
+        }
+
+        // color의 투명도만 alpha로 바꾼 색
+        private static Color WithAlpha(Color color, float alpha) => new(color.r, color.g, color.b, alpha);
 
         private Vector3 ResolvePosition(SkillContext ctx)
         {

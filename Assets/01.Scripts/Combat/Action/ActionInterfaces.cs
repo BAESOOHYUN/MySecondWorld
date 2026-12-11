@@ -1,0 +1,23 @@
+using UnityEngine;
+
+namespace MySecondWorld.Combat
+{
+    // [서버] 공격의 피격 단계와 '끊는 힘'을 받아 반응을 정하는 쪽 (ActionRunner).
+    // EffectClip이 피해를 준 직후 부른다.
+    public interface IHitReceiver
+    {
+        void ReceiveHit(HitLevel level, float poiseDamage, GameObject attacker);
+    }
+
+    // [서버] Health가 피해를 깎기 전에 묻는 문지기. true면 피해를 통째로 무시한다(무적 구간).
+    public interface IDamageFilter
+    {
+        bool BlocksDamage(GameObject attacker);
+    }
+
+    // [서버] 행동 실행기가 스킬 공격력을 물어보는 곳. 무기·몬스터 스탯 쪽이 구현한다(2단계·5단계에서 연결).
+    public interface IActionPowerSource
+    {
+        float AttackPower { get; }
+    }
+}

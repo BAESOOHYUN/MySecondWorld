@@ -31,6 +31,22 @@ namespace MySecondWorld.Combat
         public Vector3? Epicenter { get; private set; }
         public float SplashRadius { get; private set; }
 
+        // (2026-12-11 2단계, 소환 클립용) 시전자가 고른 타겟. 화살 유도에 쓴다. 없으면 null
+        public Transform Target { get; set; }
+
+        // (2026-12-11 2단계) 시전자가 때릴 수 있는 레이어 (플레이어 → Monster). 소환물이 무엇에 맞을지 정한다
+        public LayerMask TargetLayers { get; set; }
+
+        // (2026-12-11 2단계) true = 서버의 판정용 실행, false = 화면 연출용 실행. 양쪽에서 도는 클립(RunsOnBothSides)이 할 일을 나눈다
+        public bool IsJudge { get; set; }
+
+        // (2026-12-11 3단계) 이번 스킬 실행에서 '차례 판정'(줄 따라 AlongAim·퍼지는 고리 AroundCaster)에 이미 맞은 대상.
+        // 판정 원이 겹치거나 고리가 커지며 다시 덮어도 같은 대상은 한 번만 맞게
+        public HashSet<IDamageable> SequenceHits { get; } = new();
+
+        // (2026-12-11 3단계) 이 타임라인을 끊는 신호 (다음 행동·피격·사망). 시작한 뒤 한동안 이어지는 보여주기 클립(예고 장판 등)이 끊기면 바로 치우려고 본다
+        public System.Threading.CancellationToken Cancellation { get; set; }
+
 
         public SkillContext(
             GameObject caster,

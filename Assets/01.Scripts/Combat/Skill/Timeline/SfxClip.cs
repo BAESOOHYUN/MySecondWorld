@@ -3,10 +3,11 @@ using UnityEngine;
 namespace MySecondWorld.Combat
 {
     [System.Serializable]
+    [SkillClipInfo("SFX", SkillClipRole.Presentation)]
     public class SfxClip : SkillClip
     {
-        [SerializeField] private AudioClip _sound;
-        [SerializeField, Range(0f, 1f)] private float _volume = 1f;
+        [FieldLabel("소리")] [SerializeField] private AudioClip _sound;
+        [FieldLabel("크기")] [SerializeField, Range(0f, 1f)] private float _volume = 1f;
 
         public AudioClip Sound => _sound; // 스킬 툴의 미리듣기용(읽기 전용)
 

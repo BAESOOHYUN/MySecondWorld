@@ -23,6 +23,11 @@ namespace MySecondWorld.Combat
         public bool IsTargetable => _isTargetable;
 
 
+        // 피해 문지기(무적 구간). 행동 실행기가 붙은 오브젝트만 있다. 없으면 예전처럼 항상 통과
+        private IDamageFilter _damageFilter;
+
+        private void Awake() => _damageFilter = GetComponent<IDamageFilter>();
+
         private void OnEnable()
         {
             CurrentHP = _maxHP;
@@ -67,6 +72,9 @@ namespace MySecondWorld.Combat
             // 여기서 한 번 걸러 주지 않으면 남의 방 몬스터를 때리게 된다.
             // 투사체·AoE·근접이 전부 이 메서드를 거치므로 차단은 여기 한 곳이면 충분하다.
             if (attacker != null && !MySecondWorld.Network.MatchScope.Same(gameObject, attacker)) return;
+
+            // 무적 구간(구르기·기상)이면 피해를 통째로 무시한다
+            if (_damageFilter != null && _damageFilter.BlocksDamage(attacker)) return;
             CurrentHP = Mathf.Max(0f, CurrentHP - damage);
 
             Debug.Log($"<color=orange>[DamageTrack]</color> <b>{gameObject.name}</b> 피격! -{damage:F1} (남은 HP: {CurrentHP:F1}) | 공격자: {(attacker != null ? attacker.name : "None")}");
