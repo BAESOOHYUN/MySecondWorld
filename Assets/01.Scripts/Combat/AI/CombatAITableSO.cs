@@ -130,6 +130,14 @@ namespace MySecondWorld.Combat.AI
             return last; // 부동소수 오차로 끝까지 온 경우
         }
 
+        // 지금 이 거리에서 쓸 수 있는 줄이 하나라도 있는가 (추격 중에도 닿는 공격이 있으면 멈춰 서서 쓰게)
+        public bool HasCandidate(float distance, float now, IReadOnlyList<float> readyAt)
+        {
+            for (int i = 0; i < _rows.Count; i++)
+                if (IsCandidate(i, distance, now, readyAt)) return true;
+            return false;
+        }
+
         // i번째 줄이 지금 거리·쿨타임 조건을 만족하는가
         private bool IsCandidate(int i, float distance, float now, IReadOnlyList<float> readyAt)
             => _rows[i].InRange(distance) && (i >= readyAt.Count || now >= readyAt[i]);

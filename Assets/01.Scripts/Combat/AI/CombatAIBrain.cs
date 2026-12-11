@@ -23,7 +23,26 @@ namespace MySecondWorld.Combat.AI
         public enum State { Idle, Chase, Combat, Return, Dead }
         private enum Trigger { TargetFound, InRange, OutOfRange, GiveUp, ArrivedHome, Died, Revived }
 
+        // 보스 페이즈 한 칸: HP 비율이 이 값 이하로 떨어지면 표를 통째로 바꾸고, 들어서는 행동을 쓴다 (D8, 2026-12-12 5단계)
+        [System.Serializable]
+        public class Phase
+        {
+            [Tooltip("HP 비율(0~1)이 이 값 이하로 떨어지면 이 페이즈. 위에서부터 큰 값 → 작은 값 순서로")]
+            [Range(0f, 1f)] [SerializeField] private float _hpBelow = 0.5f;
+            [Tooltip("이 페이즈에서 쓰는 표 (이동 속도·공격 간격도 표마다 다르게)")]
+            [SerializeField] private CombatAITableSO _table;
+            [Tooltip("들어설 때 하던 행동을 끊고 바로 쓸 행동 번호 (-1 = 없음). 예: 무적 포효")]
+            [SerializeField] private int _enterActionIndex = -1;
+
+            public float HpBelow => _hpBelow;
+            public CombatAITableSO Table => _table;
+            public int EnterActionIndex => _enterActionIndex;
+        }
+
+        [Tooltip("기본 표 (보스면 첫 페이즈)")]
         [SerializeField] private CombatAITableSO _table;
+        [Tooltip("보스 페이즈. 비워 두면 일반 몬스터")]
+        [SerializeField] private System.Collections.Generic.List<Phase> _phases = new();
         [Tooltip("대기 중 주변을 살피는 간격(초)")]
         [Min(0.05f)] [SerializeField] private float _thinkInterval = 0.2f;
         [Tooltip("상태가 바뀔 때마다 콘솔에 남긴다 (시험용)")]
@@ -67,9 +86,21 @@ namespace MySecondWorld.Combat.AI
         private bool _backingOff;       // 대상이 너무 가까워 뒷걸음질하는 중
         private int _circleSign = 1;    // 맴도는 방향 (+1 = 오른쪽, -1 = 왼쪽)
         private float _circleFlipAt;    // 이 시각이 되면 맴도는 방향을 다시 고른다
+        private CombatAITableSO _active; // 지금 쓰는 표 (페이즈마다 바뀐다)
+        private int _phaseIndex;        // 0 = 기본 표, n = _phases[n-1]
 
-        // 지금 상태 (시험·디버그용)
+        // 모든 화면에 알리는 페이즈 번호 (보스 HP바 표시용)
+        [SyncVar] private int _syncedPhase;
+
+        // 지금 상태 (시험·디버그용, 서버에서만 의미 있음)
         public State Current => _sm?.State ?? State.Idle;
+        // 지금 페이즈 번호 (0 = 기본 표). 모든 화면에서 읽을 수 있다
+        public int PhaseIndex => isServer ? _phaseIndex : _syncedPhase;
+        // 페이즈 경계 HP 비율들 (HP바에 눈금을 긋는 데 쓴다)
+        public System.Collections.Generic.IEnumerable<float> PhaseThresholds
+        {
+            get { foreach (var p in _phases) yield return p.HpBelow; }
+        }
         // 순번표를 기다리며 맴도는 중인가 (시험·디버그용)
         public bool IsWaitingForToken => _waiting;
         // 뒷걸음질로 거리를 벌리는 중인가 (시험·디버그용)
@@ -106,9 +137,12 @@ namespace MySecondWorld.Combat.AI
             if (_table == null) { Debug.LogError($"[CombatAIBrain] 표(CombatAITableSO)가 비어 있음 — {name}", this); return; }
             _home = transform.position;
             _homeRotation = transform.rotation;
-            _readyAt = new float[_table.Rows.Count];
+            _phaseIndex = 0;
+            _syncedPhase = 0;
+            _active = _table;
+            _readyAt = new float[_active.Rows.Count];
             _agent.enabled = true;
-            _agent.speed = _table.MoveSpeed;
+            _agent.speed = _active.MoveSpeed;
             _agent.Warp(_home);
             _health.OnDamagedWithAttacker += HandleDamaged;
             BuildStateMachine();
@@ -178,7 +212,7 @@ namespace MySecondWorld.Combat.AI
         private void EnterChase()
         {
             _agent.updateRotation = true;
-            _agent.speed = _table.MoveSpeed;
+            _agent.speed = _active.MoveSpeed;
         }
 
         // [서버] 전투: 걷기를 멈추고, 몸 돌리기는 직접 한다
@@ -202,14 +236,15 @@ namespace MySecondWorld.Combat.AI
             SetTarget(null);
             _health.SetTargetable(false);
             _agent.updateRotation = true;
-            _agent.speed = _table.MoveSpeed * _table.ReturnSpeedScale;
+            _agent.speed = _active.MoveSpeed * _active.ReturnSpeedScale;
             MoveTo(_home);
         }
 
         // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌리고 체력 가득
         private void ExitReturn()
         {
-            _agent.speed = _table.MoveSpeed;
+            ResetPhase(); // 체력을 다 채우니 첫 페이즈부터 다시 (속도도 첫 표 기준으로 바로 아래에서)
+            _agent.speed = _active.MoveSpeed;
             _health.SetTargetable(true);
             transform.rotation = _homeRotation;
             _restore?.ServerRestoreFull();
@@ -238,7 +273,9 @@ namespace MySecondWorld.Combat.AI
                 UpdateAnimation();
                 return;
             }
-            if (Current == State.Dead) { Fire(Trigger.Revived); return; }
+            if (Current == State.Dead) { ResetPhase(); Fire(Trigger.Revived); return; }
+
+            CheckPhase(); // 행동 중이어도 본다 (들어서는 행동이 하던 행동을 끊는다)
 
             // 행동(공격·피격 반응) 중엔 그 자리에 선다. 끝나면 잠깐 쉬고 다음 공격
             if (_runner.IsBusyServer)
@@ -251,7 +288,7 @@ namespace MySecondWorld.Combat.AI
             if (_wasBusy)
             {
                 _wasBusy = false;
-                _nextAttackAt = Mathf.Max(_nextAttackAt, Time.time + _table.AttackGap);
+                _nextAttackAt = Mathf.Max(_nextAttackAt, Time.time + _active.AttackGap);
             }
 
             if (Paused && Current != State.Return) { Halt(); UpdateAnimation(); return; }
@@ -271,7 +308,7 @@ namespace MySecondWorld.Combat.AI
         {
             if (Time.time < _nextThinkAt) return;
             _nextThinkAt = Time.time + _thinkInterval;
-            var found = FindNearestEnemy(_table.DetectRange);
+            var found = FindNearestEnemy(_active.DetectRange);
             if (found == null) return;
             SetTarget(found);
             Fire(Trigger.TargetFound);
@@ -282,9 +319,11 @@ namespace MySecondWorld.Combat.AI
         {
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
-            if (distance <= _table.EngageRange) { Fire(Trigger.InRange); return; }
+            if (distance <= _active.EngageRange) { Fire(Trigger.InRange); return; }
+            // 붙기 전이라도 지금 거리에서 닿는 공격(도미노 장판 등)이 준비됐으면 멈춰 서서 쓴다
+            if (Time.time >= _nextAttackAt && _active.HasCandidate(distance, Time.time, _readyAt)) { Fire(Trigger.InRange); return; }
             // 순번표 자리가 없으면 공격 거리까지 붙지 않고 맴도는 거리에서 전투로 들어가 둘레를 돈다
-            if (_table.UseAttackToken && distance <= _table.WaitRadius && !TryAcquireToken()) { Fire(Trigger.InRange); return; }
+            if (_active.UseAttackToken && distance <= _active.WaitRadius && !TryAcquireToken()) { Fire(Trigger.InRange); return; }
             if (Time.time < _nextThinkAt) return;
             _nextThinkAt = Time.time + _thinkInterval;
             MoveTo(_target.position);
@@ -297,31 +336,31 @@ namespace MySecondWorld.Combat.AI
             float distance = DistanceToTarget();
 
             // 순번표 자리가 없으면 대상을 바라보며 둘레를 옆걸음으로 돈다 (S5-4)
-            if (_table.UseAttackToken && !TryAcquireToken())
+            if (_active.UseAttackToken && !TryAcquireToken())
             {
-                if (distance > _table.WaitRadius + WaitLeaveMargin) { Fire(Trigger.OutOfRange); return; }
+                if (distance > _active.WaitRadius + WaitLeaveMargin) { Fire(Trigger.OutOfRange); return; }
                 Circle(distance);
                 return;
             }
             if (_waiting) StopWaiting(); // 자리가 났다 → 맴돌기 끝, 공격하러 붙는다
 
-            if (distance > _table.MaxReach) { Fire(Trigger.OutOfRange); return; }
+            if (distance > _active.MaxReach) { Fire(Trigger.OutOfRange); return; }
 
-            Face(_target.position, _table.TurnSpeed * Time.deltaTime);
-            int row = Time.time >= _nextAttackAt ? _table.Pick(distance, Time.time, _readyAt) : -1;
+            Face(_target.position, _active.TurnSpeed * Time.deltaTime);
+            int row = Time.time >= _nextAttackAt ? _active.Pick(distance, Time.time, _readyAt) : -1;
             if (row < 0)
             {
                 // 쓸 게 없는 동안 대상이 너무 가까우면 뒷걸음질로 거리를 벌린다 (원거리: 쏘고 → 물러나고 → 쏘고)
-                if (_table.KeepAwayRange > 0f && distance < _table.KeepAwayRange) { BackOff(); return; }
+                if (_active.KeepAwayRange > 0f && distance < _active.KeepAwayRange) { BackOff(); return; }
                 StopBackOff();
                 // 쉬는 시간이 끝났는데도 쓸 줄이 없고 가장 가까운 공격 거리보다 멀면 더 붙는다 (아니면 쿨타임을 기다린다)
-                if (Time.time >= _nextAttackAt && distance > _table.EngageRange) Fire(Trigger.OutOfRange);
+                if (Time.time >= _nextAttackAt && distance > _active.EngageRange) Fire(Trigger.OutOfRange);
                 return;
             }
 
             StopBackOff();
             Face(_target.position, 360f); // 휘두르는 순간엔 정확히 바라본다
-            var entry = _table.Rows[row];
+            var entry = _active.Rows[row];
             if (_runner.ServerTryStart(entry.ActionIndex, _target.position, _target))
                 _readyAt[row] = Time.time + entry.Cooldown;
         }
@@ -335,6 +374,55 @@ namespace MySecondWorld.Combat.AI
 
         #endregion
 
+        #region 보스 페이즈 (D8)
+
+        // [서버] HP 비율이 다음 페이즈 경계를 넘었으면 그 페이즈로 (한 번에 여러 칸 넘으면 마지막 칸으로). 되돌아가지는 않는다
+        private void CheckPhase()
+        {
+            if (_phases.Count == 0 || Current == State.Return || _health.MaxHP <= 0f) return;
+            float ratio = _health.CurrentHP / _health.MaxHP;
+            int next = _phaseIndex;
+            for (int i = _phaseIndex; i < _phases.Count; i++)
+                if (ratio <= _phases[i].HpBelow) next = i + 1;
+            if (next != _phaseIndex) EnterPhase(next);
+        }
+
+        // [서버] 페이즈 index로 들어선다: 표를 바꾸고, 들어서는 행동이 있으면 하던 행동을 끊고 쓴다
+        private void EnterPhase(int index)
+        {
+            _phaseIndex = index;
+            _syncedPhase = index;
+            var phase = _phases[index - 1];
+            SetActiveTable(phase.Table != null ? phase.Table : _table);
+            if (_logTransitions) Debug.Log($"[CombatAIBrain] {name}: 페이즈 {index + 1} (HP {_health.CurrentHP:0}/{_health.MaxHP:0})");
+
+            if (phase.EnterActionIndex < 0) return;
+            _runner.ServerInterrupt();
+            // 조준 지점 = 자기 자리 (포효·충격파처럼 자기 둘레에 쓰는 행동)
+            _runner.ServerTryStart(phase.EnterActionIndex, transform.position, _target);
+        }
+
+        // [서버] 첫 페이즈로 되돌린다 (복귀해 체력이 다 찼을 때·부활했을 때)
+        private void ResetPhase()
+        {
+            if (_phaseIndex == 0) return;
+            _phaseIndex = 0;
+            _syncedPhase = 0;
+            SetActiveTable(_table);
+        }
+
+        // [서버] 쓰는 표를 바꾼다: 쿨타임 기록을 새로 만들고, 맴돌기·뒷걸음을 멈춘 뒤 새 표의 걷는 속도로
+        private void SetActiveTable(CombatAITableSO table)
+        {
+            StopWaiting();
+            StopBackOff();
+            _active = table;
+            _readyAt = new float[table.Rows.Count];
+            if (Current != State.Return) _agent.speed = table.MoveSpeed;
+        }
+
+        #endregion
+
         #region 맴돌기 (순번표 대기)
 
         // [서버] 대상을 바라보며 맴도는 반지름을 유지하고 옆으로 돈다. 방향은 몇 초마다 무작위로 다시 고른다
@@ -343,10 +431,10 @@ namespace MySecondWorld.Combat.AI
             if (!_waiting)
             {
                 _waiting = true;
-                _agent.speed = _table.CircleSpeed;
+                _agent.speed = _active.CircleSpeed;
                 _circleFlipAt = 0f;
             }
-            Face(_target.position, _table.TurnSpeed * Time.deltaTime);
+            Face(_target.position, _active.TurnSpeed * Time.deltaTime);
 
             if (Time.time >= _circleFlipAt)
             {
@@ -360,7 +448,7 @@ namespace MySecondWorld.Combat.AI
             radial.y = 0f;
             radial = radial.sqrMagnitude > 0.01f ? radial.normalized : -_target.forward;
             var tangent = Vector3.Cross(Vector3.up, radial) * _circleSign;
-            float pushOut = Mathf.Clamp(_table.WaitRadius - distance, -1f, 1f); // 가까우면 물러나고 멀면 다가간다
+            float pushOut = Mathf.Clamp(_active.WaitRadius - distance, -1f, 1f); // 가까우면 물러나고 멀면 다가간다
             MoveTo(transform.position + tangent * CircleStep + radial * pushOut);
         }
 
@@ -370,7 +458,7 @@ namespace MySecondWorld.Combat.AI
             if (!_waiting) return;
             _waiting = false;
             Halt();
-            _agent.speed = _table.MoveSpeed;
+            _agent.speed = _active.MoveSpeed;
         }
 
         // [서버] 대상을 바라본 채 대상 반대쪽으로 뒷걸음질한다 (원거리 몬스터의 거리 유지)
@@ -379,7 +467,7 @@ namespace MySecondWorld.Combat.AI
             if (!_backingOff)
             {
                 _backingOff = true;
-                _agent.speed = _table.BackOffSpeed;
+                _agent.speed = _active.BackOffSpeed;
                 _nextThinkAt = 0f;
             }
             if (Time.time < _nextThinkAt) return;
@@ -415,7 +503,7 @@ namespace MySecondWorld.Combat.AI
             if (!_backingOff) return;
             _backingOff = false;
             Halt();
-            _agent.speed = _table.MoveSpeed;
+            _agent.speed = _active.MoveSpeed;
         }
 
         #endregion
@@ -427,8 +515,8 @@ namespace MySecondWorld.Combat.AI
         {
             if (_target == null || !_target.gameObject.activeInHierarchy) return true;
             if (_targetHealth != null && (_targetHealth.IsDead || !_targetHealth.IsTargetable)) return true;
-            if (DistanceToTarget() > _table.LoseRange) return true;
-            return FlatDistance(transform.position, _home) > _table.LeashRange;
+            if (DistanceToTarget() > _active.LoseRange) return true;
+            return FlatDistance(transform.position, _home) > _active.LeashRange;
         }
 
         // [서버] 감지 거리 안 가장 가까운 적 (진영·레이어는 행동 설정의 대상 레이어로 거른다)
