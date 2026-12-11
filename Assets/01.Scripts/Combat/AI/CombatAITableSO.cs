@@ -61,6 +61,10 @@ namespace MySecondWorld.Combat.AI
         [Min(1f)] [SerializeField] private float _waitRadius = 3.5f;
         [Tooltip("맴도는 옆걸음 속도(m/s)")]
         [Min(0.1f)] [SerializeField] private float _circleSpeed = 1.8f;
+        [Tooltip("대상이 이 거리(m)보다 가까우면 공격 사이사이 뒷걸음질로 거리를 벌린다. 0 = 안 함 (원거리 몬스터, 2026-12-12 5단계)")]
+        [Min(0f)] [SerializeField] private float _keepAwayRange;
+        [Tooltip("뒷걸음 속도(m/s)")]
+        [Min(0.1f)] [SerializeField] private float _backOffSpeed = 2.4f;
 
         [SerializeField] private List<Row> _rows = new();
 
@@ -74,6 +78,8 @@ namespace MySecondWorld.Combat.AI
         public float TurnSpeed => _turnSpeed;
         public float WaitRadius => _waitRadius;
         public float CircleSpeed => _circleSpeed;
+        public float KeepAwayRange => _keepAwayRange;
+        public float BackOffSpeed => _backOffSpeed;
         public IReadOnlyList<Row> Rows => _rows;
 
         // 추격을 멈추고 전투에 들어갈 거리: 표에서 가장 짧은 최대 사거리의 80% (가장 가까이 붙어야 하는 공격도 닿게)

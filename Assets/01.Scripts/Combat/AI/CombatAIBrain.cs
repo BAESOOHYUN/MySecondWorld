@@ -39,6 +39,8 @@ namespace MySecondWorld.Combat.AI
         private const float ArriveDistance = 0.3f;
         private const float WaitLeaveMargin = 1.5f;   // 맴돌다가 이만큼 더 멀어지면 다시 추격
         private const float CircleStep = 1.2f;        // 맴돌 때 한 번에 내다보는 옆 거리(m)
+        private const float BackOffProbe = 2f;        // 뒷걸음 방향이 트였는지 길찾기 바닥을 미리 재 보는 거리(m)
+        private static readonly float[] BackOffAngles = { 0f, 45f, -45f, 90f, -90f };
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
         private static readonly int StrafeParam = Animator.StringToHash("Strafe");
         private static readonly int MoveXParam = Animator.StringToHash("MoveX");
@@ -62,6 +64,7 @@ namespace MySecondWorld.Combat.AI
         private float _nextAttackAt;
         private bool _wasBusy;
         private bool _waiting;          // 순번표를 못 받아 맴도는 중
+        private bool _backingOff;       // 대상이 너무 가까워 뒷걸음질하는 중
         private int _circleSign = 1;    // 맴도는 방향 (+1 = 오른쪽, -1 = 왼쪽)
         private float _circleFlipAt;    // 이 시각이 되면 맴도는 방향을 다시 고른다
 
@@ -69,6 +72,8 @@ namespace MySecondWorld.Combat.AI
         public State Current => _sm?.State ?? State.Idle;
         // 순번표를 기다리며 맴도는 중인가 (시험·디버그용)
         public bool IsWaitingForToken => _waiting;
+        // 뒷걸음질로 거리를 벌리는 중인가 (시험·디버그용)
+        public bool IsBackingOff => _backingOff;
         // 지금 노리는 대상
         public Transform Target => _target;
 
@@ -187,6 +192,7 @@ namespace MySecondWorld.Combat.AI
         private void ExitCombat()
         {
             StopWaiting();
+            StopBackOff();
             ReleaseToken();
         }
 
@@ -302,16 +308,18 @@ namespace MySecondWorld.Combat.AI
             if (distance > _table.MaxReach) { Fire(Trigger.OutOfRange); return; }
 
             Face(_target.position, _table.TurnSpeed * Time.deltaTime);
-            if (Time.time < _nextAttackAt) return;
-
-            int row = _table.Pick(distance, Time.time, _readyAt);
+            int row = Time.time >= _nextAttackAt ? _table.Pick(distance, Time.time, _readyAt) : -1;
             if (row < 0)
             {
-                // 쓸 수 있는 줄이 없는데 가장 가까운 공격 거리보다 멀면 더 붙는다 (아니면 쿨타임을 기다린다)
-                if (distance > _table.EngageRange) Fire(Trigger.OutOfRange);
+                // 쓸 게 없는 동안 대상이 너무 가까우면 뒷걸음질로 거리를 벌린다 (원거리: 쏘고 → 물러나고 → 쏘고)
+                if (_table.KeepAwayRange > 0f && distance < _table.KeepAwayRange) { BackOff(); return; }
+                StopBackOff();
+                // 쉬는 시간이 끝났는데도 쓸 줄이 없고 가장 가까운 공격 거리보다 멀면 더 붙는다 (아니면 쿨타임을 기다린다)
+                if (Time.time >= _nextAttackAt && distance > _table.EngageRange) Fire(Trigger.OutOfRange);
                 return;
             }
 
+            StopBackOff();
             Face(_target.position, 360f); // 휘두르는 순간엔 정확히 바라본다
             var entry = _table.Rows[row];
             if (_runner.ServerTryStart(entry.ActionIndex, _target.position, _target))
@@ -361,6 +369,51 @@ namespace MySecondWorld.Combat.AI
         {
             if (!_waiting) return;
             _waiting = false;
+            Halt();
+            _agent.speed = _table.MoveSpeed;
+        }
+
+        // [서버] 대상을 바라본 채 대상 반대쪽으로 뒷걸음질한다 (원거리 몬스터의 거리 유지)
+        private void BackOff()
+        {
+            if (!_backingOff)
+            {
+                _backingOff = true;
+                _agent.speed = _table.BackOffSpeed;
+                _nextThinkAt = 0f;
+            }
+            if (Time.time < _nextThinkAt) return;
+            _nextThinkAt = Time.time + _thinkInterval;
+
+            var away = transform.position - _target.position;
+            away.y = 0f;
+            away = away.sqrMagnitude > 0.01f ? away.normalized : -transform.forward;
+            MoveTo(PickBackOffPoint(away));
+        }
+
+        // [서버] 물러날 지점: 정반대 → 대각선 → 옆 순으로 길찾기 바닥이 이어진 쪽을 고른다 (벽·바닥 끝에 몰리면 옆으로 빠진다)
+        private Vector3 PickBackOffPoint(Vector3 away)
+        {
+            var from = transform.position;
+            var best = from;
+            float bestReach = 0f;
+            foreach (float angle in BackOffAngles)
+            {
+                var dir = Quaternion.AngleAxis(angle * _circleSign, Vector3.up) * away;
+                var to = from + dir * BackOffProbe;
+                float reach = NavMesh.Raycast(from, to, out var hit, NavMesh.AllAreas) ? hit.distance : BackOffProbe;
+                if (reach >= BackOffProbe - 0.01f) return from + dir * CircleStep; // 막힘 없음 → 이 방향
+                if (reach > bestReach) { bestReach = reach; best = from + dir * Mathf.Min(reach, CircleStep); }
+            }
+            if (bestReach < 0.3f) _circleSign = -_circleSign; // 어디로도 못 빠지면 다음엔 반대쪽부터 본다
+            return best;
+        }
+
+        // [서버] 뒷걸음질을 그만둔다
+        private void StopBackOff()
+        {
+            if (!_backingOff) return;
+            _backingOff = false;
             Halt();
             _agent.speed = _table.MoveSpeed;
         }
@@ -455,7 +508,8 @@ namespace MySecondWorld.Combat.AI
             _animator.SetFloat(SpeedParam, velocity.magnitude, 0.1f, Time.deltaTime);
             if (!_hasStrafeParams) return;
 
-            if (_animator.GetBool(StrafeParam) != _waiting) _animator.SetBool(StrafeParam, _waiting);
+            bool strafe = _waiting || _backingOff; // 대상을 바라보며 옆·뒤로 걷는 동안
+            if (_animator.GetBool(StrafeParam) != strafe) _animator.SetBool(StrafeParam, strafe);
             var local = transform.InverseTransformDirection(velocity);
             _animator.SetFloat(MoveXParam, local.x, 0.1f, Time.deltaTime);
             _animator.SetFloat(MoveYParam, local.z, 0.1f, Time.deltaTime);
