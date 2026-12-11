@@ -57,6 +57,10 @@ namespace MySecondWorld.Combat.AI
         [Min(0f)] [SerializeField] private float _attackGap = 0.4f;
         [Tooltip("타겟 쪽으로 몸을 돌리는 속도(도/초)")]
         [Min(30f)] [SerializeField] private float _turnSpeed = 540f;
+        [Tooltip("순번표를 못 받았을 때 타겟 둘레를 맴도는 반지름(m) (2026-12-12 5단계)")]
+        [Min(1f)] [SerializeField] private float _waitRadius = 3.5f;
+        [Tooltip("맴도는 옆걸음 속도(m/s)")]
+        [Min(0.1f)] [SerializeField] private float _circleSpeed = 1.8f;
 
         [SerializeField] private List<Row> _rows = new();
 
@@ -68,6 +72,8 @@ namespace MySecondWorld.Combat.AI
         public bool UseAttackToken => _useAttackToken;
         public float AttackGap => _attackGap;
         public float TurnSpeed => _turnSpeed;
+        public float WaitRadius => _waitRadius;
+        public float CircleSpeed => _circleSpeed;
         public IReadOnlyList<Row> Rows => _rows;
 
         // 추격을 멈추고 전투에 들어갈 거리: 표에서 가장 짧은 최대 사거리의 80% (가장 가까이 붙어야 하는 공격도 닿게)

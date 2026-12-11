@@ -37,13 +37,19 @@ namespace MySecondWorld.Combat.AI
         private static void ResetStatics() => Paused = false;
 
         private const float ArriveDistance = 0.3f;
+        private const float WaitLeaveMargin = 1.5f;   // 맴돌다가 이만큼 더 멀어지면 다시 추격
+        private const float CircleStep = 1.2f;        // 맴돌 때 한 번에 내다보는 옆 거리(m)
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
+        private static readonly int StrafeParam = Animator.StringToHash("Strafe");
+        private static readonly int MoveXParam = Animator.StringToHash("MoveX");
+        private static readonly int MoveYParam = Animator.StringToHash("MoveY");
 
         private ActionRunner _runner;
         private NavMeshAgent _agent;
         private Health _health;
         private Animator _animator;
         private bool _hasSpeedParam;
+        private bool _hasStrafeParams;
         private IServerHealthRestore _restore;
 
         private StateMachine<State, Trigger> _sm;
@@ -55,9 +61,14 @@ namespace MySecondWorld.Combat.AI
         private float _nextThinkAt;
         private float _nextAttackAt;
         private bool _wasBusy;
+        private bool _waiting;          // 순번표를 못 받아 맴도는 중
+        private int _circleSign = 1;    // 맴도는 방향 (+1 = 오른쪽, -1 = 왼쪽)
+        private float _circleFlipAt;    // 이 시각이 되면 맴도는 방향을 다시 고른다
 
         // 지금 상태 (시험·디버그용)
         public State Current => _sm?.State ?? State.Idle;
+        // 순번표를 기다리며 맴도는 중인가 (시험·디버그용)
+        public bool IsWaitingForToken => _waiting;
         // 지금 노리는 대상
         public Transform Target => _target;
 
@@ -71,8 +82,17 @@ namespace MySecondWorld.Combat.AI
             _animator = GetComponentInChildren<Animator>();
             _agent.enabled = false;
             if (_animator != null)
+            {
+                bool strafe = false, moveX = false, moveY = false;
                 foreach (var p in _animator.parameters)
+                {
                     if (p.nameHash == SpeedParam && p.type == AnimatorControllerParameterType.Float) _hasSpeedParam = true;
+                    if (p.nameHash == StrafeParam && p.type == AnimatorControllerParameterType.Bool) strafe = true;
+                    if (p.nameHash == MoveXParam && p.type == AnimatorControllerParameterType.Float) moveX = true;
+                    if (p.nameHash == MoveYParam && p.type == AnimatorControllerParameterType.Float) moveY = true;
+                }
+                _hasStrafeParams = strafe && moveX && moveY;
+            }
         }
 
         // [서버] 스폰: 제자리를 기억하고, 길찾기를 켜고, 상태머신을 만든다
@@ -110,14 +130,14 @@ namespace MySecondWorld.Combat.AI
                 .Permit(Trigger.Died, State.Dead);
 
             _sm.Configure(State.Chase)
-                .OnEntry(() => _agent.updateRotation = true)
+                .OnEntry(EnterChase)
                 .Permit(Trigger.InRange, State.Combat)
                 .Permit(Trigger.GiveUp, State.Return)
                 .Permit(Trigger.Died, State.Dead);
 
             _sm.Configure(State.Combat)
                 .OnEntry(EnterCombat)
-                .OnExit(ReleaseToken)
+                .OnExit(ExitCombat)
                 .Permit(Trigger.OutOfRange, State.Chase)
                 .Permit(Trigger.GiveUp, State.Return)
                 .Permit(Trigger.Died, State.Dead);
@@ -149,11 +169,25 @@ namespace MySecondWorld.Combat.AI
             SetTarget(null);
         }
 
+        // [서버] 추격: 몸은 걷는 쪽으로, 걷는 속도로
+        private void EnterChase()
+        {
+            _agent.updateRotation = true;
+            _agent.speed = _table.MoveSpeed;
+        }
+
         // [서버] 전투: 걷기를 멈추고, 몸 돌리기는 직접 한다
         private void EnterCombat()
         {
             Halt();
             _agent.updateRotation = false;
+        }
+
+        // [서버] 전투 끝: 맴돌기를 그만두고 순번표 반납
+        private void ExitCombat()
+        {
+            StopWaiting();
+            ReleaseToken();
         }
 
         // [서버] 복귀: 대상을 놓고, 맞지 않게 하고, 빠르게 제자리로 (S5-3)
@@ -241,7 +275,10 @@ namespace MySecondWorld.Combat.AI
         private void TickChase()
         {
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
-            if (DistanceToTarget() <= _table.EngageRange) { Fire(Trigger.InRange); return; }
+            float distance = DistanceToTarget();
+            if (distance <= _table.EngageRange) { Fire(Trigger.InRange); return; }
+            // 순번표 자리가 없으면 공격 거리까지 붙지 않고 맴도는 거리에서 전투로 들어가 둘레를 돈다
+            if (_table.UseAttackToken && distance <= _table.WaitRadius && !TryAcquireToken()) { Fire(Trigger.InRange); return; }
             if (Time.time < _nextThinkAt) return;
             _nextThinkAt = Time.time + _thinkInterval;
             MoveTo(_target.position);
@@ -252,11 +289,20 @@ namespace MySecondWorld.Combat.AI
         {
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
+
+            // 순번표 자리가 없으면 대상을 바라보며 둘레를 옆걸음으로 돈다 (S5-4)
+            if (_table.UseAttackToken && !TryAcquireToken())
+            {
+                if (distance > _table.WaitRadius + WaitLeaveMargin) { Fire(Trigger.OutOfRange); return; }
+                Circle(distance);
+                return;
+            }
+            if (_waiting) StopWaiting(); // 자리가 났다 → 맴돌기 끝, 공격하러 붙는다
+
             if (distance > _table.MaxReach) { Fire(Trigger.OutOfRange); return; }
 
             Face(_target.position, _table.TurnSpeed * Time.deltaTime);
             if (Time.time < _nextAttackAt) return;
-            if (_table.UseAttackToken && !TryAcquireToken()) return; // 자리가 날 때까지 바라보며 기다린다
 
             int row = _table.Pick(distance, Time.time, _readyAt);
             if (row < 0)
@@ -277,6 +323,46 @@ namespace MySecondWorld.Combat.AI
         {
             if (_agent.pathPending) return;
             if (_agent.remainingDistance <= ArriveDistance) Fire(Trigger.ArrivedHome);
+        }
+
+        #endregion
+
+        #region 맴돌기 (순번표 대기)
+
+        // [서버] 대상을 바라보며 맴도는 반지름을 유지하고 옆으로 돈다. 방향은 몇 초마다 무작위로 다시 고른다
+        private void Circle(float distance)
+        {
+            if (!_waiting)
+            {
+                _waiting = true;
+                _agent.speed = _table.CircleSpeed;
+                _circleFlipAt = 0f;
+            }
+            Face(_target.position, _table.TurnSpeed * Time.deltaTime);
+
+            if (Time.time >= _circleFlipAt)
+            {
+                _circleSign = Random.value < 0.5f ? -1 : 1;
+                _circleFlipAt = Time.time + Random.Range(1.5f, 3.5f);
+            }
+            if (Time.time < _nextThinkAt) return;
+            _nextThinkAt = Time.time + _thinkInterval;
+
+            var radial = transform.position - _target.position;
+            radial.y = 0f;
+            radial = radial.sqrMagnitude > 0.01f ? radial.normalized : -_target.forward;
+            var tangent = Vector3.Cross(Vector3.up, radial) * _circleSign;
+            float pushOut = Mathf.Clamp(_table.WaitRadius - distance, -1f, 1f); // 가까우면 물러나고 멀면 다가간다
+            MoveTo(transform.position + tangent * CircleStep + radial * pushOut);
+        }
+
+        // [서버] 맴돌기를 그만둔다 (멈춰 서고 걷는 속도로 되돌림)
+        private void StopWaiting()
+        {
+            if (!_waiting) return;
+            _waiting = false;
+            Halt();
+            _agent.speed = _table.MoveSpeed;
         }
 
         #endregion
@@ -360,11 +446,19 @@ namespace MySecondWorld.Combat.AI
             _agent.velocity = Vector3.zero;
         }
 
-        // [서버] 걷는 속도를 애니메이터에 (서버가 애니메이터 권한자, NetworkAnimator가 퍼뜨린다)
+        // [서버] 걷는 속도·옆걸음을 애니메이터에 (서버가 애니메이터 권한자, NetworkAnimator가 퍼뜨린다)
+        // 맴도는 동안은 4단계의 8방향 옆걸음(Strafe + 몸 기준 속도 MoveX/MoveY)을 쓴다
         private void UpdateAnimation()
         {
             if (!_hasSpeedParam || !_agent.enabled) return;
-            _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.1f, Time.deltaTime);
+            var velocity = _agent.velocity;
+            _animator.SetFloat(SpeedParam, velocity.magnitude, 0.1f, Time.deltaTime);
+            if (!_hasStrafeParams) return;
+
+            if (_animator.GetBool(StrafeParam) != _waiting) _animator.SetBool(StrafeParam, _waiting);
+            var local = transform.InverseTransformDirection(velocity);
+            _animator.SetFloat(MoveXParam, local.x, 0.1f, Time.deltaTime);
+            _animator.SetFloat(MoveYParam, local.z, 0.1f, Time.deltaTime);
         }
 
         #endregion
