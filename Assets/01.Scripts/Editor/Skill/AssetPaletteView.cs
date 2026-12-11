@@ -41,6 +41,7 @@ namespace MySecondWorld.Combat.EditorTools
         private readonly HashSet<string> _opened = new(); // 사용자가 펼쳐 둔 그룹
         private readonly VisualElement _results = new();
         private string _filter = "";
+        private VfxPalettePreview _preview; // VFX 탭 맨 위 미리보기 (2026-12-11 F7)
 
         public AssetPaletteView(Kind kind)
         {
@@ -61,6 +62,12 @@ namespace MySecondWorld.Combat.EditorTools
             var search = new TextField { value = "", label = "검색" };
             search.RegisterValueChangedCallback(e => { _filter = e.newValue; Rebuild(); });
             Add(search);
+
+            if (kind == Kind.Vfx)
+            {
+                _preview = new VfxPalettePreview();
+                Add(_preview);
+            }
 
             if (kind == Kind.Sfx)
             {
@@ -144,6 +151,14 @@ namespace MySecondWorld.Combat.EditorTools
 
             card.Add(NameBlock(prefab.name, Path.GetDirectoryName(path)?.Replace('\\', '/')));
             SkillEditorWindow.MakeDraggable(card, prefab);
+
+            // 끌지 않고 클릭만 하면 맨 위 미리보기에서 재생 (끌기와 구분: 누른 자리에서 거의 안 움직였을 때)
+            Vector3 down = default;
+            card.RegisterCallback<PointerDownEvent>(e => down = e.position);
+            card.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (e.button == 0 && (e.position - down).sqrMagnitude < 16f) _preview?.Show(prefab);
+            });
             return card;
         }
 

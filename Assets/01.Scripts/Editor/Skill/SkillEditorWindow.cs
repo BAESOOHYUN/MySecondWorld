@@ -318,11 +318,27 @@ namespace MySecondWorld.Combat.EditorTools
                 return;
             }
 
+            // 수치·조준 (2026-12-11 2·3단계에 스킬에 추가된 칸 — 툴에서도 보이게)
+            AddLabeledFields(so, ("_powerScale", "피해 배율"), ("_aimShape", "조준 방식"), ("_aimRange", "조준 사거리(m)"), ("_aimRadius", "조준 크기(m)"), ("_aimAngle", "부채꼴 각도(도)"));
+
             // 축2·축3은 타임라인의 효과 클립 안에서 고른다.
             AddSingleSlot(so, "_castTiming", "축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor, typeof(CastTimingSO));
 
             _detail.Add(new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip));
             _detail.Add(new SkillPreviewView((SkillDefinition)entry));
+        }
+
+        // 이름표를 붙여 칸들을 보여준다 (툴팁은 필드의 [Tooltip] 그대로)
+        private void AddLabeledFields(SerializedObject so, params (string name, string label)[] fields)
+        {
+            foreach (var (name, label) in fields)
+            {
+                var prop = so.FindProperty(name);
+                if (prop == null) continue;
+                var pf = new PropertyField(prop, label);
+                pf.Bind(so);
+                _detail.Add(pf);
+            }
         }
 
         private void AddFields(SerializedObject so, params string[] names)
