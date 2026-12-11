@@ -6,6 +6,7 @@ namespace MySecondWorld.Combat.Sandbox
 {
     // 전투 시험용 씬 전용 입력 (2026-12-11 전투 개편). PC 키보드만.
     //   화살표 또는 WASD 이동 (행동 중에는 멈춤, 목록 칸 AllowMove인 행동은 천천히 걸으며 타겟을 본다) — 결정 S2-8·S2-17·S2-20
+    //          타겟을 보며 걸을 땐 다리는 누른 방향으로 8방향 옆걸음 (4단계 D12, 행동 프로필의 StrafeWhileActing)
     //   Z      행동 목록 0번 (평타) / X 1번 (강공격). 목록 칸 RepeatWhileHeld면 누르고 있는 동안 반복 (S2-18: 활 연사)
     //          목록 칸에 모으기 단계가 있으면 누르고 있는 동안 제자리에서 모으고, 떼면 모은 단계로 발동 (S2-22~25: X 차지)
     //   Q      무기 바꾸기 (검 ↔ 활): 행동 목록과 애니메이터를 통째로 바꾼다. 서버가 정하고 모두에게 동기화 (S2-21)
@@ -34,11 +35,18 @@ namespace MySecondWorld.Combat.Sandbox
         private RuntimeAnimatorController _baseAnimator;
 
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
+        private static readonly int StrafeParam = Animator.StringToHash("Strafe");
+        private static readonly int MoveXParam = Animator.StringToHash("MoveX");
+        private static readonly int MoveYParam = Animator.StringToHash("MoveY");
+        private const float MoveParamDamp = 0.1f;   // 8방향 값이 튀지 않게 부드럽게 따라가는 시간(초)
+        private const float StrafeHoldTime = 0.25f; // 연사 사이 잠깐 행동이 끊겨도 옆걸음을 유지하는 시간(초)
 
         private ActionRunner _runner;
         private CombatTargeting _targeting;
         private Animator _animator;
         private bool _hasSpeedParam;
+        private bool _hasStrafeParams;
+        private float _strafeUntil;
 
         // 모으기 키: 지금 누르고 있는 모으기 키와 그 행동 번호, 그리고 이번 누름에서 모으기가 시작됐는지
         private UnityEngine.InputSystem.Controls.KeyControl _chargeKey;
@@ -63,7 +71,10 @@ namespace MySecondWorld.Combat.Sandbox
             if (_animator != null) _baseAnimator = _animator.runtimeAnimatorController;
             if (_animator != null)
                 foreach (var p in _animator.parameters)
+                {
                     if (p.nameHash == SpeedParam && p.type == AnimatorControllerParameterType.Float) _hasSpeedParam = true;
+                    if (p.nameHash == StrafeParam && p.type == AnimatorControllerParameterType.Bool) _hasStrafeParams = true;
+                }
         }
 
         // [서버] 처음 무기를 입힌다
@@ -376,19 +387,35 @@ namespace MySecondWorld.Combat.Sandbox
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(toTarget), _turnSpeed * Time.deltaTime);
             }
 
+            var target = acting && _targeting != null ? _targeting.Current : null;
             float speed = 0f;
+            Vector3 velocity = Vector3.zero;
             if (input.sqrMagnitude > 0.01f)
             {
                 input.Normalize();
                 speed = acting ? _moveSpeed * _moveWhileActingScale : _moveSpeed;
-                transform.position += input * (speed * Time.deltaTime);
-                var target = acting && _targeting != null ? _targeting.Current : null;
+                velocity = input * speed;
+                transform.position += velocity * Time.deltaTime;
                 var face = input;
                 if (target != null) { face = target.position - transform.position; face.y = 0f; }
                 if (face.sqrMagnitude > 0.01f)
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(face), _turnSpeed * Time.deltaTime);
             }
+
+            bool strafe = target != null && _runner.Profile != null && _runner.Profile.StrafeWhileActing;
+            if (strafe) _strafeUntil = Time.time + StrafeHoldTime;
+            UpdateLocomotion(speed, velocity, Time.time < _strafeUntil);
+        }
+
+        // 걷기 애니 값을 넣는다. 평소엔 속력(Speed)만, 옆걸음 중엔 몸 기준 이동 방향(MoveX 옆·MoveY 앞, m/s)까지
+        private void UpdateLocomotion(float speed, Vector3 velocity, bool strafe)
+        {
             if (_hasSpeedParam) _animator.SetFloat(SpeedParam, speed);
+            if (!_hasStrafeParams) return;
+            var local = transform.InverseTransformDirection(velocity);
+            if (_animator.GetBool(StrafeParam) != strafe) _animator.SetBool(StrafeParam, strafe);
+            _animator.SetFloat(MoveXParam, local.x, MoveParamDamp, Time.deltaTime);
+            _animator.SetFloat(MoveYParam, local.z, MoveParamDamp, Time.deltaTime);
         }
     }
 }

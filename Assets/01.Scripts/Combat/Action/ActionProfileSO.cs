@@ -104,7 +104,12 @@ namespace MySecondWorld.Combat
         [Tooltip("공격력을 줄 곳(무기·스탯)이 없을 때 쓰는 값")]
         [Min(0f)] [SerializeField] private float _basePower = 10f;
 
+        [Header("전투 이동 (2026-12-12 4단계, 결정 D12)")]
+        [Tooltip("걸을 수 있는 행동(활 평타 등) 중에 걸으면 몸은 타겟을 보고 다리는 누른 방향으로 8방향 걷는다. 끄면 앞으로 걷는 동작 그대로 — 근접이 어색하면 이것만 끈다")]
+        [SerializeField] private bool _strafeWhileActing = true;
+
         public IReadOnlyList<Entry> Actions => _actions;
+        public bool StrafeWhileActing => _strafeWhileActing;
         public float MaxPoise => _maxPoise;
         public float PoiseRegenDelay => _poiseRegenDelay;
         public float PoiseRegenPerSecond => _poiseRegenPerSecond;
