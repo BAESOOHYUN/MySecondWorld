@@ -54,7 +54,9 @@ namespace MySecondWorld.Combat
             {
                 var t = ctx.Caster.transform;
                 var point = t.position + t.forward * _hitForward;
-                ctx.SetCandidates(SphereAttackResolver.QueryCandidates(ctx.Caster, point, _hitRadius, MonsterMask));
+                // 시전자의 공격 레이어로 찾는다 (몬스터가 쓰면 Player). 공격 레이어가 없는 옛 호출부는 예전처럼 Monster (2026-12-12 5단계)
+                var mask = ctx.TargetLayers.value != 0 ? (int)ctx.TargetLayers : MonsterMask;
+                ctx.SetCandidates(SphereAttackResolver.QueryCandidates(ctx.Caster, point, _hitRadius, mask));
                 ctx.SetEpicenter(point, _hitRadius);
             }
             // 줄 따라: 시전자 → 조준 지점 방향으로 _hitForward m 지점 (조준 지점은 그대로 두고 판정 중심만 옮긴다)
