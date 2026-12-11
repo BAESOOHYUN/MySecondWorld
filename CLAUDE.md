@@ -36,15 +36,14 @@
 
 명령어 상세 및 검증 절차 → `.claude/skills/shared/unity-cli-reference.md`
 
-**UnityMCP(`com.ivanmurzak.unity.mcp`, 2026-09-02 설치)는 읽기 전용으로만 허용한다 (2026-10-28 사용자 결정).**
+**UnityMCP(`com.ivanmurzak.unity.mcp`, 2026-12-11 2.0.1 · Claude Code 서버 이름 `ai-game-developer`)는 조회·변경 모두 허용한다 (2026-12-11 사용자 결정, 2026-10-28 "읽기 전용" 규칙을 대체).**
 
 | 구분 | 내용 |
 |------|------|
-| 허용 | 조회 성격 호출 — `read_console`, 에디터 상태 확인, `find_gameobjects`, `find_in_file`, 하이어라키/컴포넌트/에셋 검색(get·find·search) |
-| 금지 | 씬/프리팹/에셋 변경(생성·수정·삭제·메뉴 실행), C# 스크립트 쓰기(`create_script`, `apply_text_edits` 등), `execute_code` |
+| 허용 | 조회(콘솔·에디터 상태·하이어라키·컴포넌트·에셋 검색) + 씬/프리팹/에셋 생성·수정, Inspector 연결, 코드 실행(`csharp-exec`·`rql-mutate` 등) |
+| 지킬 것 | ① 무엇을 바꿀지 한 줄로 먼저 말하고, 한 단계씩 진행(큰 작업을 몰래 한 번에 하지 않기) ② 에셋 삭제·덮어쓰기 전엔 대상 확인 ③ C# 파일 쓰기는 도구와 상관없이 §0 학습모드 규칙을 따른다 ④ 프로젝트 전체 전수조사는 먼저 물어본다 |
 
-변경 작업은 기존대로 unity-cli 또는 사용자에게 텍스트로 안내한다. 에디터에서 MCP 서버가 꺼져 있으면 호출이 실패하므로, 실패 시 unity-cli로 대체한다.
-씬 오브젝트 생성·Inspector 연결은 사용자에게 텍스트로 안내. 직접 수행 금지.
+MCP 연결이 실패하면 unity-cli로 대체한다. 접속 설정 `.mcp.json`에는 로그인 토큰이 있어 커밋 금지(.gitignore 처리됨).
 
 ### unity-scanner
 

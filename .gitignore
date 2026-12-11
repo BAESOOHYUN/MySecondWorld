@@ -222,3 +222,6 @@ Thumbs.db
 
 # 학습용 연습 스크립트 (Assets 밖이라 빌드 제외, 로컬 보관만, 2026-12-10)
 /Study/
+
+# UnityMCP 2.x(AI Game Dev) 접속 설정 — 로그인 토큰 포함, 커밋 금지 (2026-12-11)
+/.mcp.json
