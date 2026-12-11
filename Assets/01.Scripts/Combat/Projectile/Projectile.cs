@@ -28,6 +28,7 @@ namespace MySecondWorld.Combat
         private LayerMask _blockMask;
         private Transform _homingTarget;
         private float _homingTurnRateDegPerSec;
+        private bool _stopAtHomingTarget;
         private float _lifetime;
         private float _elapsed;
 
@@ -86,6 +87,13 @@ namespace MySecondWorld.Combat
 
             float step = _speed * Time.deltaTime;
 
+            // 보여주기 화살: 유도 대상의 몸에 닿으면 그 자리에서 정리 (판정은 서버가 따로 한다)
+            if (_mode == ProjectileMode.Presentation && _stopAtHomingTarget && _homingTarget != null && ReachedHomingTarget(step))
+            {
+                Resolve(null);
+                return;
+            }
+
             // 권위 모드만 판정한다. 표현 화살은 클라에 몬스터 콜라이더 자체가 없어
             // 스윕을 돌려봐야 아무것도 안 걸린다 — 낭비라서 아예 건너뛴다.
             if (_mode == ProjectileMode.Authoritative && TrySweep(step))
@@ -140,6 +148,7 @@ namespace MySecondWorld.Combat
             _blockMask = request.BlockMask;
             _homingTarget = request.HomingTarget;
             _homingTurnRateDegPerSec = request.HomingTurnRateDegPerSec;
+            _stopAtHomingTarget = request.StopAtHomingTarget;
             _lifetime = request.MaxLifetime;
             _elapsed = 0f;
             _resolved = false;
@@ -197,6 +206,14 @@ namespace MySecondWorld.Combat
             if (!_isFlying) return;
             SnapTipTo(hitPoint);
             Resolve(null);
+        }
+
+        // 이번 스텝 안에 유도 대상의 몸 중심(반경 0.5m)에 닿는가
+        private bool ReachedHomingTarget(float step)
+        {
+            var monsterState = _homingTarget.GetComponentInParent<Monster.MonsterHealth>();
+            var center = monsterState != null ? monsterState.BodyCenterWorld : _homingTarget.position + Vector3.up * 1.0f;
+            return (center - _tip.position).sqrMagnitude <= (step + 0.5f) * (step + 0.5f);
         }
 
         private static bool IsInMask(LayerMask mask, int layer) => (mask.value & (1 << layer)) != 0;

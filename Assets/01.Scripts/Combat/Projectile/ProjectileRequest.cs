@@ -39,5 +39,9 @@ namespace MySecondWorld.Combat
         // 델리게이트를 이벤트가 아니라 필드로 둔 이유: 풀에서 재사용될 때 Launch가 매번 덮어써서
         // 구독이 쌓이는 사고(이벤트의 고전적 누수)가 원리적으로 안 생긴다.
         public System.Action<Vector3> OnResolved;
+
+        // (2026-12-11 전투 개편 소환 클립) 보여주기 화살이 유도 대상의 몸에 닿으면 그 자리에서 사라진다.
+        // 보여주기 화살은 판정을 안 해서(클라에 몬스터 몸 콜라이더가 없음) 이게 없으면 대상을 뚫고 수명까지 날아간다. 기본 false = 예전 동작
+        public bool StopAtHomingTarget;
     }
 }
