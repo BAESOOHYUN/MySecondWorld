@@ -27,6 +27,8 @@ namespace MySecondWorld.Combat.Sandbox
         [SerializeField] private ActionProfileSO[] _weaponProfiles = new ActionProfileSO[0];
         [Tooltip("무기별 애니메이터 (같은 번호). 비우면 처음 애니메이터 그대로")]
         [SerializeField] private RuntimeAnimatorController[] _weaponAnimators = new RuntimeAnimatorController[0];
+        [Tooltip("무기별 손에 드는 모델 (같은 번호). 적힌 모델을 모두 끈 뒤 지금 무기 것만 켠다. 비운 칸 = 아무것도 안 듦 (장신구 캐스터)")]
+        [SerializeField] private GameObject[] _weaponModels = new GameObject[0];
 
         [SyncVar(hook = nameof(OnWeaponChanged))] private int _weapon;
         private RuntimeAnimatorController _baseAnimator;
@@ -139,9 +141,19 @@ namespace MySecondWorld.Combat.Sandbox
             _runner.SetProfile(_weaponProfiles[weapon]); // 모으던 중이면 여기서 끝난다
             _chargeKey = null;
             EndAim();
+            ShowWeaponModel(weapon);
             if (_animator == null) return;
             var controller = weapon < _weaponAnimators.Length && _weaponAnimators[weapon] != null ? _weaponAnimators[weapon] : _baseAnimator;
             if (_animator.runtimeAnimatorController != controller) _animator.runtimeAnimatorController = controller;
+        }
+
+        // 지금 무기의 손 모델만 보이게 한다 (같은 모델을 여러 무기가 쓰면 그 무기들에서 보인다)
+        private void ShowWeaponModel(int weapon)
+        {
+            var current = weapon < _weaponModels.Length ? _weaponModels[weapon] : null;
+            foreach (var model in _weaponModels)
+                if (model != null) model.SetActive(false);
+            if (current != null) current.SetActive(true);
         }
 
         // 숫자키·Z·X·Shift를 행동 번호로 바꿔 실행기에 요청한다
@@ -168,6 +180,7 @@ namespace MySecondWorld.Combat.Sandbox
             if (IsAimed(entry)) { HandleAimKey(key, index, entry.GetStep(0)); return; }
             if (key.wasPressedThisFrame) { Request(index); return; }
             if (key.isPressed && entry.RepeatWhileHeld) Request(index);
+            else if (key.wasReleasedThisFrame && entry.RepeatWhileHeld) _runner.CancelBufferedRequest(index); // 떼면 바로 멈춘다
         }
 
         // 모으기 키: 누르면 모으기 시작(행동 중이라 못 하면 누르고 있는 동안 계속 시도), 떼면 모은 단계로 발동.
