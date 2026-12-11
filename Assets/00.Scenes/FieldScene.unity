@@ -838403,7 +838403,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MySecondWorld.Combat.Monster.MonsterWaveSpawner
   _spawnMode: 0
-  _waveDefinition: {fileID: 11400000, guid: 3300b81502908c94ab4312fd6b56f607, type: 2}
+  _waveDefinition: {fileID: 11400000, guid: d305218be50956240b9ec55d6189fd61, type: 2}
   _spawnPoints:
   - {fileID: 683837941}
   - {fileID: 2006034582}
