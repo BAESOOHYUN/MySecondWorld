@@ -22,6 +22,10 @@ namespace MySecondWorld.Combat
         private bool _isTargetable = true;
         public bool IsTargetable => _isTargetable;
 
+        // 마지막으로 나를 때린 쪽과 그 시각(Time.time). 컴패니언이 "주인이 때리는 적"을 고를 때 읽는다 (2026-12-12 5단계)
+        public GameObject LastAttacker { get; private set; }
+        public float LastDamagedAt { get; private set; } = float.NegativeInfinity;
+
 
         // 피해 문지기(무적 구간). 행동 실행기가 붙은 오브젝트만 있다. 없으면 예전처럼 항상 통과
         private IDamageFilter _damageFilter;
@@ -76,6 +80,7 @@ namespace MySecondWorld.Combat
             // 무적 구간(구르기·기상)이면 피해를 통째로 무시한다
             if (_damageFilter != null && _damageFilter.BlocksDamage(attacker)) return;
             CurrentHP = Mathf.Max(0f, CurrentHP - damage);
+            if (attacker != null) { LastAttacker = attacker; LastDamagedAt = Time.time; }
 
             Debug.Log($"<color=orange>[DamageTrack]</color> <b>{gameObject.name}</b> 피격! -{damage:F1} (남은 HP: {CurrentHP:F1}) | 공격자: {(attacker != null ? attacker.name : "None")}");
 

@@ -26,6 +26,7 @@ namespace MySecondWorld.Combat.Sandbox
         private async UniTaskVoid ReviveLater()
         {
             await UniTask.Delay(System.TimeSpan.FromSeconds(_reviveDelay), cancellationToken: destroyCancellationToken);
+            GetComponent<AI.CombatAIBrain>()?.ServerPlaceForRevive(); // 컴패니언: 주인과 멀면 주인 곁에서 일어난다
             ReviveHealthFull();
             ResetMoveOnAuthority();
         }

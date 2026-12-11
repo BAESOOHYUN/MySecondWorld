@@ -48,6 +48,20 @@ namespace MySecondWorld.Combat.AI
         [Tooltip("상태가 바뀔 때마다 콘솔에 남긴다 (시험용)")]
         [SerializeField] private bool _logTransitions;
 
+        [Header("컴패니언 — 주인 따라다니기 (끄면 일반 몬스터)")]
+        [Tooltip("켜면 '제자리' 대신 주인 곁이 기준: 평소엔 따라다니고, 주인 곁의 적을 돕고, 멀어지면 합류한다")]
+        [SerializeField] private bool _followOwner;
+        [Tooltip("주인과 이 거리(m) 안이면 멈춰 서 있다")]
+        [Min(1f)] [SerializeField] private float _followDistance = 3.5f;
+        [Tooltip("주인과 이 거리(m)보다 멀면 달려서 따라붙는다")]
+        [Min(2f)] [SerializeField] private float _catchUpDistance = 8f;
+        [Tooltip("주인과 이 거리(m)보다 멀면 순간이동으로 곁에 붙는다")]
+        [Min(5f)] [SerializeField] private float _warpDistance = 25f;
+        [Tooltip("죽었다 살아날 때 주인과 이 거리(m) 안이면 그 자리에서, 멀면 주인 곁에서 살아난다")]
+        [Min(0f)] [SerializeField] private float _reviveInPlaceRange = 12f;
+        [Tooltip("주인을 때린 적·주인이 때린 적을 이 시간(초) 안에는 '주인의 적'으로 본다")]
+        [Min(0.5f)] [SerializeField] private float _assistWindow = 4f;
+
         // [서버] 모든 AI 멈춤 (시험 씬 P키)
         public static bool Paused { get; set; }
 
@@ -88,6 +102,11 @@ namespace MySecondWorld.Combat.AI
         private float _circleFlipAt;    // 이 시각이 되면 맴도는 방향을 다시 고른다
         private CombatAITableSO _active; // 지금 쓰는 표 (페이즈마다 바뀐다)
         private int _phaseIndex;        // 0 = 기본 표, n = _phases[n-1]
+        private Transform _owner;       // 컴패니언의 주인 (서버)
+        private Health _ownerHealth;
+        private Transform _assistTarget; // 주인을 때린 적
+        private float _assistUntil;
+        private bool _returningToOwner; // 지금 복귀가 '주인 곁으로'인가 (끝날 때 일반 복귀 처리를 건너뛰려고)
 
         // 모든 화면에 알리는 페이즈 번호 (보스 HP바 표시용)
         [SyncVar] private int _syncedPhase;
@@ -107,6 +126,12 @@ namespace MySecondWorld.Combat.AI
         public bool IsBackingOff => _backingOff;
         // 지금 노리는 대상
         public Transform Target => _target;
+        // 주인 (컴패니언 모드일 때만 의미 있음)
+        public Transform Owner => _owner;
+        // 컴패니언 모드로 설정돼 있는가
+        public bool FollowsOwner => _followOwner;
+        // 주인이 있고 따라다닐 수 있는 상태인가
+        private bool Owned => _followOwner && _owner != null && _owner.gameObject.activeInHierarchy;
 
         // 부품을 찾아 둔다. 길찾기는 서버만 하므로 일단 꺼 둔다
         private void Awake()
@@ -152,6 +177,7 @@ namespace MySecondWorld.Combat.AI
         public override void OnStopServer()
         {
             _health.OnDamagedWithAttacker -= HandleDamaged;
+            if (_ownerHealth != null) _ownerHealth.OnDamagedWithAttacker -= HandleOwnerDamaged;
             ReleaseToken();
             _sm = null;
         }
@@ -234,6 +260,15 @@ namespace MySecondWorld.Combat.AI
         private void EnterReturn()
         {
             SetTarget(null);
+            if (Owned) // 컴패니언: 맞지 않게 하지 않고, 주인 곁으로 달려 합류
+            {
+                _returningToOwner = true;
+                _agent.updateRotation = true;
+                _agent.speed = _active.MoveSpeed * _active.ReturnSpeedScale;
+                _nextThinkAt = 0f;
+                return;
+            }
+            _returningToOwner = false;
             _health.SetTargetable(false);
             _agent.updateRotation = true;
             _agent.speed = _active.MoveSpeed * _active.ReturnSpeedScale;
@@ -243,6 +278,7 @@ namespace MySecondWorld.Combat.AI
         // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌리고 체력 가득
         private void ExitReturn()
         {
+            if (_returningToOwner) { _returningToOwner = false; _agent.speed = _active.MoveSpeed; return; } // 컴패니언은 체력·방향을 건드리지 않는다
             ResetPhase(); // 체력을 다 채우니 첫 페이즈부터 다시 (속도도 첫 표 기준으로 바로 아래에서)
             _agent.speed = _active.MoveSpeed;
             _health.SetTargetable(true);
@@ -308,8 +344,12 @@ namespace MySecondWorld.Combat.AI
         {
             if (Time.time < _nextThinkAt) return;
             _nextThinkAt = Time.time + _thinkInterval;
-            var found = FindNearestEnemy(_active.DetectRange);
-            if (found == null) return;
+            var found = Owned ? FindAssistTarget() : FindNearestEnemy(_active.DetectRange);
+            if (found == null)
+            {
+                if (Owned) FollowOwner(); // 싸울 상대가 없으면 주인 곁에서 따라다닌다
+                return;
+            }
             SetTarget(found);
             Fire(Trigger.TargetFound);
         }
@@ -317,6 +357,7 @@ namespace MySecondWorld.Combat.AI
         // [서버] 추격: 대상 쪽으로 걷다가 전투 거리에 들면 전투
         private void TickChase()
         {
+            if (Owned) RetargetIfInvalid();
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
             if (distance <= _active.EngageRange) { Fire(Trigger.InRange); return; }
@@ -332,6 +373,7 @@ namespace MySecondWorld.Combat.AI
         // [서버] 전투: 대상을 바라보고, 순번표를 받았으면 표에서 고른 행동을 쓴다
         private void TickCombat()
         {
+            if (Owned) RetargetIfInvalid();
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
 
@@ -368,6 +410,15 @@ namespace MySecondWorld.Combat.AI
         // [서버] 복귀: 제자리에 닿으면 대기
         private void TickReturn()
         {
+            if (_returningToOwner)
+            {
+                if (!Owned) { Fire(Trigger.ArrivedHome); return; }
+                if (FlatDistance(transform.position, _owner.position) <= _followDistance) { Fire(Trigger.ArrivedHome); return; }
+                if (Time.time < _nextThinkAt) return;
+                _nextThinkAt = Time.time + _thinkInterval;
+                FollowOwner();
+                return;
+            }
             if (_agent.pathPending) return;
             if (_agent.remainingDistance <= ArriveDistance) Fire(Trigger.ArrivedHome);
         }
@@ -508,6 +559,102 @@ namespace MySecondWorld.Combat.AI
 
         #endregion
 
+        #region 컴패니언 (주인 따라다니기)
+
+        // [서버] 주인을 정한다 (이전 주인 구독은 풀고, 새 주인이 맞을 때마다 때린 적을 알아 두도록 구독)
+        [Server]
+        public void ServerSetOwner(Transform owner)
+        {
+            if (_ownerHealth != null) _ownerHealth.OnDamagedWithAttacker -= HandleOwnerDamaged;
+            _owner = owner;
+            _ownerHealth = owner != null ? owner.GetComponentInParent<Health>() : null;
+            if (_ownerHealth != null) _ownerHealth.OnDamagedWithAttacker += HandleOwnerDamaged;
+            _assistTarget = null;
+        }
+
+        // [서버] 주인이 맞았다: 때린 쪽이 우리가 싸울 수 있는 대상 레이어면 잠깐 '주인의 적'으로 기억
+        private void HandleOwnerDamaged(float hp, GameObject attacker)
+        {
+            if (attacker == null || _runner.Profile == null) return;
+            if ((_runner.Profile.TargetLayers.value & (1 << attacker.layer)) == 0) return;
+            _assistTarget = attacker.transform;
+            _assistUntil = Time.time + _assistWindow;
+        }
+
+        // [서버] 도울 적: ① 주인을 방금 때린 적 ② 주인이 최근 때린 적 ③ 주인 곁 가장 가까운 적 (감지 거리는 주인 기준)
+        private Transform FindAssistTarget()
+        {
+            if (_runner.Profile == null || !Owned) return null;
+            if (_assistTarget != null && Time.time < _assistUntil && IsLiveEnemy(_assistTarget.GetComponentInParent<Health>())
+                && FlatDistance(_owner.position, _assistTarget.position) <= _active.DetectRange + 2f)
+                return _assistTarget;
+
+            var candidates = SphereAttackResolver.QueryCandidates(gameObject, _owner.position, _active.DetectRange, _runner.Profile.TargetLayers);
+            Transform best = null;
+            float bestScore = float.MaxValue;
+            foreach (var c in candidates)
+            {
+                if (c is not Component comp) continue;
+                var health = comp.GetComponentInParent<Health>();
+                if (!IsLiveEnemy(health)) continue;
+                float score = (comp.transform.position - _owner.position).sqrMagnitude;
+                bool ownerHit = health.LastAttacker != null && health.LastAttacker.transform.root == _owner.root
+                                && Time.time - health.LastDamagedAt <= _assistWindow;
+                if (ownerHit) score -= 10000f; // 주인이 때리는 적이 가장 우선
+                if (score < bestScore) { bestScore = score; best = comp.transform; }
+            }
+            return best;
+        }
+
+        // 살아 있고 맞을 수 있는 적인가
+        private static bool IsLiveEnemy(Health health) => health != null && !health.IsDead && health.IsTargetable;
+
+        // [서버] 대상이 죽었거나 사라졌으면 바로 다음 적을 찾는다 (복귀하지 않고 이어서 싸운다)
+        private void RetargetIfInvalid()
+        {
+            bool invalid = _target == null || !_target.gameObject.activeInHierarchy
+                           || (_targetHealth != null && (_targetHealth.IsDead || !_targetHealth.IsTargetable));
+            if (!invalid) return;
+            var next = FindAssistTarget();
+            if (next != null) SetTarget(next);
+        }
+
+        // [서버] 주인 곁으로: 너무 멀면 순간이동, 멀면 달려서, 가까우면 걸어서, 안이면 멈춤
+        private void FollowOwner()
+        {
+            float distance = FlatDistance(transform.position, _owner.position);
+            if (distance > _warpDistance) { WarpNearOwner(); return; }
+            if (distance <= _followDistance) { Halt(); return; }
+
+            _agent.updateRotation = true;
+            _agent.speed = distance > _catchUpDistance ? _active.MoveSpeed * _active.ReturnSpeedScale : _active.MoveSpeed;
+            var fromOwner = transform.position - _owner.position;
+            fromOwner.y = 0f;
+            fromOwner = fromOwner.sqrMagnitude > 0.01f ? fromOwner.normalized : -_owner.forward;
+            MoveTo(_owner.position + fromOwner * (_followDistance * 0.7f)); // 주인 쪽으로 오되 딱 붙지는 않는다
+        }
+
+        // [서버] 주인 곁 걸을 수 있는 바닥으로 순간이동 (다른 화면은 보간 없이 바로 옮겨지도록 알린다)
+        private void WarpNearOwner()
+        {
+            var around = Random.insideUnitCircle.normalized * (_followDistance * 0.7f);
+            var wanted = _owner.position + new Vector3(around.x, 0f, around.y);
+            if (!NavMesh.SamplePosition(wanted, out var hit, 3f, NavMesh.AllAreas)) return; // 주인 곁에 걸을 바닥이 없으면 옮기지 않는다
+            _agent.Warp(hit.position);
+            if (TryGetComponent(out NetworkTransformBase net)) net.ServerTeleport(transform.position, transform.rotation);
+            Halt();
+        }
+
+        // [서버] 죽었다 살아나기 직전에 불린다: 주인과 멀면 주인 곁에서, 가까우면 그 자리에서 살아난다
+        [Server]
+        public void ServerPlaceForRevive()
+        {
+            if (!Owned) return;
+            if (FlatDistance(transform.position, _owner.position) > _reviveInPlaceRange) WarpNearOwner();
+        }
+
+        #endregion
+
         #region 도움 함수
 
         // [서버] 대상을 놓칠까: 대상이 없거나 죽었거나 너무 멀거나, 내가 제자리에서 너무 끌려왔다
@@ -516,7 +663,8 @@ namespace MySecondWorld.Combat.AI
             if (_target == null || !_target.gameObject.activeInHierarchy) return true;
             if (_targetHealth != null && (_targetHealth.IsDead || !_targetHealth.IsTargetable)) return true;
             if (DistanceToTarget() > _active.LoseRange) return true;
-            return FlatDistance(transform.position, _home) > _active.LeashRange;
+            // 컴패니언은 주인에게서, 일반 몬스터는 제자리에서 너무 끌려왔나
+            return FlatDistance(transform.position, Owned ? _owner.position : _home) > _active.LeashRange;
         }
 
         // [서버] 감지 거리 안 가장 가까운 적 (진영·레이어는 행동 설정의 대상 레이어로 거른다)
