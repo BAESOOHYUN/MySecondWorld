@@ -459,7 +459,11 @@ namespace MySecondWorld.Combat
 
         // [서버] 이 캐릭터가 죽었다 → 서버 행동을 멈추고 모든 화면의 행동도 끊는다
         [Server]
-        private void HandleServerDied()
+        private void HandleServerDied() => ServerInterrupt();
+
+        // [서버] 지금 하던 행동(모으기 포함)을 끊고 모든 화면의 행동도 끊는다 (사망, 보스 페이즈 전환 2026-12-12 5단계)
+        [Server]
+        public void ServerInterrupt()
         {
             _serverChargeIndex = -1;
             Stop(_server);

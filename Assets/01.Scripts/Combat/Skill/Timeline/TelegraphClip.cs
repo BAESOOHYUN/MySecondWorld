@@ -34,8 +34,11 @@ namespace MySecondWorld.Combat
         [FieldLabel("차오르는 색")] [SerializeField] private Color _fillColor = new(1f, 0.15f, 0.1f, 0.35f);
         [FieldLabel("번쩍임 시간(초)")] [Tooltip("때리는 순간 장판이 밝게 번쩍이고 사라지는 시간(초)")]
         [Min(0f)] [SerializeField] private float _impactFlash = 0.15f;
+        [FieldLabel("조준 쪽 거리(m)")] [Tooltip("원 모양만. 0이면 조준 지점, 0보다 크면 시전자에서 조준 지점 쪽으로 이 거리에 깐다 (차례로 떨어지는 연속 장판, 2026-12-12 5단계). 효과 클립은 '줄 따라' + 같은 거리")]
+        [Min(0f)] [SerializeField] private float _alongAim;
 
         public override float Duration => _warnTime;
+        public float AlongAim => _alongAim;
 
         // 스킬 툴 미리보기가 장판을 그리는 데 쓴다 (2026-12-11 F8)
         public TelegraphShape Shape => _shape;
@@ -97,8 +100,9 @@ namespace MySecondWorld.Combat
             dir.Normalize();
             if (_shape == TelegraphShape.Circle)
             {
-                GroundShapeLines.Circle(edge, aim, _radius, 0.08f, _edgeColor);
-                fill.transform.position = aim + Vector3.up * 0.04f;
+                var center = _alongAim > 0f ? origin + dir * _alongAim : aim; // 연속 장판: 시전자에서 조준 쪽으로 정한 거리
+                GroundShapeLines.Circle(edge, center, _radius, 0.08f, _edgeColor);
+                fill.transform.position = center + Vector3.up * 0.04f;
             }
             else if (_shape == TelegraphShape.Fan)
             {
