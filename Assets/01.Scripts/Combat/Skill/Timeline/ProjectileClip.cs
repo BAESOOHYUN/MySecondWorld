@@ -40,6 +40,10 @@ namespace MySecondWorld.Combat
         [SerializeField] private float _yawOffset;
         [FieldLabel("곡선 높이(m)")] [Tooltip("0 = 직선. 0보다 크면 위로 곡선을 그리며 타겟 발밑(없으면 조준 지점)으로 떨어진다 — 묵직한 화염구 (2026-12-11). 걸리는 시간 = 거리 ÷ 속도")]
         [Min(0f)] [SerializeField] private float _arcHeight;
+        [FieldLabel("옆으로 휘기(m)")] [Tooltip("0 = 안 휨. 왼쪽·오른쪽으로 번갈아(행동마다) 이만큼 휘며 날아간다 — ((( ))) 난사 (2026-12-12 캐스터 Z). 걸리는 시간 = 거리 ÷ 속도")]
+        [Min(0f)] [SerializeField] private float _arcSide;
+        [FieldLabel("흩어짐(m)")] [Tooltip("휘어 날아갈 때 도착점을 타겟 둘레 이 반경 안 아무 곳으로 — 정확히 겨누기보다 '대충 그쪽으로 난사'. 모든 화면이 같은 곳을 고른다")]
+        [Min(0f)] [SerializeField] private float _scatter;
         [FieldLabel("빗나가도 터지기")] [Tooltip("켜면 아무도 못 맞히고 땅·벽에 닿거나 시간이 다 돼도 그 자리에서 '타격 시 타임라인'을 실행한다 (폭발 마법)")]
         [SerializeField] private bool _explodeOnMiss;
         [FieldLabel("막히는 레이어")] [Tooltip("막히는 레이어 (벽·지형). 맞으면 피해 없이 사라진다")]
@@ -83,6 +87,9 @@ namespace MySecondWorld.Combat
         public float SkySlant => _skySlant;
         public int BounceCount => _bounceCount;
         public float ArcHeight => _arcHeight;
+        public float ArcSide => _arcSide;
+        // 곡선으로 날아가는가 (위로든 옆으로든)
+        private bool HasArc => _arcHeight > 0f || _arcSide > 0f;
         public float BounceRange => _bounceRange;
         // 타격 시 타임라인 (각 화면이 연출만 골라 재생할 때 읽는다)
         public IReadOnlyList<SkillClip> OnHit => _onHit;
@@ -104,8 +111,8 @@ namespace MySecondWorld.Combat
 
             var caster = ctx.Caster.transform;
             var origin = caster.position + caster.rotation * _spawnOffset;
-            var arcDestination = _arcHeight > 0f ? GroundPoint(ctx) : Vector3.zero;
-            var direction = (_arcHeight > 0f ? arcDestination : AimPoint(ctx, origin)) - origin;
+            var arcDestination = HasArc ? ArcDestinationOf(ctx, origin) : Vector3.zero;
+            var direction = (HasArc ? arcDestination : AimPoint(ctx, origin)) - origin;
             if (direction.sqrMagnitude < 0.0001f) direction = caster.forward;
             if (_yawOffset != 0f) direction = Quaternion.Euler(0f, _yawOffset, 0f) * direction;
 
@@ -124,9 +131,10 @@ namespace MySecondWorld.Combat
                 HomingTurnRateDegPerSec = _homingTurnRate,
                 StopAtHomingTarget = !ctx.IsJudge,
             };
-            if (_arcHeight > 0f)
+            if (HasArc)
             {
                 request.ArcHeight = _arcHeight;
+                request.ArcSide = SideOf(ctx.Seed);
                 request.ArcDestination = arcDestination;
                 request.MaxLifetime = Mathf.Max(0.1f, (arcDestination - origin).magnitude / _speed); // 그 순간 땅에 닿는다
                 request.HomingTarget = null;
@@ -184,6 +192,38 @@ namespace MySecondWorld.Combat
         {
             var monster = t.GetComponentInParent<Monster.MonsterHealth>();
             return monster != null ? monster.BodyCenterWorld : t.position + Vector3.up * 1.0f;
+        }
+
+        // 곡선의 도착점: 위로 휘면 땅(GroundPoint), 옆으로만 휘면 겨눌 곳(몸 중심). 흩어짐이 있으면 씨앗으로 고른 만큼 비킨다
+        private Vector3 ArcDestinationOf(SkillContext ctx, Vector3 origin)
+        {
+            var point = _arcHeight > 0f ? GroundPoint(ctx) : AimPoint(ctx, origin);
+            if (_scatter > 0f)
+            {
+                float angle = Hash01(ctx.Seed, 1) * Mathf.PI * 2f;
+                float dist = Mathf.Sqrt(Hash01(ctx.Seed, 2)) * _scatter; // 원 안에 고르게
+                point += new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * dist;
+            }
+            return point;
+        }
+
+        // 옆으로 휘는 양: 씨앗이 짝수면 오른쪽, 홀수면 왼쪽. 크기는 설정값의 60~100%
+        private float SideOf(int seed)
+        {
+            if (_arcSide <= 0f) return 0f;
+            float sign = (seed & 1) == 0 ? 1f : -1f;
+            return sign * _arcSide * Mathf.Lerp(0.6f, 1f, Hash01(seed, 3));
+        }
+
+        // 씨앗과 번호로 0~1 사이 값을 만든다 (모든 화면에서 같은 값)
+        private static float Hash01(int seed, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)seed * 747796405u + (uint)salt * 2891336453u;
+                h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+                return (h & 0xFFFFFF) / 16777216f;
+            }
         }
 
         // 곡선으로 떨어질 땅 지점: 타겟 발밑, 없으면 조준 지점, 그것도 없으면 앞쪽 10m (높이는 시전자 발밑)

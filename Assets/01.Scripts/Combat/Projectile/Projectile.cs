@@ -32,6 +32,8 @@ namespace MySecondWorld.Combat
         private float _lifetime;
         private float _elapsed;
         private float _arcHeight;          // 0이면 직선 비행
+        private float _arcSide;            // 옆으로 휘는 양 (0이면 위로만)
+        private Vector3 _arcRight;         // 옆으로 휠 방향 (출발→도착의 오른쪽)
         private Vector3 _arcOrigin;
         private Vector3 _arcDestination;
 
@@ -72,7 +74,7 @@ namespace MySecondWorld.Combat
             if (!_isFlying) return;
 
             // 곡선 비행: 이번 프레임에 갈 곡선 위 지점으로 방향·거리를 정하고, 아래 판정·이동은 직선과 똑같이 한다
-            if (_arcHeight > 0f)
+            if (IsArc)
             {
                 float k = Mathf.Clamp01((_elapsed + Time.deltaTime) / _lifetime);
                 var next = ArcPoint(k);
@@ -178,6 +180,10 @@ namespace MySecondWorld.Combat
             _arcHeight = request.ArcHeight;
             _arcOrigin = request.Origin;
             _arcDestination = request.ArcDestination;
+            _arcSide = request.ArcSide;
+            var flat = _arcDestination - _arcOrigin;
+            flat.y = 0f;
+            _arcRight = flat.sqrMagnitude > 0.0001f ? Vector3.Cross(Vector3.up, flat).normalized : Vector3.zero;
 
             _completionSource = new UniTaskCompletionSource<IDamageable>();
 
@@ -240,9 +246,15 @@ namespace MySecondWorld.Combat
             return (center - _tip.position).sqrMagnitude <= (step + 0.5f) * (step + 0.5f);
         }
 
-        // 곡선 위 지점 (k: 0 = 출발, 1 = 도착). 직선 위에 포물선 높이를 더한다
-        private Vector3 ArcPoint(float k) =>
-            Vector3.Lerp(_arcOrigin, _arcDestination, k) + Vector3.up * (4f * _arcHeight * k * (1f - k));
+        // 곡선 비행인가 (위로든 옆으로든 휘면)
+        private bool IsArc => _arcHeight > 0f || _arcSide != 0f;
+
+        // 곡선 위 지점 (k: 0 = 출발, 1 = 도착). 직선 위에 위·옆으로 휘는 포물선을 더한다
+        private Vector3 ArcPoint(float k)
+        {
+            float bulge = 4f * k * (1f - k);
+            return Vector3.Lerp(_arcOrigin, _arcDestination, k) + Vector3.up * (_arcHeight * bulge) + _arcRight * (_arcSide * bulge);
+        }
 
         private static bool IsInMask(LayerMask mask, int layer) => (mask.value & (1 << layer)) != 0;
 

@@ -47,6 +47,10 @@ namespace MySecondWorld.Combat
         // (2026-12-11 3단계) 이 타임라인을 끊는 신호 (다음 행동·피격·사망). 시작한 뒤 한동안 이어지는 보여주기 클립(예고 장판 등)이 끊기면 바로 치우려고 본다
         public System.Threading.CancellationToken Cancellation { get; set; }
 
+        // (2026-12-12) 이번 행동의 씨앗 번호. 서버·주인·남의 화면이 모두 같은 값을 받는다(주인이 붙인 요청 번호, AI는 서버 번호).
+        // 화면마다 '무작위처럼 보이지만 똑같은' 값을 뽑을 때 쓴다 (마법탄 휘는 방향·흩어짐)
+        public int Seed { get; set; }
+
 
         public SkillContext(
             GameObject caster,

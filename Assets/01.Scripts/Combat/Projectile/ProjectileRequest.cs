@@ -48,5 +48,7 @@ namespace MySecondWorld.Combat
         // 걸리는 시간은 MaxLifetime — 그 순간 목적지에 닿고 끝난다. 곡선일 땐 유도를 안 쓴다
         public float ArcHeight;
         public Vector3 ArcDestination;
+        // (2026-12-12 캐스터 Z) 곡선이 옆으로 휘는 양(m, +는 오른쪽). 가운데에서 가장 많이 휜다. ArcHeight와 함께 써도 된다
+        public float ArcSide;
     }
 }

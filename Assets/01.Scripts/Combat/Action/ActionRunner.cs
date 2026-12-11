@@ -75,6 +75,7 @@ namespace MySecondWorld.Combat
         private uint _bufferedNetId;
         private float _bufferedUntil;
         private byte _nextSeq;
+        private byte _serverSeed; // [서버] AI가 시작한 행동에 붙이는 씨앗 번호 (주인 요청은 요청 번호를 씨앗으로 쓴다)
 
         // 쿨타임: 스킬(콤보는 콤보 에셋)별로 다시 쓸 수 있는 시각 (2026-12-11 2단계). 화면용(주인 예측)과 서버용을 나눈다 — 이유는 _local/_server와 같음
         private readonly Dictionary<SlotSkill, float> _localReadyAt = new();
@@ -386,8 +387,8 @@ namespace MySecondWorld.Combat
             float now = Time.time;
             MarkUsed(_serverReadyAt, entry, step, skill, now);
             Advance(_serverCombo, index, step, entry, skill, now);
-            StartServer(skill, entry.Kind, aim, preferred);
-            RpcPlayForObservers(index, step, aim, targetNetId);
+            StartServer(skill, entry.Kind, aim, preferred, seq);
+            RpcPlayForObservers(index, step, aim, targetNetId, seq);
         }
 
         // [서버] 주인 클라가 힘을 모으기 시작했다. 검증되면 모은 시간을 재기 시작하고 남의 화면에 모으는 연출을 보낸다
@@ -426,23 +427,31 @@ namespace MySecondWorld.Combat
 
             MarkUsed(_serverReadyAt, entry, step, skill, now);
             Advance(_serverCombo, index, step, entry, skill, now);
-            StartServer(skill, entry.Kind, aimPoint, preferred);
+            byte seed = ++_serverSeed;
+            StartServer(skill, entry.Kind, aimPoint, preferred, seed);
             var preferredId = preferred != null ? preferred.GetComponentInParent<NetworkIdentity>() : null;
-            RpcPlayForAll(index, step, aimPoint, preferredId != null ? preferredId.netId : 0);
+            RpcPlayForAll(index, step, aimPoint, preferredId != null ? preferredId.netId : 0, seed);
             return true;
         }
 
         // [서버] 판정 타임라인을 돌린다. 서버가 애니메이터 권한자(몬스터·컴패니언)면 애니도 여기서 건다
         [Server]
-        private void StartServer(SkillDefinition skill, ActionKind kind, Vector3 aim, Transform preferred)
+        // seed: 모든 화면이 같은 값을 뽑는 씨앗 번호 (SkillContext.Seed)
+        private void StartServer(SkillDefinition skill, ActionKind kind, Vector3 aim, Transform preferred, byte seed = 0)
         {
             _serverChargeIndex = -1; // 어떤 행동이든 시작하면 모으기는 끝 (발동·구르기 취소·피격 반응)
             var ct = Begin(_server, skill, kind, 0, aim);
             bool findTargets = kind != ActionKind.Reaction; // 피격 반응은 아무도 때리지 않는다
-            PlaySafe(skill, BuildServerContext(aim, preferred, findTargets, skill), ClipFilter.GameplayOnly, ct).Forget();
+            var ctx = BuildServerContext(aim, preferred, findTargets, skill);
+            ctx.Seed = seed;
+            PlaySafe(skill, ctx, ClipFilter.GameplayOnly, ct).Forget();
 
             if (ServerDrivesAnimation)
-                PlayClipsSafe(AnimClipsOf(skill), BuildServerAnimationContext(aim), ct).Forget();
+            {
+                var animCtx = BuildServerAnimationContext(aim);
+                animCtx.Seed = seed;
+                PlayClipsSafe(AnimClipsOf(skill), animCtx, ct).Forget();
+            }
         }
 
         // [서버] 이 캐릭터가 죽었다 → 서버 행동을 멈추고 모든 화면의 행동도 끊는다
@@ -537,18 +546,18 @@ namespace MySecondWorld.Combat
 
         // [남의 화면] 주인이 시작한 행동을 따라 재생한다 (주인은 이미 예측 실행 중이라 제외)
         [ClientRpc(includeOwner = false)]
-        private void RpcPlayForObservers(int index, int step, Vector3 aim, uint targetNetId)
+        private void RpcPlayForObservers(int index, int step, Vector3 aim, uint targetNetId, byte seed)
         {
             if (_profile != null && _profile.TryGetAction(index, out var entry) && entry.GetStep(step) is { } skill)
-                StartLocal(skill, entry, aim, 0, FindClientTarget(targetNetId));
+                StartLocal(skill, entry.Kind, aim, 0, FindClientTarget(targetNetId), entry.AllowMove, seed);
         }
 
         // [모든 화면] 서버가 시작한 행동(AI)을 재생한다
         [ClientRpc]
-        private void RpcPlayForAll(int index, int step, Vector3 aim, uint targetNetId)
+        private void RpcPlayForAll(int index, int step, Vector3 aim, uint targetNetId, byte seed)
         {
             if (_profile != null && _profile.TryGetAction(index, out var entry) && entry.GetStep(step) is { } skill)
-                StartLocal(skill, entry, aim, 0, FindClientTarget(targetNetId));
+                StartLocal(skill, entry.Kind, aim, 0, FindClientTarget(targetNetId), entry.AllowMove, seed);
         }
 
         // [모든 화면] 비틀거림·넘어짐: 하던 행동(주인의 예측 행동 포함)을 끊고 반응 스킬을 재생한다
@@ -637,12 +646,15 @@ namespace MySecondWorld.Combat
             StartLocal(skill, entry.Kind, aim, seq, target, entry.AllowMove);
 
         // [각 화면] 연출 타임라인(이펙트·사운드·애니, 소환물의 보여주기)을 재생한다
-        private void StartLocal(SkillDefinition skill, ActionKind kind, Vector3 aim, byte seq, Transform target, bool allowMove)
+        // seed: 씨앗 번호. 음수면 요청 번호(seq)를 쓴다 — 주인 화면은 요청 번호가 곧 서버·남의 화면에 가는 씨앗
+        private void StartLocal(SkillDefinition skill, ActionKind kind, Vector3 aim, byte seq, Transform target, bool allowMove, int seed = -1)
         {
             EndChargeLocal(); // 모으던 중이면 발동(또는 구르기·피격 반응)으로 끝난다
             var ct = Begin(_local, skill, kind, seq, aim);
             _local.AllowMove = allowMove;
-            PlaySafe(skill, BuildCosmeticContext(aim, target, SkillAim.HitRadius(skill, _profile != null ? _profile.CastRadius : 0f)), ClipFilter.CosmeticOnly, ct).Forget();
+            var ctx = BuildCosmeticContext(aim, target, SkillAim.HitRadius(skill, _profile != null ? _profile.CastRadius : 0f));
+            ctx.Seed = seed >= 0 ? seed : seq;
+            PlaySafe(skill, ctx, ClipFilter.CosmeticOnly, ct).Forget();
             LocalActionStarted?.Invoke(skill, kind);
         }
 
