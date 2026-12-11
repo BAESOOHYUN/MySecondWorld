@@ -1,0 +1,396 @@
+using Mirror;
+using MySecondWorld.Combat.Monster;
+using Stateless;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace MySecondWorld.Combat.AI
+{
+    // 복귀했을 때 체력을 가득 채워 주는 체력 동기화 (SandboxActorHealth, 이후 몬스터 체력)
+    public interface IServerHealthRestore
+    {
+        // [서버] 살아 있으면 체력을 가득 채운다
+        void ServerRestoreFull();
+    }
+
+    // 몬스터·컴패니언 AI의 두뇌 (2026-12-12 전투 개편 5단계, 결정 D8·S5-1~4).
+    // [서버] 큰 흐름은 Stateless 상태머신: 대기 → 추격 → 전투 ⇄ 추격 → 복귀 → 대기, 어디서든 사망.
+    // 전투 중 무엇을 쓸지는 CombatAITableSO 표가 고르고, 실제 공격은 플레이어와 같은 행동 실행기(ActionRunner.ServerTryStart)가 한다.
+    // 행동(공격·피격 반응) 중에는 멈춰 선다. 이동은 서버의 NavMeshAgent, 다른 화면은 NetworkTransform이 따라간다.
+    [RequireComponent(typeof(ActionRunner), typeof(NavMeshAgent), typeof(Health))]
+    public class CombatAIBrain : NetworkBehaviour, IAttackTokenHolder
+    {
+        public enum State { Idle, Chase, Combat, Return, Dead }
+        private enum Trigger { TargetFound, InRange, OutOfRange, GiveUp, ArrivedHome, Died, Revived }
+
+        [SerializeField] private CombatAITableSO _table;
+        [Tooltip("대기 중 주변을 살피는 간격(초)")]
+        [Min(0.05f)] [SerializeField] private float _thinkInterval = 0.2f;
+        [Tooltip("상태가 바뀔 때마다 콘솔에 남긴다 (시험용)")]
+        [SerializeField] private bool _logTransitions;
+
+        // [서버] 모든 AI 멈춤 (시험 씬 P키)
+        public static bool Paused { get; set; }
+
+        // Domain Reload를 꺼 둔 에디터에서 플레이를 다시 시작하면 static 값이 남으므로 매번 되돌린다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Paused = false;
+
+        private const float ArriveDistance = 0.3f;
+        private static readonly int SpeedParam = Animator.StringToHash("Speed");
+
+        private ActionRunner _runner;
+        private NavMeshAgent _agent;
+        private Health _health;
+        private Animator _animator;
+        private bool _hasSpeedParam;
+        private IServerHealthRestore _restore;
+
+        private StateMachine<State, Trigger> _sm;
+        private Transform _target;
+        private Health _targetHealth;
+        private Vector3 _home;
+        private Quaternion _homeRotation;
+        private float[] _readyAt = System.Array.Empty<float>();
+        private float _nextThinkAt;
+        private float _nextAttackAt;
+        private bool _wasBusy;
+
+        // 지금 상태 (시험·디버그용)
+        public State Current => _sm?.State ?? State.Idle;
+        // 지금 노리는 대상
+        public Transform Target => _target;
+
+        // 부품을 찾아 둔다. 길찾기는 서버만 하므로 일단 꺼 둔다
+        private void Awake()
+        {
+            _runner = GetComponent<ActionRunner>();
+            _agent = GetComponent<NavMeshAgent>();
+            _health = GetComponent<Health>();
+            _restore = GetComponent<IServerHealthRestore>();
+            _animator = GetComponentInChildren<Animator>();
+            _agent.enabled = false;
+            if (_animator != null)
+                foreach (var p in _animator.parameters)
+                    if (p.nameHash == SpeedParam && p.type == AnimatorControllerParameterType.Float) _hasSpeedParam = true;
+        }
+
+        // [서버] 스폰: 제자리를 기억하고, 길찾기를 켜고, 상태머신을 만든다
+        public override void OnStartServer()
+        {
+            if (_table == null) { Debug.LogError($"[CombatAIBrain] 표(CombatAITableSO)가 비어 있음 — {name}", this); return; }
+            _home = transform.position;
+            _homeRotation = transform.rotation;
+            _readyAt = new float[_table.Rows.Count];
+            _agent.enabled = true;
+            _agent.speed = _table.MoveSpeed;
+            _agent.Warp(_home);
+            _health.OnDamagedWithAttacker += HandleDamaged;
+            BuildStateMachine();
+        }
+
+        // [서버] 디스폰: 구독 해제·토큰 반납
+        public override void OnStopServer()
+        {
+            _health.OnDamagedWithAttacker -= HandleDamaged;
+            ReleaseToken();
+            _sm = null;
+        }
+
+        #region 상태머신
+
+        // [서버] 상태와 상태 사이의 길을 정한다
+        private void BuildStateMachine()
+        {
+            _sm = new StateMachine<State, Trigger>(State.Idle, FiringMode.Queued);
+
+            _sm.Configure(State.Idle)
+                .OnEntry(EnterIdle)
+                .Permit(Trigger.TargetFound, State.Chase)
+                .Permit(Trigger.Died, State.Dead);
+
+            _sm.Configure(State.Chase)
+                .OnEntry(() => _agent.updateRotation = true)
+                .Permit(Trigger.InRange, State.Combat)
+                .Permit(Trigger.GiveUp, State.Return)
+                .Permit(Trigger.Died, State.Dead);
+
+            _sm.Configure(State.Combat)
+                .OnEntry(EnterCombat)
+                .OnExit(ReleaseToken)
+                .Permit(Trigger.OutOfRange, State.Chase)
+                .Permit(Trigger.GiveUp, State.Return)
+                .Permit(Trigger.Died, State.Dead);
+
+            _sm.Configure(State.Return)
+                .OnEntry(EnterReturn)
+                .OnExit(ExitReturn)
+                .Permit(Trigger.ArrivedHome, State.Idle)
+                .Permit(Trigger.Died, State.Dead);
+
+            _sm.Configure(State.Dead)
+                .OnEntry(EnterDead)
+                .Permit(Trigger.Revived, State.Idle);
+
+            _sm.OnUnhandledTrigger((state, trigger) => { }); // 지금 상태에 없는 신호는 무시
+            _sm.OnTransitioned(t =>
+            {
+                if (_logTransitions) Debug.Log($"[CombatAIBrain] {name}: {t.Source} → {t.Destination} ({t.Trigger})");
+            });
+        }
+
+        // [서버] 신호를 보낸다 (상태머신이 아직 없으면 무시)
+        private void Fire(Trigger trigger) => _sm?.Fire(trigger);
+
+        // [서버] 대기: 멈춰 서서 대상을 잊는다
+        private void EnterIdle()
+        {
+            Halt();
+            SetTarget(null);
+        }
+
+        // [서버] 전투: 걷기를 멈추고, 몸 돌리기는 직접 한다
+        private void EnterCombat()
+        {
+            Halt();
+            _agent.updateRotation = false;
+        }
+
+        // [서버] 복귀: 대상을 놓고, 맞지 않게 하고, 빠르게 제자리로 (S5-3)
+        private void EnterReturn()
+        {
+            SetTarget(null);
+            _health.SetTargetable(false);
+            _agent.updateRotation = true;
+            _agent.speed = _table.MoveSpeed * _table.ReturnSpeedScale;
+            MoveTo(_home);
+        }
+
+        // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌리고 체력 가득
+        private void ExitReturn()
+        {
+            _agent.speed = _table.MoveSpeed;
+            _health.SetTargetable(true);
+            transform.rotation = _homeRotation;
+            _restore?.ServerRestoreFull();
+        }
+
+        // [서버] 사망: 멈추고 대상을 놓는다 (부활은 체력 쪽이 하고, 살아나면 대기로)
+        private void EnterDead()
+        {
+            Halt();
+            SetTarget(null);
+        }
+
+        #endregion
+
+        #region 매 프레임 (서버)
+
+        // [서버] 지금 상태의 일을 한다
+        [ServerCallback]
+        private void Update()
+        {
+            if (_sm == null) return;
+
+            if (_health.IsDead)
+            {
+                if (Current != State.Dead) Fire(Trigger.Died);
+                UpdateAnimation();
+                return;
+            }
+            if (Current == State.Dead) { Fire(Trigger.Revived); return; }
+
+            // 행동(공격·피격 반응) 중엔 그 자리에 선다. 끝나면 잠깐 쉬고 다음 공격
+            if (_runner.IsBusyServer)
+            {
+                Halt();
+                _wasBusy = true;
+                UpdateAnimation();
+                return;
+            }
+            if (_wasBusy)
+            {
+                _wasBusy = false;
+                _nextAttackAt = Mathf.Max(_nextAttackAt, Time.time + _table.AttackGap);
+            }
+
+            if (Paused && Current != State.Return) { Halt(); UpdateAnimation(); return; }
+
+            switch (Current)
+            {
+                case State.Idle: TickIdle(); break;
+                case State.Chase: TickChase(); break;
+                case State.Combat: TickCombat(); break;
+                case State.Return: TickReturn(); break;
+            }
+            UpdateAnimation();
+        }
+
+        // [서버] 대기: 주기마다 감지 거리 안 가장 가까운 적을 찾는다
+        private void TickIdle()
+        {
+            if (Time.time < _nextThinkAt) return;
+            _nextThinkAt = Time.time + _thinkInterval;
+            var found = FindNearestEnemy(_table.DetectRange);
+            if (found == null) return;
+            SetTarget(found);
+            Fire(Trigger.TargetFound);
+        }
+
+        // [서버] 추격: 대상 쪽으로 걷다가 전투 거리에 들면 전투
+        private void TickChase()
+        {
+            if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
+            if (DistanceToTarget() <= _table.EngageRange) { Fire(Trigger.InRange); return; }
+            if (Time.time < _nextThinkAt) return;
+            _nextThinkAt = Time.time + _thinkInterval;
+            MoveTo(_target.position);
+        }
+
+        // [서버] 전투: 대상을 바라보고, 순번표를 받았으면 표에서 고른 행동을 쓴다
+        private void TickCombat()
+        {
+            if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
+            float distance = DistanceToTarget();
+            if (distance > _table.MaxReach) { Fire(Trigger.OutOfRange); return; }
+
+            Face(_target.position, _table.TurnSpeed * Time.deltaTime);
+            if (Time.time < _nextAttackAt) return;
+            if (_table.UseAttackToken && !TryAcquireToken()) return; // 자리가 날 때까지 바라보며 기다린다
+
+            int row = _table.Pick(distance, Time.time, _readyAt);
+            if (row < 0)
+            {
+                // 쓸 수 있는 줄이 없는데 가장 가까운 공격 거리보다 멀면 더 붙는다 (아니면 쿨타임을 기다린다)
+                if (distance > _table.EngageRange) Fire(Trigger.OutOfRange);
+                return;
+            }
+
+            Face(_target.position, 360f); // 휘두르는 순간엔 정확히 바라본다
+            var entry = _table.Rows[row];
+            if (_runner.ServerTryStart(entry.ActionIndex, _target.position, _target))
+                _readyAt[row] = Time.time + entry.Cooldown;
+        }
+
+        // [서버] 복귀: 제자리에 닿으면 대기
+        private void TickReturn()
+        {
+            if (_agent.pathPending) return;
+            if (_agent.remainingDistance <= ArriveDistance) Fire(Trigger.ArrivedHome);
+        }
+
+        #endregion
+
+        #region 도움 함수
+
+        // [서버] 대상을 놓칠까: 대상이 없거나 죽었거나 너무 멀거나, 내가 제자리에서 너무 끌려왔다
+        private bool ShouldGiveUp()
+        {
+            if (_target == null || !_target.gameObject.activeInHierarchy) return true;
+            if (_targetHealth != null && (_targetHealth.IsDead || !_targetHealth.IsTargetable)) return true;
+            if (DistanceToTarget() > _table.LoseRange) return true;
+            return FlatDistance(transform.position, _home) > _table.LeashRange;
+        }
+
+        // [서버] 감지 거리 안 가장 가까운 적 (진영·레이어는 행동 설정의 대상 레이어로 거른다)
+        private Transform FindNearestEnemy(float range)
+        {
+            if (_runner.Profile == null) return null;
+            var candidates = SphereAttackResolver.QueryCandidates(gameObject, transform.position, range, _runner.Profile.TargetLayers);
+            Transform nearest = null;
+            float best = float.MaxValue;
+            foreach (var c in candidates)
+            {
+                if (c is not Component comp) continue;
+                float d = (comp.transform.position - transform.position).sqrMagnitude;
+                if (d < best) { best = d; nearest = comp.transform; }
+            }
+            return nearest;
+        }
+
+        // [서버] 맞았을 때: 쉬고 있었으면 때린 쪽을 쫓는다
+        private void HandleDamaged(float hp, GameObject attacker)
+        {
+            if (_sm == null || attacker == null || Current != State.Idle) return;
+            SetTarget(attacker.transform);
+            Fire(Trigger.TargetFound);
+        }
+
+        // [서버] 대상을 바꾼다 (바꾸면 순번표는 반납)
+        private void SetTarget(Transform target)
+        {
+            if (_target == target) return;
+            ReleaseToken();
+            _target = target;
+            _targetHealth = target != null ? target.GetComponentInParent<Health>() : null;
+        }
+
+        // 대상까지의 수평 거리
+        private float DistanceToTarget() => _target == null ? float.MaxValue : FlatDistance(transform.position, _target.position);
+
+        // 두 점의 수평 거리
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = 0f; b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        // [서버] point 쪽으로 최대 maxDegrees만큼 돈다
+        private void Face(Vector3 point, float maxDegrees)
+        {
+            var flat = point - transform.position;
+            flat.y = 0f;
+            if (flat.sqrMagnitude < 0.0001f) return;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(flat), maxDegrees);
+        }
+
+        // [서버] 길찾기로 destination에 간다
+        private void MoveTo(Vector3 destination)
+        {
+            if (!_agent.isOnNavMesh) return;
+            _agent.isStopped = false;
+            _agent.SetDestination(destination);
+        }
+
+        // [서버] 그 자리에 선다
+        private void Halt()
+        {
+            if (!_agent.enabled || !_agent.isOnNavMesh) return;
+            _agent.isStopped = true;
+            _agent.velocity = Vector3.zero;
+        }
+
+        // [서버] 걷는 속도를 애니메이터에 (서버가 애니메이터 권한자, NetworkAnimator가 퍼뜨린다)
+        private void UpdateAnimation()
+        {
+            if (!_hasSpeedParam || !_agent.enabled) return;
+            _animator.SetFloat(SpeedParam, _agent.velocity.magnitude, 0.1f, Time.deltaTime);
+        }
+
+        #endregion
+
+        #region 공격 순번표 (S5-4)
+
+        // 이 대상과 아직 싸우는 중인가 (토큰 회수 판단)
+        public bool IsEngaging(Transform target) =>
+            isActiveAndEnabled && !_health.IsDead && _target == target &&
+            (Current == State.Chase || Current == State.Combat);
+
+        // [서버] 대상의 순번표에서 자리를 받는다
+        private bool TryAcquireToken()
+        {
+            if (!_target.TryGetComponent(out AttackTokenPool pool))
+                pool = _target.gameObject.AddComponent<AttackTokenPool>();
+            return pool.TryAcquire(this);
+        }
+
+        // [서버] 자리를 돌려준다
+        private void ReleaseToken()
+        {
+            if (_target != null && _target.TryGetComponent(out AttackTokenPool pool))
+                pool.Release(this);
+        }
+
+        #endregion
+    }
+}

@@ -104,6 +104,7 @@ namespace MySecondWorld.Combat.Sandbox
         private void CmdToggleDummyAttack()
         {
             SandboxDummyAttacker.Paused = !SandboxDummyAttacker.Paused;
+            AI.CombatAIBrain.Paused = SandboxDummyAttacker.Paused;
             TargetDummyAttackState(SandboxDummyAttacker.Paused);
         }
 
