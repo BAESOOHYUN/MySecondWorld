@@ -6,6 +6,7 @@
         "Mirror",
         "Mirror.Components",
         "Unity.InputSystem",
+        "Unity.TextMeshPro",
         "VContainer",
         "MySecondWorld.Network.Core",
         "MySecondWorld.Character",

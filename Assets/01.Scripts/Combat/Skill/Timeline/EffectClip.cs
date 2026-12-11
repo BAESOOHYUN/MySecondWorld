@@ -36,6 +36,9 @@ namespace MySecondWorld.Combat
         [FieldLabel("끊는 힘")] [Tooltip("맞은 쪽의 버티는 힘을 이만큼 깎는다")]
         [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
 
+        [FieldLabel("타격감")] [Header("타격감 (히트스톱·흔들림·번쩍임·숫자·전용 이펙트)")]
+        [SerializeField] private Feel.HitFeelOptions _feel = new();
+
         // 스킬 툴 미리보기가 판정 범위를 그리는 데 쓴다 (2026-12-11 F8)
         public HitBasis Basis => _hitBasis;
         public float HitForward => _hitForward;
@@ -84,6 +87,9 @@ namespace MySecondWorld.Combat
 
             foreach (var target in _targetSelector.GetTargets(ctx))
             {
+                var health = target is Component hc ? hc.GetComponentInParent<Health>() : null;
+                float hpBefore = health != null ? health.CurrentHP : 0f;
+
                 foreach (var effect in _effects)
                     effect.Apply(target, ctx);
 
@@ -91,7 +97,33 @@ namespace MySecondWorld.Combat
                 // 행동 실행기가 없는 대상(옛 전투 프리팹)은 그대로 — 예전 동작과 같다.
                 if (!target.IsDead && target is Component c && c.TryGetComponent(out IHitReceiver receiver))
                     receiver.ReceiveHit(_hitLevel, _poiseDamage, ctx.Caster);
+
+                // 실제로 깎인 피해가 있으면 모든 화면에 타격감을 알린다 (무적이라 0이면 없음)
+                float dealt = health != null ? hpBefore - health.CurrentHP : 0f;
+                if (dealt > 0f && target is Component tc && tc.TryGetComponent(out IHitFeedbackReceiver feedback))
+                    feedback.ServerShowHit(BuildFeedback(ctx, tc.transform, dealt, target.IsDead ? HitLevel.None : feedback.LastHitResult));
             }
+        }
+
+        // 타격감 재료: 맞은 자리는 맞은 몸 가슴 높이에서 때린 쪽으로 살짝 당긴 곳
+        private Feel.HitFeedbackData BuildFeedback(SkillContext ctx, Transform victim, float dealt, HitLevel result)
+        {
+            var point = victim.position + Vector3.up * 1f;
+            if (ctx.Caster != null) point = Vector3.Lerp(point, ctx.Caster.transform.position + Vector3.up * 1f, 0.2f);
+            uint attackerId = ctx.Caster != null && ctx.Caster.TryGetComponent(out Mirror.NetworkIdentity id) ? id.netId : 0u;
+            return new Feel.HitFeedbackData
+            {
+                Damage = dealt,
+                Point = point,
+                Level = result,
+                AttackerNetId = attackerId,
+                Style = Feel.DamageNumberStyle.Normal, // 치명타·허약이 생기면 여기서 정한다
+                StopScale = _feel.HitStopScale,
+                ShakeScale = _feel.ShakeScale,
+                Flash = _feel.Flash,
+                Number = _feel.DamageNumber,
+                FxHash = _feel.FxHash,
+            };
         }
 
         // point 둘레 _hitRadius 안의 후보 중 이번 스킬 실행에서 아직 차례 판정에 안 맞은 대상만 (맞은 것으로 기록한다)

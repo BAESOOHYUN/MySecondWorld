@@ -21,7 +21,7 @@ namespace MySecondWorld.Combat
     //         거부 ─▶ TargetReject(주인 화면의 연출 취소)
     //   서버 주도(AI·피격 반응): ServerTryStart / ReceiveHit ─▶ 모든 화면에 Rpc
     [RequireComponent(typeof(Health))]
-    public class ActionRunner : NetworkBehaviour, IHitReceiver, IDamageFilter
+    public class ActionRunner : NetworkBehaviour, IHitReceiver, IHitFeedbackReceiver, IDamageFilter
     {
         [SerializeField] private ActionProfileSO _profile;
 
@@ -477,6 +477,7 @@ namespace MySecondWorld.Combat
         // [서버] EffectClip이 피해를 준 직후 부른다. 최종 피격 단계를 정하고 반응을 퍼뜨린다
         void IHitReceiver.ReceiveHit(HitLevel level, float poiseDamage, GameObject attacker)
         {
+            LastHitResult = HitLevel.None;
             if (!isServer || _profile == null || !IsAliveServer) return;
             float now = Time.time;
             if (IsInWindow<InvincibleClip>(_server, now)) return;
@@ -499,8 +500,20 @@ namespace MySecondWorld.Combat
             if (result > HitLevel.Flinch && TryGetSuperArmor(_server, now, out var resist) && result <= resist)
                 result = HitLevel.Flinch;
 
+            LastHitResult = result;
             ApplyServerReaction(result);
         }
+
+        // 마지막 ReceiveHit이 정한 최종 피격 단계 (타격감이 세기를 정할 때 읽는다)
+        public HitLevel LastHitResult { get; private set; }
+
+        // [서버] 타격감 재료를 맞은 쪽 모든 화면에 보낸다 (6단계)
+        [Server]
+        public void ServerShowHit(Feel.HitFeedbackData data) => RpcShowHit(data);
+
+        // [모든 화면] 번쩍임·멈칫·흔들림·숫자·전용 이펙트를 각자 재생한다
+        [ClientRpc]
+        private void RpcShowHit(Feel.HitFeedbackData data) => Feel.HitFeelPlayer.Play(data, this);
 
         // [서버] 최종 피격 단계에 맞는 반응을 실행하고 모든 화면에 알린다
         [Server]

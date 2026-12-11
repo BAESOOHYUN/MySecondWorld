@@ -9,6 +9,14 @@ namespace MySecondWorld.Combat
         void ReceiveHit(HitLevel level, float poiseDamage, GameObject attacker);
     }
 
+    // [서버] 맞은 쪽: 타격감 재료를 모든 화면에 퍼뜨린다 (ActionRunner, 6단계 타격감)
+    public interface IHitFeedbackReceiver
+    {
+        // 마지막 ReceiveHit이 정한 최종 피격 단계 (없었으면 None)
+        HitLevel LastHitResult { get; }
+        void ServerShowHit(Feel.HitFeedbackData data);
+    }
+
     // [서버] Health가 피해를 깎기 전에 묻는 문지기. true면 피해를 통째로 무시한다(무적 구간).
     public interface IDamageFilter
     {
