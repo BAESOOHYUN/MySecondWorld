@@ -70,6 +70,8 @@ namespace MySecondWorld.Combat.AI
         private static void ResetStatics() => Paused = false;
 
         private const float ArriveDistance = 0.3f;
+        private const float SwitchToOwnerTargetDelay = 2f;   // 컴패니언: 주인이 다른 적을 이만큼 때리고 있으면 갈아탄다
+        private const float OwnerHitFreshSeconds = 1f;       // 컴패니언: 주인이 이 시간 안에 때린 적을 '지금 때리는 적'으로 본다
         private const float WaitLeaveMargin = 1.5f;   // 맴돌다가 이만큼 더 멀어지면 다시 추격
         private const float CircleStep = 1.2f;        // 맴돌 때 한 번에 내다보는 옆 거리(m)
         private const float BackOffProbe = 2f;        // 뒷걸음 방향이 트였는지 길찾기 바닥을 미리 재 보는 거리(m)
@@ -106,6 +108,9 @@ namespace MySecondWorld.Combat.AI
         private Health _ownerHealth;
         private Transform _assistTarget; // 주인을 때린 적
         private float _assistUntil;
+        private Health _switchCandidate; // 주인이 때리는 중인데 내 대상이 아닌 적 (2초 넘게 이어지면 갈아탄다)
+        private float _switchSince;
+        private float _nextSwitchCheckAt;
         private bool _returningToOwner; // 지금 복귀가 '주인 곁으로'인가 (끝날 때 일반 복귀 처리를 건너뛰려고)
 
         // 모든 화면에 알리는 페이즈 번호 (보스 HP바 표시용)
@@ -357,7 +362,7 @@ namespace MySecondWorld.Combat.AI
         // [서버] 추격: 대상 쪽으로 걷다가 전투 거리에 들면 전투
         private void TickChase()
         {
-            if (Owned) RetargetIfInvalid();
+            if (Owned) { RetargetIfInvalid(); ConsiderSwitchToOwnerTarget(); }
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
             if (distance <= _active.EngageRange) { Fire(Trigger.InRange); return; }
@@ -373,7 +378,7 @@ namespace MySecondWorld.Combat.AI
         // [서버] 전투: 대상을 바라보고, 순번표를 받았으면 표에서 고른 행동을 쓴다
         private void TickCombat()
         {
-            if (Owned) RetargetIfInvalid();
+            if (Owned) { RetargetIfInvalid(); ConsiderSwitchToOwnerTarget(); }
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
 
@@ -617,6 +622,38 @@ namespace MySecondWorld.Combat.AI
             if (!invalid) return;
             var next = FindAssistTarget();
             if (next != null) SetTarget(next);
+        }
+
+        // [서버] 주인이 지금 때리고 있는 적이 내 대상이 아닌 채로 2초 넘게 이어지면 그쪽으로 갈아탄다 (번갈아 때려도 왔다 갔다 하지 않게)
+        private void ConsiderSwitchToOwnerTarget()
+        {
+            if (Time.time < _nextSwitchCheckAt) return;
+            _nextSwitchCheckAt = Time.time + _thinkInterval;
+
+            var hit = FindOwnerHitEnemy();
+            if (hit == null || hit == _targetHealth) { _switchCandidate = null; return; }
+            if (hit != _switchCandidate) { _switchCandidate = hit; _switchSince = Time.time; return; }
+            if (Time.time - _switchSince < SwitchToOwnerTargetDelay) return;
+
+            _switchCandidate = null;
+            SetTarget(hit.transform);
+        }
+
+        // [서버] 주인이 방금(1초 안) 때린 적 중 가장 최근에 맞은 적. 없으면 null
+        private Health FindOwnerHitEnemy()
+        {
+            if (_runner.Profile == null || !Owned) return null;
+            var candidates = SphereAttackResolver.QueryCandidates(gameObject, _owner.position, _active.DetectRange, _runner.Profile.TargetLayers);
+            Health best = null;
+            foreach (var c in candidates)
+            {
+                if (c is not Component comp) continue;
+                var health = comp.GetComponentInParent<Health>();
+                if (!IsLiveEnemy(health) || health.LastAttacker == null || health.LastAttacker.transform.root != _owner.root) continue;
+                if (Time.time - health.LastDamagedAt > OwnerHitFreshSeconds) continue;
+                if (best == null || health.LastDamagedAt > best.LastDamagedAt) best = health;
+            }
+            return best;
         }
 
         // [서버] 주인 곁으로: 너무 멀면 순간이동, 멀면 달려서, 가까우면 걸어서, 안이면 멈춤
