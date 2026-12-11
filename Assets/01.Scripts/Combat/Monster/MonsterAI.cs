@@ -19,7 +19,7 @@ namespace MySecondWorld.Combat.Monster
     [RequireComponent(typeof(PooledObject))]
     [RequireComponent(typeof(Rigidbody))] // Rigidbody 없이는 CharacterController가 꺼진 원격 플레이어와
                                           // OnTriggerEnter 자체가 발생하지 않는다 (Unity 물리 규칙)
-    public class MonsterAI : MonoBehaviour, IStunnable, IMovementLockable, ICombatant
+    public class MonsterAI : MonoBehaviour, IStunnable, IMovementLockable, ICombatant, IAttackTokenHolder
     {
         #region State Machine 정의
 

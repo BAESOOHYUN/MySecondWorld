@@ -7,7 +7,7 @@ namespace MySecondWorld.Combat.Sandbox
     // 전투 시험용 씬 전용 체력 동기화 (2026-12-11 전투 개편).
     // 플레이어·허수아비 모두에 붙인다. 옛 PlayerHealth/MonsterHealth의 피격 처리(경직·조준 취소)를 거치지 않아
     // 새 행동 실행기(ActionRunner)의 피격 반응만 시험할 수 있다. 죽으면 몇 초 뒤 제자리에서 다시 일어난다.
-    public class SandboxActorHealth : NetworkActorHealth
+    public class SandboxActorHealth : NetworkActorHealth, AI.IServerHealthRestore
     {
         [Tooltip("죽은 뒤 다시 일어나기까지(초)")]
         [Min(0f)] [SerializeField] private float _reviveDelay = 3f;
@@ -68,6 +68,14 @@ namespace MySecondWorld.Combat.Sandbox
         private void RpcResetMove()
         {
             if (isOwned) Visual.ResetToMoveBlendTree();
+        }
+
+        // [서버] 살아 있으면 체력을 가득 채운다 (AI가 제자리로 돌아왔을 때, 2026-12-12 5단계 S5-3)
+        [Server]
+        public void ServerRestoreFull()
+        {
+            if (ServerHealth == null || ServerHealth.IsDead) return;
+            RestoreHPCore(ServerHealth.MaxHP);
         }
     }
 }

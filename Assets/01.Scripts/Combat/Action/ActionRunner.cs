@@ -117,6 +117,9 @@ namespace MySecondWorld.Combat
         // 이 화면에서 지금 걸어도 되는가: 쉬는 중이거나, 걸을 수 있는 행동 중 (2026-12-11 활 평타). 모으는 중엔 제자리 (S2-24)
         public bool CanMoveLocal => !_localCharge.Active && (!IsRunning(_local, Time.time) || _local.AllowMove);
 
+        // [서버] 서버에서 행동(공격·피격 반응 포함)이 진행 중인가. AI가 이 동안 멈춰 선다 (2026-12-12 5단계)
+        public bool IsBusyServer => _serverChargeIndex >= 0 || IsRunning(_server, Time.time);
+
         // 이 화면에서 힘을 모으는 중인가
         public bool IsChargingLocal => _localCharge.Active;
 
