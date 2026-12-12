@@ -80,6 +80,9 @@ namespace MySecondWorld.Combat
             if (dodge >= 0) Request(dodge, direction);
         }
 
+        // 구르기(순간이동) 행동의 번호. 없으면 -1 — 화면 버튼이 그림과 대기 시간을 읽는다
+        public int DodgeIndex => FindFirstDodge();
+
         // 조준 표시와 모으기를 모두 그만둔다 (무기 교체·스턴·대화창 등)
         public void Cancel()
         {

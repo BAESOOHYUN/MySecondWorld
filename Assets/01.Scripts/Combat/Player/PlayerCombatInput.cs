@@ -13,6 +13,9 @@ using UnityEngine.InputSystem;
 
 namespace MySecondWorld.Combat.Player
 {
+    // 스킬 칸(1~5) 말고 화면에 따로 있는 전투 버튼
+    public enum ActionButtonKind { Basic, Heavy, Dodge }
+
     // 본게임 플레이어의 새 전투 입력 (2026-12-13 본게임 교체 1단계).
     //   모든 화면: 손에 든 무기 종류에 맞춰 행동 목록(검·활·마법)을 바꾼다 (애니메이터는 NetworkWeaponEquip이 바꾼다)
     //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~5 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, ` 무기 바꾸기, 적 탭 = 타겟 고정.
@@ -64,9 +67,13 @@ namespace MySecondWorld.Combat.Player
         }
 
         private static readonly Key[] SlotKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
-        private readonly bool[] _slotPressed = new bool[SlotCount];  // 화면 칸: 이번에 누르기 시작
-        private readonly bool[] _slotHeld = new bool[SlotCount];     // 화면 칸: 누르고 있음
-        private readonly bool[] _slotReleased = new bool[SlotCount]; // 화면 칸: 이번에 뗌
+        // 누르고 있기가 필요한 화면 버튼의 상태: 0~4 = 스킬 칸, 5 = 강공
+        private const int ScreenHeavy = SlotCount;
+        private const int ScreenCount = SlotCount + 1;
+        private readonly bool[] _screenPressed = new bool[ScreenCount];  // 이번에 누르기 시작
+        private readonly bool[] _screenHeld = new bool[ScreenCount];     // 누르고 있음
+        private readonly bool[] _screenReleased = new bool[ScreenCount]; // 이번에 뗌
+        private bool _dodgePressed; // 화면의 회피 버튼을 눌렀다
 
         private ActionRunner _runner;
         private CombatTargeting _targeting;
@@ -131,7 +138,7 @@ namespace MySecondWorld.Combat.Player
             if (isServer && _runner.IsBusyServer) _lastCombatAt = Time.time; // 컴패니언(서버)이 주인이 싸우는 중인지 본다
             if (!isLocalPlayer) return;
 
-            if (IsBlocked) { ClearSlots(); _keys.Cancel(); }
+            if (IsBlocked) { ClearScreenButtons(); _keys.Cancel(); }
             else HandleInput();
             UpdateMovement();
         }
@@ -162,15 +169,22 @@ namespace MySecondWorld.Combat.Player
 
             HandleSlots();
 
+            // 휴대폰에는 키보드가 없으므로, 화면 버튼은 키보드 확인과 상관없이 처리해야 한다
             var keyboard = Keyboard.current;
-            if (keyboard == null) return;
-            if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
-            if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
-            if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
-            _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
+            bool dodge = _dodgePressed;
+            _dodgePressed = false;
+            var heavyKey = default(ButtonState);
+            if (keyboard != null)
+            {
+                if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
+                if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
+                if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
+                heavyKey = ButtonState.From(keyboard.rKey);
+                dodge |= keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame;
+            }
 
-            if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
-                _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
+            _keys.Handle(HeavyIndex, MergeScreen(heavyKey, ScreenHeavy));
+            if (dodge) _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
         }
 
         // Q: 내가 회복 포션을 마신다. Ctrl+Q: 컴패니언에게 먹인다. 체력이 가득하면 서버가 쓰지 않는다
@@ -180,20 +194,26 @@ namespace MySecondWorld.Combat.Player
             else _inventoryActions?.UseHealItem();
         }
 
-        // 숫자키 1~5와 화면의 스킬 칸(누르고 있기)을 합쳐 한 버튼으로 처리한다.
-        // 따로 처리하면 안 누른 키보드 쪽이 '뗐다'로 읽혀 화면에서 모으던 힘이 바로 나간다
+        // 숫자키 1~5를 화면의 스킬 칸과 합쳐 처리한다
         private void HandleSlots()
         {
             var keyboard = Keyboard.current;
             for (int i = 0; i < SlotCount; i++)
             {
                 var key = keyboard != null ? ButtonState.From(keyboard[SlotKeys[i]]) : default;
-                bool pressed = key.Pressed || _slotPressed[i];
-                bool held = key.Held || _slotHeld[i];
-                bool released = (key.Released || _slotReleased[i]) && !held;
-                _slotPressed[i] = _slotReleased[i] = false;
-                _keys.Handle(SkillStartIndex + i, new ButtonState(pressed, held, released));
+                _keys.Handle(SkillStartIndex + i, MergeScreen(key, i));
             }
+        }
+
+        // 키와 화면 버튼(누르고 있기)을 합쳐 한 버튼의 상태로 만든다.
+        // 따로 처리하면 안 누른 키보드 쪽이 '뗐다'로 읽혀 화면에서 모으던 힘이 바로 나간다
+        private ButtonState MergeScreen(ButtonState key, int screen)
+        {
+            bool pressed = key.Pressed || _screenPressed[screen];
+            bool held = key.Held || _screenHeld[screen];
+            bool released = (key.Released || _screenReleased[screen]) && !held;
+            _screenPressed[screen] = _screenReleased[screen] = false;
+            return new ButtonState(pressed, held, released);
         }
 
         // 화면의 스킬 칸(0~4)이 누르고 있어야 하는 칸(모으기 스킬)인가
@@ -203,24 +223,69 @@ namespace MySecondWorld.Combat.Player
         // 화면의 스킬 칸(0~4)을 누르기 시작했다
         public void PressSlot(int slot)
         {
-            if (!isLocalPlayer || slot < 0 || slot >= SlotCount || IsBlocked) return;
-            _slotPressed[slot] = _slotHeld[slot] = true;
+            if (slot >= 0 && slot < SlotCount) PressScreen(slot);
         }
 
         // 화면의 스킬 칸(0~4)에서 손을 뗐다
         public void ReleaseSlot(int slot)
         {
-            if (slot < 0 || slot >= SlotCount || !_slotHeld[slot]) return;
-            _slotHeld[slot] = false;
-            _slotReleased[slot] = true;
+            if (slot >= 0 && slot < SlotCount) ReleaseScreen(slot);
         }
 
-        // 입력을 못 받게 되면 누르던 화면 칸도 잊는다
-        private void ClearSlots()
+        // 화면의 강공·회피 버튼을 누르기 시작했다. 평타는 화면 버튼이 입력 액션(E 키와 같은 것)으로 보낸다
+        public void PressAction(ActionButtonKind kind)
         {
-            Array.Clear(_slotPressed, 0, SlotCount);
-            Array.Clear(_slotHeld, 0, SlotCount);
-            Array.Clear(_slotReleased, 0, SlotCount);
+            if (kind == ActionButtonKind.Heavy) PressScreen(ScreenHeavy);
+            else if (kind == ActionButtonKind.Dodge && isLocalPlayer && !IsBlocked) _dodgePressed = true;
+        }
+
+        // 화면의 강공 버튼에서 손을 뗐다
+        public void ReleaseAction(ActionButtonKind kind)
+        {
+            if (kind == ActionButtonKind.Heavy) ReleaseScreen(ScreenHeavy);
+        }
+
+        // 화면의 평타·강공·회피 버튼에 지금 들어 있는 스킬. 없으면 null
+        public SlotSkill GetActionSkill(ActionButtonKind kind) =>
+            _runner.Profile != null && _runner.Profile.TryGetAction(ActionIndex(kind), out var entry) ? entry.CooldownKey : null;
+
+        // 화면의 평타·강공·회피 버튼의 남은 쿨타임(초)
+        public float GetActionCooldown(ActionButtonKind kind)
+        {
+            int index = ActionIndex(kind);
+            return index < 0 ? 0f : _runner.LocalCooldownRemaining(index);
+        }
+
+        // 버튼 종류 → 행동 목록 번호
+        private int ActionIndex(ActionButtonKind kind) => kind switch
+        {
+            ActionButtonKind.Heavy => HeavyIndex,
+            ActionButtonKind.Dodge => _keys.DodgeIndex,
+            _ => BasicIndex,
+        };
+
+        // 화면 버튼을 누르기 시작했다
+        private void PressScreen(int screen)
+        {
+            if (!isLocalPlayer || IsBlocked) return;
+            _screenPressed[screen] = _screenHeld[screen] = true;
+        }
+
+        // 화면 버튼에서 손을 뗐다
+        private void ReleaseScreen(int screen)
+        {
+            if (!_screenHeld[screen]) return;
+            _screenHeld[screen] = false;
+            _screenReleased[screen] = true;
+        }
+
+        // 입력을 못 받게 되면 누르던 화면 버튼도 잊는다
+        private void ClearScreenButtons()
+        {
+            Array.Clear(_screenPressed, 0, ScreenCount);
+            Array.Clear(_screenHeld, 0, ScreenCount);
+            Array.Clear(_screenReleased, 0, ScreenCount);
+            _dodgePressed = false;
         }
 
         // 화면의 스킬 칸(0~4)을 눌렀다
