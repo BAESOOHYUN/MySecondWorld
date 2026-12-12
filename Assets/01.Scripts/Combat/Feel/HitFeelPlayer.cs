@@ -39,7 +39,7 @@ namespace MySecondWorld.Combat.Feel
 
             // 스킬 전용 이펙트 (없으면 체력 쪽이 띄운 기본 이펙트만)
             var fx = HitFxSO.Find(data.FxHash);
-            if (fx != null) CombatVfxSpawner.Spawn(fx.Prefab, data.Point, Quaternion.identity);
+            if (fx != null) CombatVfxSpawner.Spawn(fx.Prefab, data.Point, fx.Prefab.transform.rotation);
 
             // 카메라 흔들림은 내 화면만
             if (iHit || iWasHit)

@@ -540,7 +540,7 @@ namespace MySecondWorld.Combat
             }
 
             StartServer(reaction, ActionKind.Reaction, transform.position, null);
-            _immuneUntil = Time.time + reaction.TotalDuration + _profile.ImmunityAfterStagger;
+            _immuneUntil = Time.time + reaction.ActionLength + _profile.ImmunityAfterStagger;
             RpcReaction(result);
         }
 
@@ -976,12 +976,12 @@ namespace MySecondWorld.Combat
             if (!entry.IsCombo || step >= entry.StepCount - 1) { cursor.Reset(); return; }
             cursor.Index = index;
             cursor.Step = step;
-            cursor.ExpireAt = now + skill.TotalDuration + entry.ComboWindow;
+            cursor.ExpireAt = now + skill.ActionLength + entry.ComboWindow;
         }
 
         // 행동이 아직 끝나지 않았는가 (스킬 전체 길이 기준)
         private static bool IsRunning(Running r, float now) =>
-            r.Skill != null && now - r.StartedAt < r.Skill.TotalDuration;
+            r.Skill != null && now - r.StartedAt < r.Skill.ActionLength;
 
         // kind 행동을 지금 시작해도 되는가.
         // 쉬는 중이거나, 곧 끝나거나, 다음 행동 가능 구간 안이면 된다.
@@ -990,7 +990,7 @@ namespace MySecondWorld.Combat
         {
             if (r.Skill == null) return true;
             float t = now - r.StartedAt + tolerance;
-            if (t >= r.Skill.TotalDuration) return true;
+            if (t >= r.Skill.ActionLength) return true;
             foreach (var clip in r.Skill.Timeline)
                 if (clip is CancelWindowClip window && window.Contains(t) && window.Allows(kind)) return true;
             return false;

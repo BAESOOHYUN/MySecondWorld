@@ -52,6 +52,19 @@ namespace MySecondWorld.Combat
             }
         }
 
+        // 행동이 캐릭터를 붙잡는 시간(초): 이펙트가 화면에 남는 시간은 뺀다. 새 전투의 행동 실행기가 쓴다
+        // (TotalDuration으로 재면 2~3초짜리 이펙트가 남은 동안 다음 행동을 못 했다, 2026-12-12).
+        public float ActionLength
+        {
+            get
+            {
+                float end = 0f;
+                foreach (var clip in _timeline)
+                    if (clip != null && clip is not VfxClip) end = Mathf.Max(end, clip.StartTime + clip.Duration);
+                return end;
+            }
+        }
+
         // 단일 스킬은 쿨다운만 본다.
         public override SkillDefinition TryAdvance(ref SlotCursor cursor, float now, float cooldownScale)
         {

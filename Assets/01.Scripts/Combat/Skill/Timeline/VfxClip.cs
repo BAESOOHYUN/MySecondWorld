@@ -26,6 +26,8 @@ namespace MySecondWorld.Combat
         [SerializeField] private Color _tint = Color.white;
         [FieldLabel("프리팹 기울기 유지")] [Tooltip("켜면 프리팹에 들어 있는 기울기(예: 바닥에 눕힌 장판·세운 회오리)를 살린 채 시전자 방향만 돌린다. 끄면 예전처럼 시전자 방향 그대로 (2026-12-11 장판·회오리가 옆으로 눕던 문제)")]
         [SerializeField] private bool _keepPrefabTilt;
+        [FieldLabel("회전 보정(도)")] [Tooltip("시전자 방향을 기준으로 더 돌리는 각도. Y = 좌우로 돌리기, Z = 뒤집기(반대로 베기) (2026-12-12 검 궤적)")]
+        [SerializeField] private Vector3 _rotation;
         [FieldLabel("시전자 따라가기")] [Tooltip("켜면 이펙트가 시전자에 붙어 같이 움직인다 (순간이동의 빛 꼬리·버프)")]
         [SerializeField] private bool _followCaster;
 
@@ -49,9 +51,12 @@ namespace MySecondWorld.Combat
             Object.Destroy(instance, _lifetime);
         }
 
-        // 이펙트를 놓을 회전: 시전자 방향, (켜져 있으면) 거기에 프리팹 원래 기울기를 더한다 (게임과 툴 미리보기가 같이 쓴다)
-        public Quaternion RotationFor(Quaternion casterRotation) =>
-            _keepPrefabTilt && _prefab != null ? casterRotation * _prefab.transform.localRotation : casterRotation;
+        // 이펙트를 놓을 회전: 시전자 방향 + 회전 보정, (켜져 있으면) 거기에 프리팹 원래 기울기를 더한다 (게임과 툴 미리보기가 같이 쓴다)
+        public Quaternion RotationFor(Quaternion casterRotation)
+        {
+            var rotation = casterRotation * Quaternion.Euler(_rotation);
+            return _keepPrefabTilt && _prefab != null ? rotation * _prefab.transform.localRotation : rotation;
+        }
 
         // 크기 배율·색 바꾸기를 instance에 입힌다 (게임과 스킬 툴 미리보기가 같이 쓴다, 2026-12-11 F8)
         public void ApplyLook(GameObject instance)
