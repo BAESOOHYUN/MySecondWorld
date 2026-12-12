@@ -89,7 +89,7 @@ namespace MySecondWorld.Combat.EditorTools
 
             if (_groups.Count == 0)
             {
-                _results.Add(new Label("보여 줄 에셋이 없습니다. AssetPaletteView의 Packs 폴더를 확인하세요."));
+                _results.Add(new Label("보여줄 것이 없습니다. 에셋 폴더 위치를 확인하세요."));
                 return;
             }
 

@@ -9,7 +9,7 @@ namespace MySecondWorld.Combat
     public enum TelegraphShape
     {
         [InspectorName("원")] Circle, // 조준 지점 중심 원
-        [InspectorName("띠 (직선)")] Line,   // 시전자에서 조준 지점 쪽으로 곧은 띠
+        [InspectorName("직선")] Line,   // 시전자에서 조준 지점 쪽으로 곧은 띠
         [InspectorName("부채꼴")] Fan,       // 시전자에서 조준 지점 쪽으로 벌어지는 부채꼴 (2026-12-11 사용자 제안: 휩쓸기·브레스)
     }
 
@@ -18,23 +18,24 @@ namespace MySecondWorld.Combat
     // 피해는 같은 타임라인에서 '예고 시간' 뒤에 놓은 효과 클립이 준다 — 그 클립은 판정 기준을 AroundEpicenter로 둬서 그 순간 장판 안에 있는 대상만 맞게 한다.
     // 자리는 시작할 때 정해진 조준 지점에 고정 (따라다니지 않아야 피할 수 있다). 행동이 끊기면(피격·사망) 바로 사라진다.
     [Serializable]
-    [SkillClipInfo("예고 장판", SkillClipRole.Presentation)]
+    [SkillClipInfo("바닥 경고", SkillClipRole.Presentation, Order = 3,
+        Description = "곧 공격이 떨어질 자리를 바닥에 미리 보여줍니다. 피해는 없으니, 때릴 때에 '판정' 클립을 따로 놓으세요.")]
     public class TelegraphClip : SkillClip
     {
         [FieldLabel("모양")] [SerializeField] private TelegraphShape _shape = TelegraphShape.Circle;
-        [FieldLabel("반지름 / 띠 반쪽 폭(m)")] [Tooltip("원: 반지름(m) / 띠: 반쪽 폭(m). 효과 클립의 판정 반경과 같게. 부채꼴은 안 씀")]
+        [FieldLabel("원 반지름 / 직선 폭의 절반(m)")] [Tooltip("실제로 때리는 범위('판정')와 같게 맞추세요. 부채꼴에는 쓰지 않습니다")]
         [Min(0.1f)] [SerializeField] private float _radius = 3f;
-        [FieldLabel("띠·부채꼴 길이(m)")] [Tooltip("띠: 길이(m) / 부채꼴: 반지름(m)")]
+        [FieldLabel("직선·부채꼴 길이(m)")] [Tooltip("얼마나 멀리까지 뻗는지")]
         [Min(0.5f)] [SerializeField] private float _length = 6f;
-        [FieldLabel("부채꼴 각도(도)")] [Tooltip("부채꼴 전용: 벌어지는 전체 각도(도)")]
+        [FieldLabel("부채꼴 각도(도)")] [Tooltip("부채꼴이 벌어지는 각도")]
         [Range(5f, 360f)] [SerializeField] private float _angle = 60f;
-        [FieldLabel("예고 시간(초)")] [Tooltip("예고 시간(초): 이 시간 뒤가 때리는 순간 (효과 클립을 '시작 시간 + 이 값'에 둔다)")]
+        [FieldLabel("경고 시간(초)")] [Tooltip("경고 표시가 뜨고 실제로 때릴 때까지의 시간입니다. '판정' 클립을 이만큼 뒤에 놓으세요")]
         [Min(0.1f)] [SerializeField] private float _warnTime = 1.2f;
         [FieldLabel("테두리 색")] [SerializeField] private Color _edgeColor = new(1f, 0.2f, 0.15f, 0.95f);
         [FieldLabel("차오르는 색")] [SerializeField] private Color _fillColor = new(1f, 0.15f, 0.1f, 0.35f);
-        [FieldLabel("번쩍임 시간(초)")] [Tooltip("때리는 순간 장판이 밝게 번쩍이고 사라지는 시간(초)")]
+        [FieldLabel("번쩍임 시간(초)")] [Tooltip("때리는 순간 바닥이 번쩍이고 사라지는 데 걸리는 시간")]
         [Min(0f)] [SerializeField] private float _impactFlash = 0.15f;
-        [FieldLabel("조준 쪽 거리(m)")] [Tooltip("원 모양만. 0이면 조준 지점, 0보다 크면 시전자에서 조준 지점 쪽으로 이 거리에 깐다 (차례로 떨어지는 연속 장판, 2026-12-12 5단계). 효과 클립은 '줄 따라' + 같은 거리")]
+        [FieldLabel("내 앞 몇 m에 깔기")] [Tooltip("원 모양에서만 씁니다. 0이면 조준한 곳에 깝니다. 숫자를 넣으면 나에게서 조준한 쪽으로 그만큼 떨어진 곳에 깝니다. '판정'도 같은 거리로 맞추세요")]
         [Min(0f)] [SerializeField] private float _alongAim;
 
         public override float Duration => _warnTime;

@@ -89,8 +89,8 @@ namespace MySecondWorld.Combat.EditorTools
             style.backgroundColor = SkillEditorWindow.PanelColor;
 
             Add(new Label("미리보기") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 13 } });
-            var hint = new Label("조합한 타임라인을 실제 캐릭터로 재생합니다 (데미지·서버는 안 돌림). 파란 발밑 원 = 시전자, 빨간 발밑 원 = 적(조준 지점), 노란 점 = 폭심지. 캐릭터 모델은 검 든 모델 하나를 같이 씁니다(활 스킬도). " +
-                                 "빨간 원 = 그 순간의 타격 범위 — 적이 안에 있으면 맞는 애니를 합니다. '적 거리'로 적을 움직여 보세요. 화면을 끌면 회전, 휠로 확대.");
+            var hint = new Label("타임라인을 캐릭터로 재생해 봅니다. 실제 피해는 없습니다. 파란 원 = 나, 빨간 원 = 적, 노란 점 = 조준한 곳. 활 스킬도 검 든 캐릭터로 보입니다. " +
+                                 "때리는 순간에는 범위가 빨간 선으로 보이고, 그 안에 적이 있으면 맞는 동작을 합니다. '적 거리'로 적을 옮겨 보세요. 화면을 끌면 돌아가고, 휠로 확대합니다.");
             hint.style.fontSize = 11;
             hint.style.opacity = 0.6f;
             hint.style.whiteSpace = WhiteSpace.Normal;
@@ -142,8 +142,8 @@ namespace MySecondWorld.Combat.EditorTools
         private float ComputeEnd()
         {
             float end = 0f;
-            foreach (var clip in _skill.Timeline)
-                if (clip != null) end = Mathf.Max(end, clip.StartTime + clip.Duration);
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
+                end = Mathf.Max(end, start + clip.Duration);
             foreach (var v in CollectVfx()) end = Mathf.Max(end, v.Start + v.Clip.Duration);
             foreach (var h in CollectHits()) end = Mathf.Max(end, h.Time + HitRingShowTime);
             return end + 0.3f; // 끝난 뒤 자세가 돌아오는 것까지 조금 더
@@ -345,9 +345,9 @@ namespace MySecondWorld.Combat.EditorTools
         // from~to 사이에 시작하는 SFX를 낸다
         private void FireAudio(float from, float to)
         {
-            foreach (var clip in _skill.Timeline.OfType<SfxClip>())
-                if (clip.Sound != null && from < clip.StartTime && clip.StartTime <= to)
-                    AssetPaletteView.PlayPreview(clip.Sound);
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
+                if (clip is SfxClip sfx && sfx.Sound != null && from < start && start <= to)
+                    AssetPaletteView.PlayPreview(sfx.Sound);
         }
 
         // 현재 시각 _t의 장면을 만든다
@@ -367,6 +367,7 @@ namespace MySecondWorld.Combat.EditorTools
             DrawTelegraph();
             DrawProjectiles();
             DrawVfx();
+            DrawOrbit();
 
             // 이번 시각에 안 살아 있는 것은 지운다
             foreach (var key in _spawned.Keys.Where(k => !_aliveNow.Contains(k)).ToList())
@@ -580,19 +581,19 @@ namespace MySecondWorld.Combat.EditorTools
         // 앞으로 쏘는 소환체마다 (클립, 맞는 시각, 맞은 지점). 좌우로 튼 것(다발 사격 옆 화살)은 미리보기에선 빗나간 것으로 본다
         private IEnumerable<(ProjectileClip shot, float hitTime, Vector3 hitPoint)> ProjectileHits()
         {
-            foreach (var shot in _skill.Timeline.OfType<ProjectileClip>())
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
             {
-                if (shot.Launch != ProjectileLaunch.Forward || shot.Prefab == null || Mathf.Abs(shot.YawOffset) > 1f) continue;
-                var (origin, target) = ShotPath(shot);
+                if (clip is not ProjectileClip shot || shot.Launch != ProjectileLaunch.Forward || shot.Prefab == null || Mathf.Abs(shot.YawOffset) > 1f) continue;
+                var (origin, target) = ShotPath(shot, start);
                 float travel = Vector3.Distance(origin, target) / Mathf.Max(0.1f, shot.Speed);
-                if (travel <= shot.Lifetime) yield return (shot, shot.StartTime + travel, target);
+                if (travel <= shot.Lifetime) yield return (shot, start + travel, target);
             }
         }
 
         // 앞으로 쏘기의 출발점과 겨눈 곳(적 몸통 높이)
-        private (Vector3 origin, Vector3 target) ShotPath(ProjectileClip shot)
+        private (Vector3 origin, Vector3 target) ShotPath(ProjectileClip shot, float start)
         {
-            var origin = CasterPositionAt(shot.StartTime) + CasterRotationAt(shot.StartTime) * shot.SpawnOffset;
+            var origin = CasterPositionAt(start) + CasterRotationAt(start) * shot.SpawnOffset;
             return (origin, new Vector3(0f, origin.y, _enemyDistance));
         }
 
@@ -600,25 +601,27 @@ namespace MySecondWorld.Combat.EditorTools
         private void DrawProjectiles()
         {
             int index = 0;
-            foreach (var shot in _skill.Timeline.OfType<ProjectileClip>())
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
             {
+                if (clip is not ProjectileClip shot) continue;
                 index++;
                 if (shot.Prefab == null) continue;
-                if (shot.Launch == ProjectileLaunch.FromSky) { DrawSky(shot, index); continue; }
+                if (shot.Launch == ProjectileLaunch.FromSky) { DrawSky(shot, index, start); continue; }
 
-                var (origin, target) = ShotPath(shot);
+                var (origin, target) = ShotPath(shot, start);
                 var dir = Quaternion.Euler(0f, shot.YawOffset, 0f) * (target - origin).normalized;
-                float local = _t - shot.StartTime;
+                float local = _t - start;
                 float speed = Mathf.Max(0.1f, shot.Speed);
                 bool straight = Mathf.Abs(shot.YawOffset) <= 1f;
                 float flight = straight ? Mathf.Min(shot.Lifetime, Vector3.Distance(origin, target) / speed) : shot.Lifetime;
                 if (local < 0f || local >= flight) continue;
-                Place($"shot{index}", shot.Prefab, origin + dir * speed * local, Quaternion.LookRotation(dir));
+                var flying = Place($"shot{index}", shot.Prefab, origin + dir * speed * local, Quaternion.LookRotation(dir));
+                SimulateAlong(flying, at => origin + dir * speed * at, local);
             }
         }
 
         // 하늘에서 떨어뜨리기: 적 주변 원 안에 정해진 순서로 (같은 시각이면 늘 같은 자리 — 슬라이더로 돌려 봐도 흔들리지 않게)
-        private void DrawSky(ProjectileClip shot, int index)
+        private void DrawSky(ProjectileClip shot, int index, float start)
         {
             float radius = SkillAim.HitRadius(_skill, 2f);
             float interval = shot.SkyCount > 1 ? shot.SkyDuration / (shot.SkyCount - 1) : 0f;
@@ -630,32 +633,63 @@ namespace MySecondWorld.Combat.EditorTools
                 var landing = EnemyPosition + new Vector3((float)(System.Math.Cos(angle) * r), 0f, (float)(System.Math.Sin(angle) * r));
                 var origin = landing + Vector3.up * shot.SkyHeight + back;
                 float travel = Vector3.Distance(origin, landing) / Mathf.Max(0.1f, shot.Speed);
-                float local = _t - (shot.StartTime + i * interval);
+                float local = _t - (start + i * interval);
                 if (local < 0f || local >= travel) continue;
                 var dir = (landing - origin).normalized;
-                Place($"sky{index}_{i}", shot.Prefab, origin + dir * shot.Speed * local, Quaternion.LookRotation(dir));
+                var falling = Place($"sky{index}_{i}", shot.Prefab, origin + dir * shot.Speed * local, Quaternion.LookRotation(dir));
+                SimulateAlong(falling, at => origin + dir * shot.Speed * at, local);
             }
         }
 
         // ── 연출 ───────────────────────────────────────────────
 
-        // 이 스킬의 모든 VFX: 타임라인의 VFX + 소환체가 맞은 뒤 타격 시 타임라인의 VFX
+        // 타임라인의 클립 전부와 그 시작 시각(스킬 기준). '남는 효과' 안쪽까지 펼친다
+        private static IEnumerable<(SkillClip clip, float start)> AllClips(IReadOnlyList<SkillClip> clips, float offset = 0f)
+        {
+            foreach (var clip in clips)
+            {
+                if (clip == null) continue;
+                yield return (clip, offset + clip.StartTime);
+                if (clip is LingerClip linger)
+                    foreach (var inner in AllClips(linger.Timeline, offset + linger.StartTime))
+                        yield return inner;
+            }
+        }
+
+        // 이 스킬의 모든 VFX: 타임라인(남는 효과 안 포함) + 소환체가 맞은 뒤 타격 시 타임라인
         private List<VfxEvent> CollectVfx()
         {
             var list = new List<VfxEvent>();
-            for (int i = 0; i < _skill.Timeline.Count; i++)
-                if (_skill.Timeline[i] is VfxClip vfx && vfx.Prefab != null)
-                    list.Add(new VfxEvent($"vfx{i}", vfx, vfx.StartTime, AnchorPosition(vfx, vfx.StartTime, EnemyPosition)));
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
+                if (clip is VfxClip vfx && vfx.Prefab != null)
+                    list.Add(new VfxEvent($"vfx{list.Count}", vfx, start, AnchorPosition(vfx, start, EnemyPosition)));
 
-            int s = 0;
             foreach (var (shot, hitTime, hitPoint) in ProjectileHits())
-            {
-                s++;
-                for (int i = 0; i < shot.OnHit.Count; i++)
-                    if (shot.OnHit[i] is VfxClip vfx && vfx.Prefab != null)
-                        list.Add(new VfxEvent($"hit{s}_{i}", vfx, hitTime + vfx.StartTime, AnchorPosition(vfx, hitTime + vfx.StartTime, hitPoint)));
-            }
+                foreach (var (clip, start) in AllClips(shot.OnHit, hitTime))
+                    if (clip is VfxClip vfx && vfx.Prefab != null)
+                        list.Add(new VfxEvent($"hit{list.Count}", vfx, start, AnchorPosition(vfx, start, hitPoint)));
             return list;
+        }
+
+        // 도는 이펙트: 시작한 뒤로 시전자 둘레를 돈다 (게임에선 행동이 끊길 때까지)
+        private void DrawOrbit()
+        {
+            int index = 0;
+            foreach (var (clip, start) in AllClips(_skill.Timeline))
+            {
+                if (clip is not VfxClip vfx || vfx.Motion != VfxMotion.Orbit || vfx.Prefab == null) continue;
+                index++;
+                float elapsed = _t - start;
+                if (elapsed < 0f || elapsed >= vfx.Lifetime) continue;
+                var key = $"orbit{index}";
+                bool fresh = !_spawned.ContainsKey(key);
+                var casterPosition = CasterPositionAt(_t);
+                float yaw = CasterRotationAt(_t).eulerAngles.y;
+                var instance = Place(key, vfx.Prefab, vfx.OrbitPosition(casterPosition, yaw, elapsed), Quaternion.identity);
+                if (fresh) vfx.ApplyLook(instance);
+                instance.transform.localScale = vfx.ScaleAt(elapsed);
+                SimulateAlong(instance, at => vfx.OrbitPosition(casterPosition, yaw, at), elapsed);
+            }
         }
 
         // VFX 자리: 폭심지(조준 지점·맞은 지점) 또는 그 순간 시전자 발밑 + 오프셋
@@ -668,10 +702,12 @@ namespace MySecondWorld.Combat.EditorTools
             foreach (var v in CollectVfx())
             {
                 float local = _t - v.Start;
-                if (local < 0f || local >= v.Clip.Duration) continue;
+                if (v.Clip.Motion == VfxMotion.Orbit) continue; // DrawOrbit이 그린다
+                if (local < 0f || local >= v.Clip.Lifetime) continue;
                 bool fresh = !_spawned.ContainsKey(v.Key);
                 var instance = Place(v.Key, v.Clip.Prefab, v.Position, v.Clip.RotationFor(CasterRotationAt(v.Start)));
                 if (fresh) v.Clip.ApplyLook(instance);
+                if (v.Clip.Grows) instance.transform.localScale = v.Clip.ScaleAt(local);
                 foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>())
                     ps.Simulate(local, false, true, true);
                 foreach (var crack in instance.GetComponentsInChildren<GroundCrackEffect>())
@@ -682,11 +718,12 @@ namespace MySecondWorld.Combat.EditorTools
         // 예고 장판: 테두리 + 안쪽이 예고 시간 동안 차오른다 (자리 = 적 = 조준 지점)
         private void DrawTelegraph()
         {
-            var tele = _skill.Timeline.OfType<TelegraphClip>().FirstOrDefault(c => _t >= c.StartTime && _t < c.StartTime + c.WarnTime);
-            if (tele == null) { _telegraphEdge.enabled = false; _telegraphFill.enabled = false; return; }
+            var (found, start) = AllClips(_skill.Timeline)
+                .FirstOrDefault(c => c.clip is TelegraphClip t && _t >= c.start && _t < c.start + t.WarnTime);
+            if (found is not TelegraphClip tele) { _telegraphEdge.enabled = false; _telegraphFill.enabled = false; return; }
 
-            float k = Mathf.Clamp01((_t - tele.StartTime) / tele.WarnTime);
-            var origin = CasterPositionAt(tele.StartTime);
+            float k = Mathf.Clamp01((_t - start) / tele.WarnTime);
+            var origin = CasterPositionAt(start);
             if (tele.Shape == TelegraphShape.Circle)
             {
                 GroundShapeLines.Circle(_telegraphEdge, EnemyPosition, tele.Radius, 0.08f, tele.EdgeColor);
@@ -724,6 +761,28 @@ namespace MySecondWorld.Combat.EditorTools
             return instance;
         }
 
+        // 마법탄 꼬리처럼 '움직인 거리만큼' 입자를 뿜는 이펙트는 제자리에서 돌리면 아무것도 안 나온다.
+        // 지나온 길을 따라 옮기면서 조금씩 돌려 elapsed초째 모습을 만든다
+        private static void SimulateAlong(GameObject instance, System.Func<float, Vector3> positionAt, float elapsed)
+        {
+            const float Step = 1f / 30f;
+            const float History = 1.5f; // 꼬리는 이보다 오래 남지 않는다
+            var systems = instance.GetComponentsInChildren<ParticleSystem>();
+            if (systems.Length == 0) return;
+
+            float t = Mathf.Max(0f, elapsed - History);
+            instance.transform.position = positionAt(t);
+            foreach (var ps in systems) ps.Simulate(0f, false, true, false);
+            while (t < elapsed - 0.0001f)
+            {
+                float step = Mathf.Min(Step, elapsed - t);
+                t += step;
+                instance.transform.position = positionAt(t);
+                foreach (var ps in systems) ps.Simulate(step, false, false, false);
+            }
+            instance.transform.position = positionAt(elapsed);
+        }
+
         // ── 글자 ───────────────────────────────────────────────
 
         // 지금 상태: 후딜(못 끊음) / 캔슬 가능 / 슈퍼아머 / 무적 / 이동
@@ -732,9 +791,9 @@ namespace MySecondWorld.Combat.EditorTools
             var parts = new List<string>();
             var cancels = _skill.Timeline.OfType<CancelWindowClip>().ToList();
             var open = cancels.FirstOrDefault(c => c.Contains(_t));
-            if (open != null) parts.Add(open.DodgeOnly ? "캔슬 가능 (구르기만)" : "캔슬 가능 (모두)");
-            else if (cancels.Count > 0 && _t < cancels.Min(c => c.StartTime)) parts.Add("동작 중 — 못 끊음 (후딜)");
-            if (_skill.Timeline.OfType<SuperArmorClip>().Any(c => c.Contains(_t))) parts.Add("슈퍼아머");
+            if (open != null) parts.Add(open.DodgeOnly ? "다음 행동 가능 (구르기만)" : "다음 행동 가능 (아무거나)");
+            else if (cancels.Count > 0 && _t < cancels.Min(c => c.StartTime)) parts.Add("동작 중 (아직 다른 행동 못 함)");
+            if (_skill.Timeline.OfType<SuperArmorClip>().Any(c => c.Contains(_t))) parts.Add("안 끊김");
             if (_skill.Timeline.OfType<InvincibleClip>().Any(c => c.Contains(_t))) parts.Add("무적");
             if (_skill.Timeline.OfType<MoveClip>().Any(c => c.Contains(_t))) parts.Add("이동 중");
             return parts.Count > 0 ? "지금: " + string.Join("  ·  ", parts) : "지금: —";
@@ -744,12 +803,12 @@ namespace MySecondWorld.Combat.EditorTools
         private string BuildEventText()
         {
             var events = new List<(float time, string text)>();
-            foreach (var a in _skill.Timeline.OfType<AnimClip>()) events.Add((a.StartTime, $"애니 {a.Trigger}"));
+            foreach (var a in _skill.Timeline.OfType<AnimClip>()) events.Add((a.StartTime, $"애니메이션: {AnimTriggerDrawer.NameOf(a.Trigger)}"));
             foreach (var (h, lands, already) in Resolve(CollectHits()))
-                events.Add((h.Time, h.Friendly ? "판정 — 아군·나에게"
-                    : lands ? "타격 — 적 맞음" : already ? "타격 — 이미 맞아서 안 맞음(한 번만)" : "타격 — 빗나감"));
-            foreach (var p in _skill.Timeline.OfType<ProjectileClip>()) events.Add((p.StartTime, p.Launch == ProjectileLaunch.FromSky ? "소환체 떨어뜨리기 시작" : "소환체 발사"));
-            foreach (var tele in _skill.Timeline.OfType<TelegraphClip>()) events.Add((tele.StartTime, "예고 장판"));
+                events.Add((h.Time, h.Friendly ? "아군이나 나에게 효과"
+                    : lands ? "적이 맞음" : already ? "이미 맞은 적이라 건너뜀" : "빗나감"));
+            foreach (var p in _skill.Timeline.OfType<ProjectileClip>()) events.Add((p.StartTime, p.Launch == ProjectileLaunch.FromSky ? "하늘에서 떨어지기 시작" : "발사"));
+            foreach (var tele in _skill.Timeline.OfType<TelegraphClip>()) events.Add((tele.StartTime, "바닥 경고"));
             var fired = events.Where(e => e.time <= _t).OrderBy(e => e.time).Select(e => $"{e.time:0.00}초 {e.text}");
             string text = string.Join("  ·  ", fired);
             return string.IsNullOrEmpty(text) ? "(아직 일어난 일 없음)" : text;

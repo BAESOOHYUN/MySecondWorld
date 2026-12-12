@@ -38,58 +38,58 @@ namespace MySecondWorld.Combat.EditorTools
         private static readonly Column[] SkillColumns =
         {
             new("cooldown", "쿨타임", "_cooldown"),
-            new("power", "피해배율", "_powerScale"),
-            new("aimRange", "사거리", "_aimRange"),
-            new("aimRadius", "조준반경", "_aimRadius"),
+            new("power", "위력", "_powerScale"),
+            new("aimRange", "조준거리", "_aimRange"),
+            new("aimRadius", "조준크기", "_aimRadius"),
             new("aimAngle", "부채꼴각도", "_aimAngle"),
-            new("comboWindow", "콤보이어치기시간", "_comboWindow"),
-            new("comboInterval", "콤보최소간격", "_minStepInterval"),
+            new("comboWindow", "콤보_다시누르는시간", "_comboWindow"),
+            new("comboInterval", "콤보_가장빠른간격", "_minStepInterval"),
         };
 
         private static readonly Column[] HitColumns =
         {
-            new("start", "시각", "_startTime"),
+            new("start", "시작시간", "_startTime"),
             new("duration", "길이", "_duration"),
-            new("hitRadius", "타격반경", "_hitRadius"),
-            new("hitForward", "타격거리", "_hitForward"),
-            new("hitLevel", "경직", "_hitLevel"),
+            new("hitRadius", "옛효과_범위", "_hitRadius"),
+            new("hitForward", "옛효과_앞거리", "_hitForward"),
+            new("hitLevel", "맞는반응", "_hitLevel"),
             new("poise", "버티는힘깎기", "_poiseDamage"),
-            new("armor", "견디는경직", "_resistUpTo"),
+            new("armor", "버티는반응", "_resistUpTo"),
             new("moveDistance", "이동거리", "_distance"),
             new("speed", "속도", "_speed"),
-            new("lifetime", "소환체수명", "_lifetime"),
-            new("sweep", "충돌반경", "_sweepRadius"),
-            new("homing", "유도회전", "_homingTurnRate"),
-            new("skyCount", "낙하개수", "_skyCount"),
-            new("skyDuration", "낙하시간", "_skyDuration"),
+            new("lifetime", "최대비행시간", "_lifetime"),
+            new("sweep", "맞는폭", "_sweepRadius"),
+            new("homing", "잡은적_따라가기", "_homingTurnRate"),
+            new("skyCount", "떨어지는개수", "_skyCount"),
+            new("skyDuration", "떨어지는시간", "_skyDuration"),
             new("bounce", "튕김횟수", "_bounceCount"),
             new("bounceRange", "튕김거리", "_bounceRange"),
-            new("bounceFalloff", "튕김감쇠", "_bounceFalloff"),
-            new("radius", "범위반경", "_radius"),
-            new("pullStop", "당김멈춤거리", "_stopDistance"),
-            new("warn", "예고시간", "_warnTime"),
-            new("length", "예고길이", "_length"),
-            new("angle", "예고각도", "_angle"),
+            new("bounceFalloff", "튕길때피해", "_bounceFalloff"),
+            new("radius", "끌기_범위", "_radius"),
+            new("pullStop", "끌기_멈추는거리", "_stopDistance"),
+            new("warn", "경고시간", "_warnTime"),
+            new("length", "경고_길이", "_length"),
+            new("angle", "경고_각도", "_angle"),
             // 판정 클립 (2026-12-12 구조 개편 R4). 효과는 클립 아래 '#2/0' 줄에 하나씩
             new("repeat", "반복횟수", "_repeatCount"),
             new("repeatInterval", "반복간격", "_repeatInterval"),
-            new("judgeForward", "판정_앞거리", "_target._forward"),
-            new("judgeRadius", "판정_반경·길이", "_target._radius"),
-            new("judgeAngle", "판정_부채꼴각도", "_target._angle"),
-            new("judgeWidth", "판정_직선폭", "_target._width"),
-            new("multiplier", "효과배율", "_multiplier"),
-            new("level", "효과_경직", "_level"),
-            new("percent", "버프_변화%", "_percent"),
-            new("interval", "지속_간격", "_interval"),
+            new("judgeForward", "범위_앞으로", "_target._forward"),
+            new("judgeRadius", "범위_크기", "_target._radius"),
+            new("judgeAngle", "범위_부채꼴각도", "_target._angle"),
+            new("judgeWidth", "범위_직선폭", "_target._width"),
+            new("multiplier", "효과_몇배", "_multiplier"),
+            new("level", "효과_맞는반응", "_level"),
+            new("percent", "버프_몇퍼센트", "_percent"),
+            new("interval", "지속_몇초마다", "_interval"),
         };
 
         private static readonly Column[] CharacterColumns =
         {
             new("basePower", "기본공격력", "_basePower"),
             new("maxPoise", "버티는힘", "_maxPoise"),
-            new("poiseDelay", "회복시작(초)", "_poiseRegenDelay"),
-            new("poiseRegen", "초당회복", "_poiseRegenPerSecond"),
-            new("staggerImmunity", "경직면역(초)", "_immunityAfterStagger"),
+            new("poiseDelay", "버티는힘_회복시작(초)", "_poiseRegenDelay"),
+            new("poiseRegen", "버티는힘_초당회복", "_poiseRegenPerSecond"),
+            new("staggerImmunity", "휘청임_면역(초)", "_immunityAfterStagger"),
         };
 
         // ── 내보내기 ────────────────────────────────────────────
@@ -126,7 +126,7 @@ namespace MySecondWorld.Combat.EditorTools
             Write(Path.Combine(folder, SkillsFile), skills);
             Write(Path.Combine(folder, HitsFile), hits);
             Write(Path.Combine(folder, CharactersFile), characters);
-            return $"스킬·콤보 {skills.Count - 1}줄, 타격·클립 {hits.Count - 1}줄, 캐릭터 {characters.Count - 1}줄";
+            return $"스킬·콤보 {skills.Count - 1}줄, 클립 {hits.Count - 1}줄, 캐릭터 {characters.Count - 1}줄";
         }
 
         // ── 가져오기 ────────────────────────────────────────────
@@ -174,7 +174,7 @@ namespace MySecondWorld.Combat.EditorTools
             int typeColumn = keys.IndexOf(TypeKey);
             if (idColumn < 0 || isClipTable && (pathColumn < 0 || typeColumn < 0))
             {
-                result.Problems.Add($"{file}: 머리글에 (id)" + (isClipTable ? "·(path)·(type)" : "") + " 열이 없음");
+                result.Problems.Add($"{file}: 첫 줄에 (id)" + (isClipTable ? "·(path)·(type)" : "") + " 열이 없음");
                 return;
             }
 
@@ -190,7 +190,7 @@ namespace MySecondWorld.Combat.EditorTools
                 if (!objects.TryGetValue(id, out var so))
                 {
                     var asset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(id));
-                    if (asset == null) { result.Problems.Add($"{where}: 고유번호에 해당하는 에셋 없음"); continue; }
+                    if (asset == null) { result.Problems.Add($"{where}: 이 번호에 맞는 파일이 없습니다"); continue; }
                     objects[id] = so = new SerializedObject(asset);
                 }
 
@@ -201,7 +201,7 @@ namespace MySecondWorld.Combat.EditorTools
                     clip = Find(so.FindProperty("_timeline"), Cell(pathColumn));
                     if (clip == null || Key(ClipLabel(clip)) != Key(Cell(typeColumn)))
                     {
-                        result.Problems.Add($"{where}: {owner}의 {Cell(pathColumn)} 클립이 없거나 종류가 달라짐 (다시 내보낸 뒤 고치세요)");
+                        result.Problems.Add($"{where}: {owner}의 {Cell(pathColumn)} 클립이 없거나 바뀌었습니다. 다시 내보낸 뒤 고치세요");
                         continue;
                     }
                     owner += " " + Cell(pathColumn);
@@ -212,7 +212,7 @@ namespace MySecondWorld.Combat.EditorTools
                     var text = Cell(keys.IndexOf(column.Key));
                     if (text.Length == 0) continue;
                     var property = clip != null ? clip.FindPropertyRelative(column.Field) : so.FindProperty(column.Field);
-                    if (property == null) { result.Problems.Add($"{where}: {column.Header}는 이 줄에 없는 값"); continue; }
+                    if (property == null) { result.Problems.Add($"{where}: {column.Header}는 이 줄에는 없는 칸입니다"); continue; }
 
                     var before = Text(property);
                     if (!TrySet(property, text, column, out var error)) { result.Problems.Add($"{where} {column.Header}: {error}"); continue; }

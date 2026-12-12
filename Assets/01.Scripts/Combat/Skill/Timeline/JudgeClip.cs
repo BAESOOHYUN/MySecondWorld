@@ -11,11 +11,12 @@ namespace MySecondWorld.Combat
     //   무엇을 = JudgeEffect 목록 (피해·경직 …)
     // 옛 타격 클립(EffectClip)과 나란히 동작한다. 자동 변환(R2)이 끝나면 옛 것을 지운다. 서버(판정)에서만 실행된다.
     [Serializable]
-    [SkillClipInfo("판정", SkillClipRole.Hit)]
+    [SkillClipInfo("판정", SkillClipRole.Hit, Order = 0,
+        Description = "이 순간 범위 안에 있는 대상에게 효과를 줍니다. 피해·회복·버프는 모두 이것으로 합니다. '누구에게'와 '무엇을'을 정하세요.")]
     public class JudgeClip : SkillClip
     {
-        [FieldLabel("반복 횟수")] [Min(1)] [SerializeField] private int _repeatCount = 1;
-        [FieldLabel("반복 간격(초)")] [Min(0.05f)] [SerializeField] private float _repeatInterval = 0.3f;
+        [FieldLabel("반복 횟수")] [Tooltip("여러 번 연달아 때릴 때 숫자를 올리세요")] [Min(1)] [SerializeField] private int _repeatCount = 1;
+        [FieldLabel("반복 간격(초)")] [Tooltip("몇 초마다 한 번씩 때릴지")] [Min(0.05f)] [SerializeField] private float _repeatInterval = 0.3f;
         [SerializeField] private JudgeTarget _target = new();
         [SerializeReference] private List<JudgeEffect> _effects = new();
         [SerializeField] private Feel.HitFeelOptions _feel = new();

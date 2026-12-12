@@ -60,11 +60,14 @@ namespace MySecondWorld.Combat.EditorTools
             { "DodgeTrigger", "구르기" },
             { "HitTrigger", "맞음 (움찔)" },
             { "DeathTrigger", "죽음 (쓰러지는 동작)" },
-            { "DeadPoseTrigger", "죽은 자세로 바로" },
+            { "DeadPoseTrigger", "바로 쓰러진 자세" },
             { "JumpTrigger", "점프 시작" },
             { "FallTrigger", "떨어지는 중 (공중)" },
             { "LandTrigger", "착지" },
         };
+
+        // 트리거의 한글 이름. 설명이 없으면 영문 이름 그대로 (미리보기 기록에서 쓴다)
+        internal static string NameOf(string trigger) => Korean.TryGetValue(trigger, out var name) ? name : trigger;
 
         // 글자 칸과 [목록] 단추를 그린다
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
@@ -96,7 +99,7 @@ namespace MySecondWorld.Combat.EditorTools
                 });
                 count++;
             }
-            if (count == 0) menu.AddDisabledItem(new GUIContent($"{AnimatorFolder}에 트리거가 있는 애니메이터가 없습니다"));
+            if (count == 0) menu.AddDisabledItem(new GUIContent($"{AnimatorFolder}에 동작 목록을 읽을 애니메이터가 없습니다"));
             menu.ShowAsContext();
         }
 

@@ -12,10 +12,11 @@ namespace MySecondWorld.Combat
     //   각 화면(연출): 안쪽 타임라인의 연출 클립(VFX·SFX·예고 장판)을 돌린다
     // 시간은 이 클립의 시작 시간 기준. 본 스킬의 길이(행동이 이어지는 시간)에는 들어가지 않는다.
     [Serializable]
-    [SkillClipInfo("남는 효과", SkillClipRole.Spawn)]
+    [SkillClipInfo("설치 효과", SkillClipRole.Spawn, Order = 1,
+        Description = "조준한 곳에 얼음 장판, 회오리, 운석 같은 것을 설치합니다. 내가 다른 행동을 해도 끝까지 계속됩니다.")]
     public class LingerClip : SkillClip
     {
-        [Tooltip("따로 도는 타임라인: 시전자가 다음 행동을 해도 끝까지 이어진다. 위치는 이 스킬의 조준 지점(폭심지) 기준")]
+        [Tooltip("설치한 곳에서 일어나는 일입니다. 내가 다른 행동을 해도 끝까지 계속됩니다")]
         [SerializeReference] private List<SkillClip> _timeline = new();
 
         public override bool RunsOnBothSides => true;

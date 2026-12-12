@@ -9,34 +9,35 @@ namespace MySecondWorld.Combat
     // 대상 후보를 어디서 찾을지.
     public enum HitBasis
     {
-        [InspectorName("조준 지점")] AimPoint,    // 시전 순간 정해진 조준 지점(마법·범위기). 기존 동작.
-        [InspectorName("시전자 몸 앞 (근접)")] CasterFront, // 이 클립이 실행되는 순간 시전자 몸 앞(근접). 닿아야 맞는다.
-        [InspectorName("폭심지 주변 (스플래시·장판)")] AroundEpicenter, // 폭심지(화살이 맞은 지점 등) 주변을 이 순간 다시 훑는다 — 스플래시 (2026-12-11 3단계, 사용자 "튕길 때 주변 몹한테 스플래시")
-        [InspectorName("조준 방향 줄 따라 (균열)")] AlongAim,        // 시전자에서 조준 지점 쪽으로 _hitForward m 지점을 이 순간 훑는다 — 땅 균열처럼 줄을 따라 차례로 (2026-12-11 3단계)
-        [InspectorName("시전자 둘레 (퍼지는 고리)")] AroundCaster,    // 이 순간 시전자 둘레 _hitRadius m를 훑는다 — 반경을 키운 클립 여러 개 = 퍼지는 고리 (2026-12-11 3단계, 검 4번)
+        [InspectorName("조준한 곳")] AimPoint,    // 시전 순간 정해진 조준 지점(마법·범위기). 기존 동작.
+        [InspectorName("내 바로 앞")] CasterFront, // 이 클립이 실행되는 순간 시전자 몸 앞(근접). 닿아야 맞는다.
+        [InspectorName("맞은 곳 주위")] AroundEpicenter, // 폭심지(화살이 맞은 지점 등) 주변을 이 순간 다시 훑는다 — 스플래시 (2026-12-11 3단계, 사용자 "튕길 때 주변 몹한테 스플래시")
+        [InspectorName("조준한 쪽으로 차례차례")] AlongAim,        // 시전자에서 조준 지점 쪽으로 _hitForward m 지점을 이 순간 훑는다 — 땅 균열처럼 줄을 따라 차례로 (2026-12-11 3단계)
+        [InspectorName("내 주위")] AroundCaster,    // 이 순간 시전자 둘레 _hitRadius m를 훑는다 — 반경을 키운 클립 여러 개 = 퍼지는 고리 (2026-12-11 3단계, 검 4번)
     }
 
     [System.Serializable]
-    [SkillClipInfo("타격", SkillClipRole.Hit)]
+    [SkillClipInfo("옛 효과", SkillClipRole.Hit, Order = 2,
+        Description = "예전 방식의 효과 클립입니다. 본게임의 기존 스킬만 씁니다. 새 스킬에는 '판정'을 쓰세요.")]
     public class EffectClip : SkillClip
     {
         [FieldLabel("누구를 맞히나")] [SerializeField] private TargetSelectorSO _targetSelector;
         [SerializeField] private SkillEffectSO[] _effects;
 
-        [FieldLabel("판정 기준")] [Header("판정 기준")]
+        [FieldLabel("어디를 때리나")] [Header("때리는 곳")]
         [SerializeField] private HitBasis _hitBasis = HitBasis.AimPoint;
-        [FieldLabel("앞 거리(m)")] [Tooltip("시전자 몸 앞: 몸 앞 몇 m / 조준 방향 줄 따라: 조준 방향으로 몇 m 지점을 중심으로 판정할지")]
+        [FieldLabel("몇 m 앞")] [Tooltip("몇 m 앞을 때릴지")]
         [SerializeField] private float _hitForward = 1.5f;
-        [FieldLabel("판정 반경(m)")] [Tooltip("조준 지점이 아닐 때의 판정 반경(m). 조준 지점은 스킬의 조준 크기를 쓴다")]
+        [FieldLabel("때리는 범위(m)")] [Tooltip("'조준한 곳'일 때는 이 값 대신 스킬의 조준 크기를 씁니다")]
         [SerializeField] private float _hitRadius = 1.5f;
 
-        [FieldLabel("피격 단계")] [Header("피격 반응 (행동 실행기가 붙은 대상에게만 적용)")]
-        [Tooltip("맞은 쪽의 기본 반응 세기. 버티는 힘이 바닥나면 한 단계 세진다")]
+        [FieldLabel("맞는 반응")] [Header("맞은 쪽의 반응")]
+        [Tooltip("맞은 쪽이 얼마나 크게 휘청이는지. 버티는 힘이 바닥나면 한 단계 더 세집니다")]
         [SerializeField] private HitLevel _hitLevel = HitLevel.Flinch;
-        [FieldLabel("끊는 힘")] [Tooltip("맞은 쪽의 버티는 힘을 이만큼 깎는다")]
+        [FieldLabel("버티는 힘 깎기")] [Tooltip("맞은 쪽의 버티는 힘을 이만큼 깎습니다")]
         [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
 
-        [FieldLabel("타격감")] [Header("타격감 (히트스톱·흔들림·번쩍임·숫자·전용 이펙트)")]
+        [FieldLabel("때리는 느낌")] [Header("때리는 느낌 (멈칫·화면 흔들림·번쩍임·숫자·이펙트)")]
         [SerializeField] private Feel.HitFeelOptions _feel = new();
 
         // 스킬 툴 미리보기가 판정 범위를 그리는 데 쓴다 (2026-12-11 F8)

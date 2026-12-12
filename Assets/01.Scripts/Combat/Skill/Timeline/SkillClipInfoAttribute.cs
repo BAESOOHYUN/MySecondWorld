@@ -19,6 +19,8 @@ namespace MySecondWorld.Combat
     {
         public string Name { get; }
         public SkillClipRole Role { get; }
+        public string Description { get; set; } = ""; // 툴에서 마우스를 올리면 보이는 설명
+        public int Order { get; set; }                // '+ 클립 추가' 목록에서 같은 줄 안의 순서 (작을수록 위)
 
         // name: 툴에 보일 이름, role: 들어갈 줄
         public SkillClipInfoAttribute(string name, SkillClipRole role)

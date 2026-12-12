@@ -20,54 +20,55 @@ namespace MySecondWorld.Combat
     //   호스트: 서버 화살이 곧 보이는 화살이라 화면용은 따로 만들지 않는다
     // 기존 Projectile·ProjectileLauncher(풀·스윕 판정)를 그대로 쓴다. 장판·낙하물은 같은 틀로 나중에 종류를 늘린다.
     [Serializable]
-    [SkillClipInfo("소환체", SkillClipRole.Spawn)]
+    [SkillClipInfo("발사체", SkillClipRole.Spawn, Order = 0,
+        Description = "화살이나 마법 구슬처럼 날아가는 것을 쏩니다. 맞았을 때 일어날 일은 '맞은 뒤에 할 일'에 넣습니다. '하늘에서 떨어뜨리기'는 보여주기만 합니다.")]
     public class ProjectileClip : SkillClip
     {
-        [FieldLabel("쏘는 방식")] [Tooltip("앞으로 쏘기 = 겨눈 쪽으로 한 발(맞으면 타격 시 타임라인) / 하늘에서 떨어뜨리기 = 조준 원 안에 여러 개(보여주기만, 피해는 같은 스킬의 타격 클립 여러 개로)")]
+        [FieldLabel("쏘는 방식")] [Tooltip("'앞으로 쏘기'는 조준한 쪽으로 날아가고, 맞으면 '맞은 뒤에 할 일'을 합니다. '하늘에서 떨어뜨리기'는 조준한 곳에 여러 개가 떨어지는 모습만 보여주니, 피해는 '판정' 클립을 따로 넣으세요")]
         [SerializeField] private ProjectileLaunch _launch = ProjectileLaunch.Forward;
-        [FieldLabel("날릴 물체")] [Tooltip("날릴 물체. Projectile 컴포넌트가 붙은 프리팹 (예: Projectile_Arrow_01)")]
+        [FieldLabel("날릴 물체")] [Tooltip("날아갈 모습입니다. Projectile이 붙은 프리팹을 넣습니다 (예: Projectile_Arrow_01)")]
         [SerializeField] private GameObject _prefab;
-        [FieldLabel("출발 위치")] [Tooltip("시전자 기준 출발 위치 (오른쪽 x, 위 y, 앞 z)")]
+        [FieldLabel("출발 위치")] [Tooltip("내 몸 기준으로 어디에서 날아가기 시작하는지 (x 오른쪽, y 위, z 앞)")]
         [SerializeField] private Vector3 _spawnOffset = new(0f, 1.4f, 0.6f);
-        [FieldLabel("속도(m/초)")] [Min(0.1f)] [SerializeField] private float _speed = 30f;
-        [FieldLabel("사라지는 시간(초)")] [Tooltip("이 시간(초)이 지나도 못 맞히면 사라진다")]
+        [FieldLabel("빠르기(1초에 몇 m)")] [Min(0.1f)] [SerializeField] private float _speed = 30f;
+        [FieldLabel("최대 비행 시간(초)")] [Tooltip("이 시간 동안 아무것도 못 맞히면 사라집니다")]
         [Min(0.1f)] [SerializeField] private float _lifetime = 1.2f;
-        [FieldLabel("판정 굵기(m)")] [Tooltip("판정 굵기(m)")]
+        [FieldLabel("맞는 폭(m)")] [Tooltip("클수록 살짝 비껴가도 맞은 것으로 칩니다")]
         [Min(0.01f)] [SerializeField] private float _sweepRadius = 0.15f;
-        [FieldLabel("유도 (초당 꺾는 각도)")] [Tooltip("타겟 쪽으로 초당 꺾이는 각도(도). 0 = 직선, 크면 반드시 맞음. 결정 S2-19: 살짝 유도")]
+        [FieldLabel("잡은 적 따라가기")] [Tooltip("내가 타겟으로 잡은 적을 쫓습니다('누구에게'와 상관없음). 1초에 몇 도까지 방향을 틀지입니다. 0이면 똑바로 갑니다. 포물선·옆으로 휘기를 켜면 쫓지 않습니다")]
         [Min(0f)] [SerializeField] private float _homingTurnRate = 120f;
-        [FieldLabel("좌우 각도(도)")] [Tooltip("겨눈 방향에서 좌우로 틀 각도(도, +는 오른쪽). 같은 시각에 각도만 다른 클립 여러 개 = 부채꼴 다발 사격 (2026-12-11 3단계)")]
+        [FieldLabel("옆으로 틀어 쏘기(도)")] [Tooltip("조준한 방향에서 옆으로 틀어 쏩니다. 양수는 오른쪽입니다. 각도만 다르게 여러 개를 같은 시각에 놓으면 부채 모양으로 나갑니다")]
         [SerializeField] private float _yawOffset;
-        [FieldLabel("곡선 높이(m)")] [Tooltip("0 = 직선. 0보다 크면 위로 곡선을 그리며 타겟 발밑(없으면 조준 지점)으로 떨어진다 — 묵직한 화염구 (2026-12-11). 걸리는 시간 = 거리 ÷ 속도")]
+        [FieldLabel("포물선 높이(m)")] [Tooltip("0이면 똑바로 날아갑니다. 숫자를 넣으면 위로 솟았다가 타겟 발밑(타겟이 없으면 조준한 곳)에 떨어집니다")]
         [Min(0f)] [SerializeField] private float _arcHeight;
-        [FieldLabel("옆으로 휘기(m)")] [Tooltip("0 = 안 휨. 왼쪽·오른쪽으로 번갈아(행동마다) 이만큼 휘며 날아간다 — ((( ))) 난사 (2026-12-12 캐스터 Z). 걸리는 시간 = 거리 ÷ 속도")]
+        [FieldLabel("옆으로 휘기(m)")] [Tooltip("0이면 안 휩니다. 숫자를 넣으면 왼쪽, 오른쪽으로 번갈아 휘면서 날아갑니다")]
         [Min(0f)] [SerializeField] private float _arcSide;
-        [FieldLabel("흩어짐(m)")] [Tooltip("휘어 날아갈 때 도착점을 타겟 둘레 이 반경 안 아무 곳으로 — 정확히 겨누기보다 '대충 그쪽으로 난사'. 모든 화면이 같은 곳을 고른다")]
+        [FieldLabel("떨어지는 곳 흩뿌리기(m)")] [Tooltip("휘어서 날아갈 때만 씁니다. 여러 발이 한 점에 겹치지 않게, 도착하는 자리를 이 거리 안에서 흩어 놓습니다")]
         [Min(0f)] [SerializeField] private float _scatter;
-        [FieldLabel("빗나가도 터지기")] [Tooltip("켜면 아무도 못 맞히고 땅·벽에 닿거나 시간이 다 돼도 그 자리에서 '타격 시 타임라인'을 실행한다 (폭발 마법)")]
+        [FieldLabel("빗나가도 터지기")] [Tooltip("켜면 아무도 못 맞혀도 땅이나 벽에 닿은 자리에서 '맞은 뒤에 할 일'을 합니다. 폭발 마법에 씁니다")]
         [SerializeField] private bool _explodeOnMiss;
-        [FieldLabel("막히는 레이어")] [Tooltip("막히는 레이어 (벽·지형). 맞으면 피해 없이 사라진다")]
+        [FieldLabel("막는 레이어 (벽·바닥)")] [Tooltip("여기에 고른 것에 닿으면 막혀서 피해 없이 사라집니다. 안 고른 것은 뚫고 지나갑니다")]
         [SerializeField] private LayerMask _blockMask;
 
-        [Tooltip("타격 시 타임라인: 맞았을 때 그 대상에게 실행할 클립들 (보통 타격 클립 — 피해·피격 반응). 시각은 맞은 순간 기준. 앞으로 쏘기 전용")]
+        [Tooltip("맞은 자리에서 할 일입니다. 보통 '판정'을 넣습니다. 시간은 맞은 순간부터 셉니다")]
         [SerializeReference] private List<SkillClip> _onHit = new();
 
-        [FieldLabel("개수")] [Header("하늘에서 떨어뜨리기 전용")]
-        [Tooltip("떨어뜨릴 개수 (구간 동안 고르게 나눠 떨어진다)")]
+        [FieldLabel("개수")] [Header("하늘에서 떨어뜨릴 때만")]
+        [Tooltip("몇 개를 떨어뜨릴지")]
         [Min(1)] [SerializeField] private int _skyCount = 24;
-        [FieldLabel("떨어뜨리는 시간(초)")] [Tooltip("떨어뜨리는 구간 길이(초)")]
+        [FieldLabel("떨어뜨리는 시간(초)")] [Tooltip("이 시간에 걸쳐 나눠서 떨어집니다")]
         [Min(0f)] [SerializeField] private float _skyDuration = 1.2f;
-        [FieldLabel("높이(m)")] [Tooltip("출발 높이(m). 조준 지점 위에서 떨어진다")]
+        [FieldLabel("높이(m)")] [Tooltip("얼마나 높은 곳에서 떨어지는지")]
         [Min(1f)] [SerializeField] private float _skyHeight = 8f;
-        [FieldLabel("기울기(m)")] [Tooltip("기울기(m). 출발점을 이만큼 시전자 쪽으로 당겨 비스듬히 꽂히게 한다")]
+        [FieldLabel("비스듬히(m)")] [Tooltip("클수록 내 쪽에서 비스듬히 날아와 꽂힙니다")]
         [Min(0f)] [SerializeField] private float _skySlant = 2f;
 
-        [FieldLabel("튕기는 횟수")] [Header("튕기기 (연쇄 번개) — 앞으로 쏘기 전용")]
-        [Tooltip("맞은 뒤 가까운 다른 적에게 다시 날아가는 횟수. 0 = 안 튕김 (2026-12-11 결정 S3-27)")]
+        [FieldLabel("튕기는 횟수")] [Header("튕기기 (연쇄 번개처럼)")]
+        [Tooltip("맞은 뒤 가까운 다른 적에게 몇 번 더 날아가는지. 0이면 안 튕깁니다")]
         [Min(0)] [SerializeField] private int _bounceCount;
-        [FieldLabel("튕기는 거리(m)")] [Tooltip("맞은 자리에서 이 거리 안의, 아직 안 맞은 가장 가까운 적에게 튕긴다")]
+        [FieldLabel("튕기는 거리(m)")] [Tooltip("맞은 자리에서 이 거리 안의, 아직 안 맞은 적에게 튕깁니다")]
         [Min(0.5f)] [SerializeField] private float _bounceRange = 6f;
-        [FieldLabel("튕길 때마다 피해 배율")] [Tooltip("튕길 때마다 공격력에 곱한다 (0.8 = 80%씩 약해짐)")]
+        [FieldLabel("튕길 때마다 피해(몇 배)")] [Tooltip("0.8이면 튕길 때마다 피해가 80%로 줄어듭니다")]
         [Range(0.1f, 1f)] [SerializeField] private float _bounceFalloff = 0.8f;
 
         public override bool RunsOnBothSides => true;

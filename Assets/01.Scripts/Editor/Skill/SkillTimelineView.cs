@@ -25,11 +25,11 @@ namespace MySecondWorld.Combat.EditorTools
         // 새 클립 종류가 생겨도 줄은 늘지 않는다. 같은 줄에서 시간이 겹치는 블록은 아래로 쌓인다.
         private static readonly (SkillClipRole role, string label, Color color)[] Lanes =
         {
-            (SkillClipRole.Motion, "동작", new Color(0.95f, 0.75f, 0.30f)),       // 애니·이동
-            (SkillClipRole.Hit, "타격", new Color(0.85f, 0.38f, 0.38f)),          // 타게팅 + 효과
-            (SkillClipRole.Spawn, "소환체", new Color(0.95f, 0.60f, 0.25f)),      // 화살·마법탄·하늘에서 떨어지는 것
-            (SkillClipRole.Presentation, "연출", new Color(0.65f, 0.45f, 0.90f)), // VFX·SFX·예고 장판
-            (SkillClipRole.Window, "구간", new Color(0.40f, 0.75f, 0.95f)),       // 슈퍼아머·무적·캔슬 가능
+            (SkillClipRole.Motion, "동작", new Color(0.62f, 0.80f, 0.38f)),       // 애니·이동
+            (SkillClipRole.Hit, "효과", new Color(0.93f, 0.52f, 0.72f)),          // 타게팅 + 효과
+            (SkillClipRole.Spawn, "발사체", new Color(0.95f, 0.60f, 0.25f)),      // 화살·마법탄·하늘에서 떨어지는 것
+            (SkillClipRole.Presentation, "보이기·소리", new Color(0.65f, 0.45f, 0.90f)), // VFX·SFX·예고 장판
+            (SkillClipRole.Window, "상태", new Color(0.40f, 0.75f, 0.95f)),       // 슈퍼아머·무적·캔슬 가능
         };
 
         private readonly SerializedObject _so;
@@ -57,26 +57,28 @@ namespace MySecondWorld.Combat.EditorTools
         private VisualElement BuildHeader()
         {
             var row = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
-            row.Add(new Label("시퀀스 · 타임라인") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 13 } });
+            row.Add(new Label("타임라인 (왼쪽에서 오른쪽으로 시간이 흐릅니다)") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 13 } });
 
             var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            buttons.Add(new Button(ShowAddMenu) { text = "+ 클립 추가" });
-            var delete = new Button(DeleteSelected) { text = "선택 삭제" };
+            var add = new Button { text = "+ 클립 추가" };
+            add.clicked += () => ShowClipPicker(add, AddClip);
+            buttons.Add(add);
+            var delete = new Button(DeleteSelected) { text = "고른 클립 지우기" };
             delete.SetEnabled(_selected >= 0 && _selected < _skill.Timeline.Count);
             buttons.Add(delete);
             row.Add(buttons);
             return row;
         }
 
-        private void ShowAddMenu()
+        // 클립 고르기 목록을 연다. 타임라인 줄과 같은 순서로 묶고, 줄 안에서는 [SkillClipInfo]의 Order 순
+        private void ShowClipPicker(VisualElement anchor, Action<Type> pick)
         {
-            var menu = new GenericMenu();
-            foreach (var type in AddableClips())
-            {
-                var captured = type;
-                menu.AddItem(new GUIContent(MenuPathOf(type)), false, () => AddClip(captured));
-            }
-            menu.ShowAsContext();
+            var types = AddableClips().ToList();
+            var groups = Lanes
+                .Select(lane => (lane.label, lane.color,
+                    types: types.Where(t => RoleOf(t) == lane.role).OrderBy(t => InfoOf(t)?.Order ?? int.MaxValue).ToList()))
+                .Where(group => group.types.Count > 0).ToList();
+            UnityEditor.PopupWindow.Show(anchor.worldBound, new ClipPickerPopup(groups, pick));
         }
 
         // 추가 메뉴에 올릴 클립 종류. 옛 타격 클립은 옛 구조 스킬에서만
@@ -163,7 +165,7 @@ namespace MySecondWorld.Combat.EditorTools
             float height = TrackHeight * Mathf.Max(1, rowEnds.Count);
 
             var row0 = new VisualElement { style = { flexDirection = FlexDirection.Row, height = height, marginTop = 2 } };
-            row0.Add(new Label(label) { style = { width = LabelWidth, unityTextAlign = TextAnchor.MiddleLeft, color = color, unityFontStyleAndWeight = FontStyle.Bold } });
+            row0.Add(new Label(label) { tooltip = LaneHelp(role), style = { width = LabelWidth, unityTextAlign = TextAnchor.MiddleLeft, color = color, unityFontStyleAndWeight = FontStyle.Bold } });
 
             var lane = new VisualElement { style = { width = laneWidth, height = height, backgroundColor = new Color(1f, 1f, 1f, 0.05f) } };
             for (float t = TickInterval; t * PxPerSecond < laneWidth; t += TickInterval)
@@ -180,6 +182,7 @@ namespace MySecondWorld.Combat.EditorTools
         {
             var block = new VisualElement();
             block.style.position = Position.Absolute;
+            block.style.overflow = Overflow.Hidden; // 좁은 블록의 글이 줄 이름 위로 넘치지 않게
             block.style.left = clip.StartTime * PxPerSecond;
             block.style.top = top + 3;
             block.style.height = TrackHeight - 6;
@@ -190,9 +193,9 @@ namespace MySecondWorld.Combat.EditorTools
             block.style.borderTopRightRadius = 3;
             block.style.borderBottomRightRadius = 3;
             if (index == _selected) SetBorder(block, 2, Color.white);
-            block.tooltip = $"{LabelOf(clip.GetType())} @ {clip.StartTime:0.00}s";
+            block.tooltip = $"{NameOf(clip.GetType())} · {clip.StartTime:0.00}초\n{DescriptionOf(clip.GetType())}";
 
-            block.Add(new Label($"{NameOf(clip.GetType())} {clip.StartTime:0.00}") { style = { fontSize = 10, color = Color.black, unityTextAlign = TextAnchor.MiddleCenter, flexGrow = 1 }, pickingMode = PickingMode.Ignore });
+            block.Add(new Label($"{NameOf(clip.GetType())} {clip.StartTime:0.00}") { style = { fontSize = 10, color = Color.black, unityTextAlign = TextAnchor.MiddleLeft, flexGrow = 1 }, pickingMode = PickingMode.Ignore });
 
             float pressX = 0f, startAtPress = 0f, pending = 0f;
             bool pressed = false, moved = false;
@@ -215,7 +218,7 @@ namespace MySecondWorld.Combat.EditorTools
                 if (moved)
                 {
                     block.style.left = pending * PxPerSecond;
-                    block.tooltip = $"{pending:0.00}s";
+                    block.tooltip = $"{pending:0.00}초";
                 }
             });
             block.RegisterCallback<PointerUpEvent>(e =>
@@ -249,8 +252,9 @@ namespace MySecondWorld.Combat.EditorTools
             box.style.paddingBottom = 8;
             box.style.backgroundColor = new Color(1f, 1f, 1f, 0.05f);
 
-            box.Add(new Label($"선택한 클립 — {(clip != null ? LabelOf(clip.GetType()) : "(비어 있음)")}")
+            box.Add(new Label($"고른 클립: {(clip != null ? NameOf(clip.GetType()) : "(비어 있음)")}")
                 { style = { unityFontStyleAndWeight = FontStyle.Bold } });
+            if (clip != null) box.Add(new Label(DescriptionOf(clip.GetType())) { style = { fontSize = 11, opacity = 0.75f, whiteSpace = WhiteSpace.Normal } });
 
             var element = _list.GetArrayElementAtIndex(_selected);
             if (clip is EffectClip)
@@ -274,8 +278,19 @@ namespace MySecondWorld.Combat.EditorTools
                 return box;
             }
 
+            if (clip is MoveClip)
+            {
+                box.Add(BuildMoveClipEditor(element));
+                return box;
+            }
+            if (clip is VfxClip)
+            {
+                box.Add(BuildVfxClipEditor(element));
+                return box;
+            }
+
             element.isExpanded = true;
-            var field = new PropertyField(element, "상세");
+            var field = new PropertyField(element, "세부 설정");
             field.Bind(_so);
             box.Add(field);
             return box;
@@ -305,12 +320,12 @@ namespace MySecondWorld.Combat.EditorTools
             root.TrackPropertyValue(launchProp, _ => _onChanged(_selected));
             if (fromSky)
             {
-                root.Add(new HelpBox("하늘에서 떨어뜨리기는 보여주기만 합니다. 피해는 같은 스킬 타임라인의 '판정' 클립(중심 '조준점·맞은 점')을 간격을 두고 여러 개 놓아서 줍니다. 떨어지는 범위 = 스킬의 조준 크기.", HelpBoxMessageType.Info));
+                root.Add(new HelpBox("하늘에서 떨어지는 것은 모습만 보여줍니다. 피해를 주려면 '판정' 클립을 시간 간격을 두고 여러 개 놓고, 범위의 가운데를 '조준한 곳·맞은 곳'으로 하세요. 떨어지는 범위는 스킬의 조준 크기입니다.", HelpBoxMessageType.Info));
                 return root;
             }
 
-            AddNestedClipList(root, element.FindPropertyRelative("_onHit"), "타격 시 타임라인 (시각은 맞은 순간 기준)", "+ 타격 시 클립 추가",
-                "비어 있음 — 맞아도 아무 일도 안 일어난다");
+            AddNestedClipList(root, element.FindPropertyRelative("_onHit"), "맞은 뒤에 할 일 (시간은 맞은 순간부터)", "+ 맞은 뒤에 할 일 추가",
+                "아직 없습니다. 지금은 맞아도 아무 일이 없습니다");
             return root;
         }
 
@@ -321,9 +336,9 @@ namespace MySecondWorld.Combat.EditorTools
             var start = new PropertyField(element.FindPropertyRelative("_startTime"), "시작 시간(초)");
             start.Bind(_so);
             root.Add(start);
-            root.Add(new HelpBox($"시전자가 다음 행동을 해도 끝까지 이어집니다 (지금 {linger.LingerLength:0.##}초). 위치는 조준 지점(폭심지) 기준. 장판 반복 피해·회오리·운석에 씁니다.", HelpBoxMessageType.Info));
-            AddNestedClipList(root, element.FindPropertyRelative("_timeline"), "따로 도는 타임라인 (시각은 이 클립 시작 기준)", "+ 클립 추가",
-                "비어 있음 — 아무 일도 안 일어난다");
+            root.Add(new HelpBox($"조준한 곳에 남아서 {linger.LingerLength:0.##}초 동안 계속됩니다. 내가 다른 행동을 해도 끊기지 않습니다. 얼음 장판, 회오리, 운석에 씁니다.", HelpBoxMessageType.Info));
+            AddNestedClipList(root, element.FindPropertyRelative("_timeline"), "설치한 곳에서 일어나는 일 (시간은 설치된 때부터)", "+ 클립 추가",
+                "아직 없습니다. 지금은 아무 일도 안 일어납니다");
             return root;
         }
 
@@ -332,7 +347,9 @@ namespace MySecondWorld.Combat.EditorTools
         {
             var header = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 8 } };
             header.Add(new Label(title) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
-            header.Add(new Button(() => ShowAddOnHitMenu(onHit)) { text = addText });
+            var add = new Button { text = addText };
+            add.clicked += () => ShowClipPicker(add, type => AddNested(onHit, type));
+            header.Add(add);
             root.Add(header);
 
             if (onHit.arraySize == 0) root.Add(new Label(emptyText) { style = { opacity = 0.6f } });
@@ -343,7 +360,7 @@ namespace MySecondWorld.Combat.EditorTools
                 var row = new VisualElement { style = { marginTop = 4, paddingLeft = 6, backgroundColor = new Color(1f, 1f, 1f, 0.04f) } };
                 var top = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
                 var type = item.managedReferenceValue?.GetType();
-                top.Add(new Label($"{i + 1}. {(type != null ? LabelOf(type) : "(비어 있음)")}"));
+                top.Add(new Label($"{i + 1}. {(type != null ? NameOf(type) : "(비어 있음)")}") { tooltip = type != null ? DescriptionOf(type) : "" });
                 top.Add(new Button(() =>
                 {
                     _so.Update();
@@ -355,10 +372,12 @@ namespace MySecondWorld.Combat.EditorTools
                 // 안쪽 타격 클립도 바깥과 같은 화면(축2·축3 슬롯에 끌어다 놓기)으로 (2026-12-12)
                 if (type == typeof(EffectClip)) row.Add(BuildEffectClipEditor(item));
                 else if (type == typeof(JudgeClip)) row.Add(BuildJudgeClipEditor(item));
+                else if (type == typeof(MoveClip)) row.Add(BuildMoveClipEditor(item));
+                else if (type == typeof(VfxClip)) row.Add(BuildVfxClipEditor(item));
                 else
                 {
                     item.isExpanded = true;
-                    var field = new PropertyField(item, "상세");
+                    var field = new PropertyField(item, "세부 설정");
                     field.Bind(_so);
                     row.Add(field);
                 }
@@ -370,27 +389,80 @@ namespace MySecondWorld.Combat.EditorTools
         private static bool IsSharedProjectileField(string name) =>
             name is "_startTime" or "_launch" or "_prefab" or "_speed";
 
-        // 클립 안 목록('타격 시 타임라인'·'따로 도는 타임라인')에 넣을 클립 종류를 고르는 메뉴. 고르면 새 인스턴스를 만들어 끝에 붙인다
-        private void ShowAddOnHitMenu(SerializedProperty onHit)
+        // 클립 안 목록('타격 시 타임라인'·'따로 도는 타임라인') 끝에 고른 종류의 새 클립을 붙인다
+        private void AddNested(SerializedProperty onHit, Type type)
         {
-            var menu = new GenericMenu();
-            foreach (var type in AddableClips())
-            {
-                var captured = type;
-                menu.AddItem(new GUIContent(MenuPathOf(type)), false, () =>
-                {
-                    _so.Update();
-                    onHit.arraySize++;
-                    onHit.GetArrayElementAtIndex(onHit.arraySize - 1).managedReferenceValue = Activator.CreateInstance(captured);
-                    _so.ApplyModifiedProperties();
-                    _onChanged(_selected);
-                });
-            }
-            menu.ShowAsContext();
+            _so.Update();
+            onHit.arraySize++;
+            onHit.GetArrayElementAtIndex(onHit.arraySize - 1).managedReferenceValue = Activator.CreateInstance(type);
+            _so.ApplyModifiedProperties();
+            _onChanged(_selected);
         }
 
         // 판정 클립 — 언제(시작·반복) · 누구에게(노란 상자) · 무엇을(빨간 상자). 보관함의 대상·효과 카드를 끌어다 놓는다.
         // 지금 모양에 안 쓰는 칸은 숨긴다
+        // element 안의 칸 하나를 parent에 그린다
+        private void AddClipField(VisualElement parent, SerializedProperty element, string name, string label)
+        {
+            var field = new PropertyField(element.FindPropertyRelative(name), label);
+            field.Bind(_so);
+            parent.Add(field);
+        }
+
+        // '이동': '조준한 곳까지'면 거리 칸을 숨긴다
+        private VisualElement BuildMoveClipEditor(SerializedProperty element)
+        {
+            var root = new VisualElement();
+            var goal = element.FindPropertyRelative("_goal");
+            AddClipField(root, element, "_startTime", "시작 시간(초)");
+            AddClipField(root, element, "_duration", "길이(초)");
+            AddClipField(root, element, "_goal", "움직이는 방식");
+            if ((MoveGoal)goal.enumValueIndex != MoveGoal.ToAimPoint) AddClipField(root, element, "_distance", "거리(m)");
+            AddClipField(root, element, "_faceMoveDirection", "가는 쪽으로 몸 돌리기");
+            root.TrackPropertyValue(goal, _ => _onChanged(_selected));
+            return root;
+        }
+
+        // '이펙트': 움직임과 '점점 커지기'에 쓰는 칸만 보여 준다
+        private VisualElement BuildVfxClipEditor(SerializedProperty element)
+        {
+            var root = new VisualElement();
+            var motion = element.FindPropertyRelative("_motion");
+            var grow = element.FindPropertyRelative("_grow");
+            void Add(string name, string label) => AddClipField(root, element, name, label);
+
+            Add("_startTime", "시작 시간(초)");
+            Add("_prefab", "이펙트");
+            Add("_motion", "움직임");
+            if ((VfxMotion)motion.enumValueIndex == VfxMotion.Orbit)
+            {
+                Add("_orbitRadius", "몸에서 떨어진 거리(m)");
+                Add("_orbitHeight", "높이(m)");
+                Add("_orbitSpeed", "도는 빠르기(1초에 몇 도)");
+                Add("_orbitBob", "위아래 흔들림(m)");
+            }
+            else
+            {
+                Add("_anchor", "어디에");
+                Add("_offset", "위치 옮기기");
+            }
+            Add("_lifetime", "보이는 시간(초)");
+            Add("_scale", "크기(몇 배)");
+            Add("_grow", "점점 커지기");
+            if (grow.boolValue)
+            {
+                Add("_endScale", "다 컸을 때 크기(몇 배)");
+                Add("_growTime", "다 커지는 시간(초)");
+            }
+            Add("_tint", "색 바꾸기");
+            Add("_keepPrefabTilt", "원래 기울기 살리기");
+            Add("_rotation", "돌려 놓기(도)");
+
+            foreach (var property in new[] { motion, grow })
+                root.TrackPropertyValue(property, _ => _onChanged(_selected));
+            return root;
+        }
+
         private VisualElement BuildJudgeClipEditor(SerializedProperty element)
         {
             var root = new VisualElement();
@@ -401,18 +473,26 @@ namespace MySecondWorld.Combat.EditorTools
                 parent.Add(field);
             }
 
-            root.Add(new Label("언제") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
-            Field(root, element.FindPropertyRelative("_startTime"), "시작 시간(초)");
+            root.Add(JudgeCards.BuildBox<JudgeCards.WhenCard>("언제", "시작 시간은 타임라인에서 블록을 끌어 옮겨도 됩니다",
+                SkillEditorWindow.CastColor, out var when, card =>
+                {
+                    _so.Update();
+                    element.FindPropertyRelative("_repeatCount").intValue = card.Repeat;
+                    element.FindPropertyRelative("_repeatInterval").floatValue = card.Interval;
+                    _so.ApplyModifiedProperties();
+                    _onChanged(_selected);
+                }));
+            Field(when, element.FindPropertyRelative("_startTime"), "시작 시간(초)");
             var repeat = element.FindPropertyRelative("_repeatCount");
-            Field(root, repeat, "반복 횟수");
-            if (repeat.intValue > 1) Field(root, element.FindPropertyRelative("_repeatInterval"), "반복 간격(초)");
+            Field(when, repeat, "반복 횟수");
+            if (repeat.intValue > 1) Field(when, element.FindPropertyRelative("_repeatInterval"), "반복 간격(초)");
 
             var target = element.FindPropertyRelative("_target");
             SerializedProperty Of(string name) => target.FindPropertyRelative(name);
             var shape = Of("_shape");
             var useAim = Of("_useAimSize");
             var side = Of("_side");
-            var whoBox = JudgeCards.BuildBox<JudgeCards.TargetCard>("누구에게", "대상 카드를 끌어다 놓고, 숫자는 여기서 고치세요",
+            var whoBox = JudgeCards.BuildBox<JudgeCards.TargetCard>("누구에게", "왼쪽의 '누구에게' 카드를 끌어다 놓고, 숫자는 여기서 고치세요",
                 SkillEditorWindow.TargetColor, out var who, card =>
                 {
                     _so.Update();
@@ -420,13 +500,13 @@ namespace MySecondWorld.Combat.EditorTools
                     _so.ApplyModifiedProperties();
                     _onChanged(_selected);
                 });
-            Field(who, side, "편");
+            Field(who, side, "누구 편");
             if ((JudgeSide)side.enumValueIndex != JudgeSide.Self) // '나'는 영역을 쓰지 않는다
             {
-                Field(who, Of("_center"), "중심");
-                Field(who, Of("_forward"), "앞 거리(m)");
+                Field(who, Of("_center"), "범위의 가운데");
+                Field(who, Of("_forward"), "앞으로 옮기기(m)");
                 Field(who, shape, "모양");
-                Field(who, useAim, "조준 표시 크기 그대로");
+                Field(who, useAim, "조준 표시만큼");
                 if (!useAim.boolValue)
                 {
                     var current = (JudgeShape)shape.enumValueIndex;
@@ -435,7 +515,7 @@ namespace MySecondWorld.Combat.EditorTools
                     if (current == JudgeShape.Line) Field(who, Of("_width"), "직선 폭(m)");
                 }
                 Field(who, Of("_count"), "몇 명");
-                Field(who, Of("_excludeAlreadyHit"), "이미 맞은 대상 제외");
+                Field(who, Of("_excludeAlreadyHit"), "한 번 맞은 적은 빼기");
             }
             root.Add(whoBox);
             // 칸의 보임이 달라지는 값이 바뀌면 다시 그린다
@@ -443,7 +523,7 @@ namespace MySecondWorld.Combat.EditorTools
                 root.TrackPropertyValue(property, _ => _onChanged(_selected));
 
             var effects = element.FindPropertyRelative("_effects");
-            var whatBox = JudgeCards.BuildBox<JudgeCards.EffectCard>("무엇을", "효과 카드를 끌어다 놓으세요 (여러 개 가능)",
+            var whatBox = JudgeCards.BuildBox<JudgeCards.EffectCard>("무엇을", "왼쪽의 '무엇을' 카드를 끌어다 놓으세요. 여러 개도 됩니다",
                 SkillEditorWindow.EffectColor, out var what, card =>
                 {
                     _so.Update();
@@ -487,7 +567,7 @@ namespace MySecondWorld.Combat.EditorTools
             }
             root.Add(whatBox);
 
-            Field(root, element.FindPropertyRelative("_feel"), "타격감");
+            Field(root, element.FindPropertyRelative("_feel"), "때리는 느낌");
             return root;
         }
 
@@ -503,17 +583,17 @@ namespace MySecondWorld.Combat.EditorTools
 
             // 판정 기준 — 마법은 조준 지점, 근접은 이 순간 시전자 몸 앞
             // 피격 반응 — 행동 실행기가 붙은 대상만 (2026-12-11 전투 개편 1단계)
-            foreach (var (name, label) in new[] { ("_hitBasis", "판정 기준"), ("_hitForward", "앞 거리(m)"), ("_hitRadius", "판정 반경(m)"),
-                                                  ("_hitLevel", "피격 단계"), ("_poiseDamage", "끊는 힘"), ("_feel", "타격감") })
+            foreach (var (name, label) in new[] { ("_hitBasis", "어디를 때리나"), ("_hitForward", "몇 m 앞"), ("_hitRadius", "때리는 범위(m)"),
+                                                  ("_hitLevel", "맞는 반응"), ("_poiseDamage", "버티는 힘 깎기"), ("_feel", "때리는 느낌") })
             {
                 var f = new PropertyField(element.FindPropertyRelative(name), label);
                 f.Bind(_so);
                 root.Add(f);
             }
 
-            // 축2 · 타겟팅 (하나)
+            // 누구를 맞히나 (하나)
             var targetProp = element.FindPropertyRelative("_targetSelector");
-            var targetSlot = SkillEditorWindow.BuildSlot("축2 · 타겟팅", "누구를 맞히나?",
+            var targetSlot = SkillEditorWindow.BuildSlot("누구를 맞히나", "아래에 카드를 끌어다 놓으세요",
                 SkillEditorWindow.TargetColor, typeof(TargetSelectorSO), out var targetContent, dropped =>
                 {
                     _so.Update();
@@ -534,9 +614,9 @@ namespace MySecondWorld.Combat.EditorTools
             else targetContent.Add(SkillEditorWindow.EmptyHint());
             root.Add(targetSlot);
 
-            // 축3 · 효과 (여러 개)
+            // 맞으면 무슨 일이 (여러 개)
             var effectsProp = element.FindPropertyRelative("_effects");
-            var effectSlot = SkillEditorWindow.BuildSlot("축3 · 효과", "맞으면 무슨 일이 생기나? (여러 개 가능)",
+            var effectSlot = SkillEditorWindow.BuildSlot("맞으면 무슨 일이", "카드를 여러 개 끌어다 놓아도 됩니다",
                 SkillEditorWindow.EffectColor, typeof(SkillEffectSO), out var effectContent, dropped =>
                 {
                     _so.Update();
@@ -567,7 +647,7 @@ namespace MySecondWorld.Combat.EditorTools
             string conflict = FindExclusiveConflict(effectsProp);
             if (conflict != null)
             {
-                var warning = new HelpBox($"'{conflict}' 종류의 효과가 2개 이상이라 겹쳐서 적용됩니다. 하나만 남기세요.", HelpBoxMessageType.Warning);
+                var warning = new HelpBox($"'{conflict}' 효과가 두 개 넘게 들어 있어 겹쳐서 적용됩니다. 하나만 남기세요.", HelpBoxMessageType.Warning);
                 warning.style.marginTop = 6;
                 effectContent.Insert(0, warning);
             }
@@ -614,18 +694,21 @@ namespace MySecondWorld.Combat.EditorTools
         }
 
         // 툴에 보일 한글 이름 (없으면 클래스 이름)
-        private static string NameOf(Type type) => InfoOf(type)?.Name ?? type.Name;
+        internal static string NameOf(Type type) => InfoOf(type)?.Name ?? type.Name;
 
-        // '타격 (EffectClip)'처럼 한글 이름 + 클래스 이름
-        private static string LabelOf(Type type) => InfoOf(type) != null ? $"{NameOf(type)} ({type.Name})" : type.Name;
+        // 마우스를 올렸을 때 보일 설명
+        internal static string DescriptionOf(Type type) => InfoOf(type)?.Description ?? "";
 
-        // 추가 메뉴 경로: '줄 이름/클립 이름'
-        private static string MenuPathOf(Type type)
+
+        // 줄 이름에 마우스를 올렸을 때 보일 설명
+        private static string LaneHelp(SkillClipRole role) => role switch
         {
-            var role = RoleOf(type);
-            var lane = Lanes.First(l => l.role == role).label;
-            return $"{lane}/{NameOf(type)} ({type.Name})";
-        }
+            SkillClipRole.Motion => "캐릭터 애니메이션과 이동",
+            SkillClipRole.Hit => "실제로 효과가 생기는 순간: 피해, 회복, 버프, 끌어당기기",
+            SkillClipRole.Spawn => "몸에서 떨어져 나가는 것: 날아가는 것, 그 자리에 설치되는 것",
+            SkillClipRole.Presentation => "보이거나 들리기만 하는 것: 이펙트, 소리, 바닥 경고",
+            _ => "클립이 켜져 있는 동안의 상태: 다음 행동 가능, 무적, 안 끊김",
+        };
 
         private static SkillClipInfoAttribute InfoOf(Type type) =>
             (SkillClipInfoAttribute)Attribute.GetCustomAttribute(type, typeof(SkillClipInfoAttribute));

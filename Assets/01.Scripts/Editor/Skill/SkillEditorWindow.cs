@@ -19,6 +19,7 @@ namespace MySecondWorld.Combat.EditorTools
         internal static readonly Color CastColor = new(0.35f, 0.62f, 0.95f);
         internal static readonly Color TargetColor = new(0.95f, 0.62f, 0.25f);
         internal static readonly Color EffectColor = new(0.85f, 0.38f, 0.38f);
+        internal static readonly Color AimColor = new(0.45f, 0.78f, 0.45f);
         internal static readonly Color PanelColor = new(1f, 1f, 1f, 0.05f);
         private const string DefaultSkillFolder = "Assets/06.ScriptableObject/Skill"; // '새 스킬' 저장 창의 기본 위치
 
@@ -233,56 +234,109 @@ namespace MySecondWorld.Combat.EditorTools
 
             if (mode == PaletteMode.Combo)
             {
-                _palette.Add(Title("스킬 보관함", 14));
-                _palette.Add(Hint("스킬 카드를 오른쪽 '단계' 칸으로 끌어다 놓으세요."));
+                _palette.Add(Title("스킬 목록", 14));
+                _palette.Add(Hint("스킬을 끌어다 오른쪽 '연속 공격 순서'에 놓으세요."));
                 foreach (var skill in FindAssets<SkillDefinition>())
                     _palette.Add(BuildSkillCard(skill));
                 return;
             }
 
-            _palette.Add(Title("부품 보관함", 14));
+            _palette.Add(Title("재료 상자", 14));
 
             // 탭: 부품(대상·효과 카드 또는 옛 축1~3) / VFX / SFX
             var tabs = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
-            tabs.Add(MakeTab("부품", PaletteTab.Parts));
-            tabs.Add(MakeTab("VFX", PaletteTab.Vfx));
-            tabs.Add(MakeTab("SFX", PaletteTab.Sfx));
+            tabs.Add(MakeTab("옛 부품", PaletteTab.Parts));
+            tabs.Add(MakeTab("이펙트", PaletteTab.Vfx));
+            tabs.Add(MakeTab("소리", PaletteTab.Sfx));
             _palette.Add(tabs);
 
             switch (_paletteTab)
             {
                 case PaletteTab.Vfx:
-                    _palette.Add(Hint("프리팹을 타임라인의 VFX 클립 '프리팹' 칸으로 끌어다 놓으세요."));
+                    _palette.Add(Hint("이펙트를 끌어다 '이펙트' 클립의 '이펙트' 칸에 놓으세요."));
                     _palette.Add(new AssetPaletteView(AssetPaletteView.Kind.Vfx));
                     break;
                 case PaletteTab.Sfx:
-                    _palette.Add(Hint("▶로 미리 듣고, SFX 클립 '클립' 칸으로 끌어다 놓으세요."));
+                    _palette.Add(Hint("▶를 눌러 들어보고, '소리' 클립의 '소리' 칸에 끌어다 놓으세요."));
                     _palette.Add(new AssetPaletteView(AssetPaletteView.Kind.Sfx));
                     break;
                 default:
                     if (mode == PaletteMode.Old)
                     {
-                        _palette.Add(Hint("옛 구조 스킬입니다. 카드를 오른쪽 슬롯으로 끌어다 놓으세요."));
-                        AddPaletteSection<CastTimingSO>("축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor);
-                        AddPaletteSection<TargetSelectorSO>("축2 · 타겟팅", "누구를 맞히나?", TargetColor);
-                        AddPaletteSection<SkillEffectSO>("축3 · 효과", "맞으면 무슨 일이 생기나?", EffectColor);
+                        _palette.Add(Hint("예전 방식의 스킬입니다. 카드를 끌어다 오른쪽 빈칸에 놓으세요."));
+                        AddAimCards();
+                        AddPaletteSection<CastTimingSO>("언제 터지나", "카드를 끌어다 놓으세요", CastColor);
+                        AddPaletteSection<TargetSelectorSO>("누구를 맞히나", "카드를 끌어다 놓으세요", TargetColor);
+                        AddPaletteSection<SkillEffectSO>("맞으면 무슨 일이", "카드를 끌어다 놓으세요", EffectColor);
                     }
                     else AddJudgeCards();
                     break;
             }
         }
 
-        // 판정 클립의 '누구에게'·'무엇을' 상자에 끌어다 놓는 카드들
+        // 조준 상자: 카드를 끌어다 놓거나 목록에서 고른다. 고른 방식에 쓰는 숫자만 보여 준다
+        private void AddAimBox(SerializedObject so)
+        {
+            var shape = so.FindProperty("_aimShape");
+            _detail.Add(JudgeCards.BuildBox<JudgeCards.AimCard>("조준", "버튼을 눌렀을 때 어디를 겨눌지 정합니다. 내 화면에만 보입니다",
+                AimColor, out var aim, card =>
+                {
+                    so.Update();
+                    so.FindProperty("_aimShape").enumValueIndex = (int)card.Shape;
+                    so.ApplyModifiedProperties();
+                    Redraw();
+                }));
+
+            var current = (SkillAimShape)shape.enumValueIndex;
+            // '바로 쓰기'라도 판정이 '조준 표시만큼'을 쓰면 크기 숫자가 필요하다
+            bool sized = current != SkillAimShape.None || UsesAimSize(so);
+            AddLabeledFields(aim, so, ("_aimShape", "조준 방식"));
+            if (sized) AddLabeledFields(aim, so, ("_aimRange", "조준 거리(m)"));
+            if (sized && current != SkillAimShape.Fan)
+                AddLabeledFields(aim, so, ("_aimRadius", current == SkillAimShape.Direction ? "직선 폭의 절반(m)" : "원 반지름(m)"));
+            if (current == SkillAimShape.Fan) AddLabeledFields(aim, so, ("_aimAngle", "부채꼴 각도(도)"));
+            aim.TrackPropertyValue(shape, _ => Redraw());
+        }
+
+        // 이 스킬의 판정 중에 '조준 표시만큼'을 켠 것이 있는가
+        private static bool UsesAimSize(SerializedObject so)
+        {
+            var property = so.GetIterator();
+            while (property.Next(true))
+                if (property.name == "_useAimSize" && property.boolValue) return true;
+            return false;
+        }
+
+        // 조준 상자에 끌어다 놓는 카드들
+        private void AddAimCards() => AddCardSection("조준", AimColor, JudgeCards.Aims, c => (c.Name, c.Description));
+
+        // 색 제목 하나와 그 아래 카드들
+        private void AddCardSection<T>(string title, Color color, T[] cards, Func<T, (string name, string description)> text) where T : class
+        {
+            var label = Title(title, 13);
+            label.style.color = color;
+            label.style.marginTop = 12;
+            _palette.Add(label);
+            foreach (var card in cards)
+            {
+                var (name, description) = text(card);
+                _palette.Add(JudgeCards.BuildCard(name, description, color, card));
+            }
+        }
+
+        // 네 가지 카드: 조준(스킬에 하나) · 언제 · 누구에게 · 무엇을(판정마다)
         private void AddJudgeCards()
         {
-            _palette.Add(Hint("타임라인의 '판정' 클립을 고르고, 카드를 색 상자로 끌어다 놓으세요."));
-            var who = Title("대상 · 누구에게", 13);
+            _palette.Add(Hint("카드를 끌어다 오른쪽의 같은 색 칸에 놓으세요. '언제'·'누구에게'·'무엇을' 칸은 타임라인에서 '판정' 클립을 누르면 나옵니다."));
+            AddAimCards();
+            AddCardSection("언제", CastColor, JudgeCards.Whens, c => (c.Name, c.Description));
+            var who = Title("누구에게", 13);
             who.style.color = TargetColor;
             who.style.marginTop = 12;
             _palette.Add(who);
             foreach (var card in JudgeCards.Targets)
                 _palette.Add(JudgeCards.BuildCard(card.Name, card.Description, TargetColor, card));
-            var what = Title("효과 · 무엇을", 13);
+            var what = Title("무엇을", 13);
             what.style.color = EffectColor;
             what.style.marginTop = 12;
             _palette.Add(what);
@@ -305,7 +359,7 @@ namespace MySecondWorld.Combat.EditorTools
         {
             var card = BuildCard(skill, ComboColor, onRemove);
             if (card.childCount > 1 && card[1] is Label desc)
-                desc.text = $"길이 {skill.TotalDuration:0.##}초 · 쿨다운 {skill.Cooldown:0.##}초";
+                desc.text = $"전체 {skill.TotalDuration:0.##}초 · 쿨타임 {skill.Cooldown:0.##}초";
             return card;
         }
 
@@ -355,7 +409,7 @@ namespace MySecondWorld.Combat.EditorTools
         private static string Describe(ScriptableObject asset)
         {
             var attr = (SkillPartAttribute)Attribute.GetCustomAttribute(asset.GetType(), typeof(SkillPartAttribute));
-            return attr != null ? attr.Description : "(설명 없음 — 클래스에 [SkillPart(\"...\")]를 붙이세요)";
+            return attr != null ? attr.Description : "(설명이 아직 없습니다)";
         }
 
         // 클릭 = 해당 SO 선택, 끌기 = 드래그 시작.
@@ -411,7 +465,7 @@ namespace MySecondWorld.Combat.EditorTools
             _detail.Add(Title(entry.name, 16));
 
             // 슬롯 UI에 쓰이는 정보(이름·아이콘·쿨다운)
-            AddFields(so, "_displayName", "_icon", "_cooldown");
+            AddLabeledFields(so, ("_displayName", "이름"), ("_icon", "아이콘"), ("_cooldown", "쿨타임(초)"));
 
             if (entry is ComboDefinition combo)
             {
@@ -420,18 +474,22 @@ namespace MySecondWorld.Combat.EditorTools
             }
 
             // 수치·조준 (2026-12-11 2·3단계에 스킬에 추가된 칸 — 툴에서도 보이게)
-            AddLabeledFields(so, ("_powerScale", "피해 배율"), ("_aimShape", "조준 방식"), ("_aimRange", "조준 사거리(m)"), ("_aimRadius", "조준 크기(m)"), ("_aimAngle", "부채꼴 각도(도)"));
+            AddLabeledFields(so, ("_powerScale", "위력(몇 배)"));
+            AddAimBox(so);
 
             // 축1(발동 타이밍)은 옛 구조 스킬에만. 새 스킬은 '언제'가 타임라인의 시각이다
             if (mode == PaletteMode.Old)
-                AddSingleSlot(so, "_castTiming", "축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor, typeof(CastTimingSO));
+                AddSingleSlot(so, "_castTiming", "언제 터지나", "카드를 끌어다 놓으세요", CastColor, typeof(CastTimingSO));
 
             _detail.Add(new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip));
             _detail.Add(new SkillPreviewView((SkillDefinition)entry));
         }
 
         // 이름표를 붙여 칸들을 보여준다 (툴팁은 필드의 [Tooltip] 그대로)
-        private void AddLabeledFields(SerializedObject so, params (string name, string label)[] fields)
+        private void AddLabeledFields(SerializedObject so, params (string name, string label)[] fields) => AddLabeledFields(_detail, so, fields);
+
+        // parent 안에 한글 이름표를 붙인 칸들을 그린다
+        private static void AddLabeledFields(VisualElement parent, SerializedObject so, params (string name, string label)[] fields)
         {
             foreach (var (name, label) in fields)
             {
@@ -439,17 +497,7 @@ namespace MySecondWorld.Combat.EditorTools
                 if (prop == null) continue;
                 var pf = new PropertyField(prop, label);
                 pf.Bind(so);
-                _detail.Add(pf);
-            }
-        }
-
-        private void AddFields(SerializedObject so, params string[] names)
-        {
-            foreach (var name in names)
-            {
-                var pf = new PropertyField(so.FindProperty(name));
-                pf.Bind(so);
-                _detail.Add(pf);
+                parent.Add(pf);
             }
         }
 
@@ -457,16 +505,16 @@ namespace MySecondWorld.Combat.EditorTools
 
         private void ShowComboDetail(SerializedObject so, ComboDefinition combo)
         {
-            AddFields(so, "_comboWindow", "_minStepInterval");
+            AddLabeledFields(so, ("_comboWindow", "다시 누를 수 있는 시간(초)"), ("_minStepInterval", "가장 빠른 간격(초)"));
 
             var previewNote = new HelpBox(
-                "콤보는 미리보기가 없습니다. 각 단계 스킬을 왼쪽 목록에서 따로 고르면 그 스킬의 미리보기를 볼 수 있습니다.",
+                "연속 공격(콤보)은 미리보기가 없습니다. 왼쪽 목록에서 스킬을 하나씩 고르면 볼 수 있습니다.",
                 HelpBoxMessageType.Info);
             previewNote.style.marginTop = 6;
             _detail.Add(previewNote);
 
             var steps = so.FindProperty("_steps");
-            var slot = BuildSlot("단계 (위에서 아래 순서로 나감)", "스킬 카드를 끌어다 놓으면 맨 뒤에 추가됩니다.",
+            var slot = BuildSlot("연속 공격 순서 (위에서부터 나갑니다)", "왼쪽에서 스킬을 끌어다 놓으면 맨 아래에 붙습니다.",
                 ComboColor, typeof(SkillDefinition), out var content, dropped =>
                 {
                     so.Update();
@@ -488,10 +536,10 @@ namespace MySecondWorld.Combat.EditorTools
 
                 var row = new VisualElement();
                 row.style.marginTop = 4;
-                row.Add(new Label($"{i + 1}단계") { style = { fontSize = 11, opacity = 0.7f } });
+                row.Add(new Label($"{i + 1}번째") { style = { fontSize = 11, opacity = 0.7f } });
                 row.Add(skill != null
                     ? BuildSkillCard(skill, () => RemoveStep(so, steps, index))
-                    : new Label("(비어 있음 — 인스펙터에서 지우거나 스킬을 끌어다 놓으세요)"));
+                    : new Label("(비어 있습니다. 스킬을 끌어다 놓거나 인스펙터에서 지우세요)"));
 
                 var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
                 buttons.Add(new Button(() => MoveStep(so, steps, index, -1)) { text = "▲" });
@@ -503,8 +551,8 @@ namespace MySecondWorld.Combat.EditorTools
 
             if (steps.arraySize > 0)
             {
-                var summary = Hint($"단계 {steps.arraySize}개 · 끝까지 나가는 데 약 {total:0.##}초 (이어 누를 시간 {combo.ComboWindow:0.##}초 포함 안 함) " +
-                                   $"· 끝난 뒤 콤보 쿨다운 {combo.Cooldown:0.##}초");
+                var summary = Hint($"{steps.arraySize}번 연속 · 끝까지 약 {total:0.##}초 (버튼을 다시 누르는 시간은 뺐습니다) " +
+                                   $"· 다 쓰고 나면 쿨타임 {combo.Cooldown:0.##}초");
                 summary.style.marginTop = 8;
                 summary.style.whiteSpace = WhiteSpace.Normal;
                 _detail.Add(summary);
@@ -643,6 +691,7 @@ namespace MySecondWorld.Combat.EditorTools
             var label = new Label(text);
             label.style.fontSize = 11;
             label.style.opacity = 0.6f;
+            label.style.whiteSpace = WhiteSpace.Normal;
             return label;
         }
 

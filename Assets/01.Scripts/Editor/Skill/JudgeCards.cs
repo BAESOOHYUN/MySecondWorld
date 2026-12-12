@@ -30,25 +30,55 @@ namespace MySecondWorld.Combat.EditorTools
             public Type Type;
         }
 
+        // 조준 카드: 끌어다 놓으면 스킬의 조준 방식이 바뀐다 (거리·크기 숫자는 그대로)
+        public sealed class AimCard
+        {
+            public string Name, Description;
+            public SkillAimShape Shape;
+        }
+
+        // 언제 카드: 끌어다 놓으면 '판정'이 몇 번, 몇 초 간격으로 일어날지 바뀐다 (시작 시간은 타임라인에서)
+        public sealed class WhenCard
+        {
+            public string Name, Description;
+            public int Repeat;
+            public float Interval;
+        }
+
+        public static readonly AimCard[] Aims =
+        {
+            new() { Name = "조준 없이 바로", Description = "버튼을 누르면 곧바로 타겟에게", Shape = SkillAimShape.None },
+            new() { Name = "방향 고르기", Description = "누른 채 직선 방향을 고르고 떼기", Shape = SkillAimShape.Direction },
+            new() { Name = "바닥 위치 고르기", Description = "누른 채 바닥의 원을 옮기고 떼기", Shape = SkillAimShape.Ground },
+            new() { Name = "부채꼴 방향 고르기", Description = "누른 채 부채꼴 방향을 고르고 떼기", Shape = SkillAimShape.Fan },
+        };
+
+        public static readonly WhenCard[] Whens =
+        {
+            new() { Name = "한 번", Description = "정한 시간에 한 번", Repeat = 1, Interval = 0.3f },
+            new() { Name = "연달아 세 번", Description = "짧은 간격으로 세 번", Repeat = 3, Interval = 0.15f },
+            new() { Name = "계속 반복", Description = "0.5초마다 열 번 (장판·회오리)", Repeat = 10, Interval = 0.5f },
+        };
+
         public static readonly TargetCard[] Targets =
         {
-            new() { Name = "내 앞 근접", Description = "몸 앞 1m의 작은 원 · 적 전부", Forward = 1f, Radius = 1.5f },
-            new() { Name = "내 둘레", Description = "내 주위 원 · 적 전부", Radius = 3f },
-            new() { Name = "앞 부채꼴", Description = "내 앞으로 벌어지는 부채꼴 · 적 전부", Shape = JudgeShape.Fan, Radius = 3f },
-            new() { Name = "앞 직선", Description = "내 앞으로 뻗는 줄 · 적 전부", Shape = JudgeShape.Line, Radius = 6f },
-            new() { Name = "조준한 곳", Description = "조준 표시 크기 그대로 · 적 전부", Center = JudgeCenter.Point, UseAimSize = true },
-            new() { Name = "맞힌 적 하나", Description = "소환체 안에서: 맞은 그 적만", Center = JudgeCenter.Point, Radius = 3f, Count = JudgeCount.DirectOnly },
-            new() { Name = "아군 둘레", Description = "내 주위의 아군(나 포함)", Side = JudgeSide.Ally, Radius = 5f },
-            new() { Name = "나", Description = "시전자 자신만", Side = JudgeSide.Self },
+            new() { Name = "바로 앞", Description = "내 앞 1m의 작은 원 안의 적 모두", Forward = 1f, Radius = 1.5f },
+            new() { Name = "내 주위", Description = "내 주위 원 안의 적 모두", Radius = 3f },
+            new() { Name = "앞 부채꼴", Description = "내 앞 부채꼴 안의 적 모두", Shape = JudgeShape.Fan, Radius = 3f },
+            new() { Name = "앞 직선", Description = "내 앞 직선 위의 적 모두", Shape = JudgeShape.Line, Radius = 6f },
+            new() { Name = "조준한 곳", Description = "조준한 곳의 표시 안에 있는 적 모두", Center = JudgeCenter.Point, UseAimSize = true },
+            new() { Name = "맞힌 적 하나", Description = "날아가서 맞은 그 적 하나. '맞은 뒤에 할 일'에서 씁니다", Center = JudgeCenter.Point, Radius = 3f, Count = JudgeCount.DirectOnly },
+            new() { Name = "주위 아군", Description = "내 주위의 아군과 나", Side = JudgeSide.Ally, Radius = 5f },
+            new() { Name = "나", Description = "나에게만", Side = JudgeSide.Self },
         };
 
         public static readonly EffectCard[] Effects =
         {
-            new() { Name = "피해", Description = "공격력 × 배율", Type = typeof(JudgeDamage) },
-            new() { Name = "경직", Description = "움찔·밀림·넘어짐", Type = typeof(JudgeStagger) },
-            new() { Name = "회복", Description = "공격력 × 배율만큼 채움", Type = typeof(JudgeHeal) },
-            new() { Name = "버프·디버프", Description = "공격력·받는 피해·이동 속도를 %로", Type = typeof(JudgeBuff) },
-            new() { Name = "지속 피해·회복", Description = "몇 초 동안 주기적으로", Type = typeof(JudgeOverTime) },
+            new() { Name = "피해", Description = "체력을 깎습니다", Type = typeof(JudgeDamage) },
+            new() { Name = "휘청임", Description = "휘청이거나 넘어뜨립니다", Type = typeof(JudgeStagger) },
+            new() { Name = "회복", Description = "체력을 채웁니다", Type = typeof(JudgeHeal) },
+            new() { Name = "버프·디버프", Description = "공격력, 받는 피해, 이동 속도를 잠시 바꿉니다", Type = typeof(JudgeBuff) },
+            new() { Name = "지속 피해·회복", Description = "몇 초 동안 조금씩 여러 번", Type = typeof(JudgeOverTime) },
         };
 
         // 효과 종류의 한글 이름 (없으면 클래스 이름)
@@ -97,8 +127,8 @@ namespace MySecondWorld.Combat.EditorTools
             return card;
         }
 
-        // T 종류의 카드를 받는 색 테두리 상자. content에 지금 값을 그린다
-        public static VisualElement BuildBox<T>(string title, string hint, Color accent, out VisualElement content, Action<T> onDrop) where T : class
+        // 축 하나를 나타내는 색 테두리 상자 (조준·언제·누구에게·무엇을). content에 값을 그린다
+        public static VisualElement ColorBox(string title, string hint, Color accent, out VisualElement content)
         {
             var box = new VisualElement
             {
@@ -112,9 +142,16 @@ namespace MySecondWorld.Combat.EditorTools
                 },
             };
             box.Add(new Label(title) { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 13, color = accent } });
-            box.Add(new Label(hint) { style = { fontSize = 11, opacity = 0.6f } });
+            box.Add(new Label(hint) { style = { fontSize = 11, opacity = 0.6f, whiteSpace = WhiteSpace.Normal } });
             content = new VisualElement();
             box.Add(content);
+            return box;
+        }
+
+        // T 종류의 카드를 끌어다 놓을 수 있는 색 상자
+        public static VisualElement BuildBox<T>(string title, string hint, Color accent, out VisualElement content, Action<T> onDrop) where T : class
+        {
+            var box = ColorBox(title, hint, accent, out content);
 
             box.RegisterCallback<DragUpdatedEvent>(e =>
             {

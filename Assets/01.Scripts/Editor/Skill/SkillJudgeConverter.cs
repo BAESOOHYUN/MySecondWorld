@@ -61,7 +61,7 @@ namespace MySecondWorld.Combat.EditorTools
                 AssetDatabase.SaveAssetIfDirty(skill);
             }
 
-            var text = new StringBuilder($"{(apply ? "바꿈" : "바뀔 것")}: 스킬 {skills}개, 타격 클립 {clips}개\n");
+            var text = new StringBuilder($"{(apply ? "바꿈" : "바뀔 것")}: 스킬 {skills}개, 옛 효과 클립 {clips}개\n");
             foreach (var line in lines) text.AppendLine(line);
             if (later.Count > 0)
                 text.AppendLine($"--- 판정 시점이 바뀜 (시전 순간 있던 적 → 그 시각에 영역 안의 적) {later.Count}개: {string.Join(", ", later)}");

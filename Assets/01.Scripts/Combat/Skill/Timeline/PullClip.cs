@@ -11,15 +11,16 @@ namespace MySecondWorld.Combat
     // 길찾기(NavMeshAgent)가 켜진 적은 길찾기 이동으로 밀어 서로 싸우지 않게 한다.
     // 아직 플레이어는 못 끌어당긴다 (플레이어 위치는 주인 화면이 정하므로, 적이 쓰려면 따로 만들어야 함).
     [Serializable]
-    [SkillClipInfo("끌어당기기", SkillClipRole.Hit)]
+    [SkillClipInfo("끌어당기기", SkillClipRole.Hit, Order = 1,
+        Description = "잠시 동안 범위 안의 적을 가운데로 끌어당깁니다. 피해는 주지 않습니다.")]
     public class PullClip : SkillClip
     {
         [FieldLabel("길이(초)")] [Min(0.05f)] [SerializeField] private float _duration = 2f;
         [FieldLabel("끌어당기는 반경(m)")] [Min(0.5f)] [SerializeField] private float _radius = 5f;
-        [FieldLabel("당기는 속도(m/초)")] [Min(0.1f)] [SerializeField] private float _speed = 4f;
-        [FieldLabel("멈추는 거리(m)")] [Tooltip("가운데서 이 거리 안으로 들어오면 더 안 당긴다 (적끼리 한 점에 겹치지 않게)")]
+        [FieldLabel("당기는 빠르기(1초에 몇 m)")] [Min(0.1f)] [SerializeField] private float _speed = 4f;
+        [FieldLabel("멈추는 거리(m)")] [Tooltip("가운데에서 이 거리까지만 끌어옵니다. 적끼리 겹치지 않게 합니다")]
         [Min(0f)] [SerializeField] private float _stopDistance = 0.8f;
-        [FieldLabel("시전자 둘레로")] [Tooltip("끄면 조준 지점(폭심지)이 중심, 켜면 시전자가 중심 (시전자를 따라다닌다)")]
+        [FieldLabel("내 주위로 끌기")] [Tooltip("끄면 조준한 곳으로, 켜면 나에게로 끌어옵니다")]
         [SerializeField] private bool _aroundCaster;
 
         public override float Duration => _duration;
