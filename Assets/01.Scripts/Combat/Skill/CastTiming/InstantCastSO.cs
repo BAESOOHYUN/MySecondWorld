@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat
 {
-    [SkillPart("즉시 발동. 기다리지 않고 바로 효과를 적용한다 (근접 공격 등)")]
+    [SkillPart("기다리지 않고 바로 효과를 줍니다 (근접 공격)")]
     [CreateAssetMenu(fileName = "InstantCastSO", menuName = "Combat/Cast Timing/Instant")]
     public class InstantCastSO : CastTimingSO
     {

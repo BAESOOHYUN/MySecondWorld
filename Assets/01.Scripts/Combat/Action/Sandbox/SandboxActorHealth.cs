@@ -9,7 +9,7 @@ namespace MySecondWorld.Combat.Sandbox
     // 새 행동 실행기(ActionRunner)의 피격 반응만 시험할 수 있다. 죽으면 몇 초 뒤 제자리에서 다시 일어난다.
     public class SandboxActorHealth : NetworkActorHealth, AI.IServerHealthRestore, MySecondWorld.Foundation.IHealable
     {
-        [Tooltip("죽은 뒤 다시 일어나기까지(초)")]
+        [Tooltip("쓰러진 뒤 다시 일어날 때까지(초)")]
         [Min(0f)] [SerializeField] private float _reviveDelay = 3f;
 
         // [서버] 회복 효과를 받는다 (2026-12-12 R3)

@@ -9,26 +9,26 @@ namespace MySecondWorld.Combat
     [RequireComponent(typeof(ActionRunner))]
     public class ChargeFlashView : MonoBehaviour
     {
-        [Tooltip("원 재질. 비우면 기본 스프라이트 셰이더로 만든다")]
+        [Tooltip("원의 재질. 비워도 됩니다")]
         [SerializeField] private Material _material;
-        [Tooltip("단계별 색 (0번 = 1단). 단계가 더 많으면 마지막 색")]
+        [Tooltip("모으기 단계별 색. 첫 칸이 1단계입니다")]
         [SerializeField] private Color[] _stageColors = { new(1f, 0.9f, 0.3f, 0.9f), new(1f, 0.45f, 0.1f, 1f) };
 
-        [Header("단계 도달 번쩍임")]
+        [Header("한 단계 모였을 때 번쩍임")]
         [Tooltip("퍼지는 데 걸리는 시간(초)")]
         [Min(0.05f)] [SerializeField] private float _flashDuration = 0.3f;
-        [Tooltip("처음·마지막 반지름(m). 단계마다 마지막 반지름에 0.4m씩 더한다")]
+        [Tooltip("번쩍임이 처음 크기에서 마지막 크기까지 커집니다(m). 단계가 오를수록 더 커집니다")]
         [SerializeField] private float _startRadius = 0.3f;
         [SerializeField] private float _endRadius = 1.4f;
 
-        [Header("풀 게이지 파문")]
-        [Tooltip("파문 하나가 다음 파문을 내보내는 간격(초)")]
+        [Header("다 모였을 때 퍼지는 물결")]
+        [Tooltip("몇 초마다 물결이 하나씩 나올지")]
         [Min(0.1f)] [SerializeField] private float _rippleInterval = 0.35f;
-        [Tooltip("파문 하나가 퍼져 사라지는 시간(초). 간격보다 길면 여러 겹이 겹쳐 보인다")]
+        [Tooltip("물결 하나가 퍼졌다 사라지는 시간(초)")]
         [Min(0.1f)] [SerializeField] private float _rippleDuration = 0.8f;
-        [Tooltip("파문의 마지막 반지름(m)")]
+        [Tooltip("물결이 퍼지는 크기(m)")]
         [SerializeField] private float _rippleEndRadius = 2.2f;
-        [Tooltip("파문 진하기 (단계 색의 알파에 곱함)")]
+        [Tooltip("물결의 진하기")]
         [Range(0f, 1f)] [SerializeField] private float _rippleAlpha = 0.7f;
 
         private const int Segments = 40;

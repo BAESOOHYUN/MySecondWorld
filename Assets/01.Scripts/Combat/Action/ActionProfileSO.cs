@@ -21,15 +21,15 @@ namespace MySecondWorld.Combat
         {
             public SkillDefinition Skill;
             public ActionKind Kind;
-            [Tooltip("채우면 Skill 대신 이 콤보의 단계를 순서대로 쓴다 (2026-12-11 2단계). 같은 키를 이어 누르면 다음 단계")]
+            [Tooltip("여기에 콤보를 넣으면 'Skill' 칸 대신 씁니다. 같은 버튼을 이어서 누르면 다음 공격이 나갑니다")]
             public ComboDefinition Combo;
-            [Tooltip("이 행동 중에도 걸을 수 있다 (2026-12-11 결정 S2-20: 활 평타). 끄면 행동 중엔 멈춘다")]
+            [Tooltip("켜면 이 동작을 하면서 걸을 수 있습니다. 끄면 멈춰 섭니다")]
             public bool AllowMove;
-            [Tooltip("버튼을 누르고 있으면 계속 반복한다 (2026-12-11 결정 S2-18: 활 평타는 누르면 한 발, 누르고 있으면 연사)")]
+            [Tooltip("버튼을 누르고 있는 동안 계속 반복합니다")]
             public bool RepeatWhileHeld;
-            [Tooltip("채우면 누르고 있는 동안 힘을 모으고, 떼면 모은 단계의 스킬을 쓴다 (2026-12-11 결정 S2-22). 첫 단계 시간 전에 떼면 Skill. 시간은 짧은 것부터")]
+            [Tooltip("버튼을 누르고 있으면 힘을 모으고, 떼면 모은 만큼의 스킬을 씁니다. 아주 짧게 누르면 'Skill' 칸의 것을 씁니다. 시간은 짧은 것부터 적으세요")]
             public ChargeStage[] ChargeStages;
-            [Tooltip("모으는 동안 재생할 연출(자세 애니·이펙트). 길이는 상관없다 — 뗄 때까지 자세가 유지되게 애니메이터 쪽에서 멈춰 둔다")]
+            [Tooltip("힘을 모으는 동안 보여줄 자세와 이펙트입니다. 버튼을 뗄 때까지 유지됩니다")]
             public SkillDefinition ChargeHold;
 
             // 콤보인가 (단계가 하나라도 있어야 콤보로 본다)
@@ -66,46 +66,46 @@ namespace MySecondWorld.Combat
             public float ComboWindow => IsCombo ? Combo.ComboWindow : 0f;
         }
 
-        [Header("쓸 수 있는 행동 (배열 번호 = 네트워크로 보내는 번호)")]
-        [Tooltip("서버는 이 목록에 있는 행동만 실행한다. 클라가 목록 밖 번호를 보내면 거부")]
+        [Header("쓸 수 있는 행동 목록")]
+        [Tooltip("여기에 있는 행동만 쓸 수 있습니다. 순서를 바꾸면 번호를 쓰는 다른 설정도 함께 바꿔야 합니다")]
         [SerializeField] private Entry[] _actions = new Entry[0];
 
-        [Header("피격 반응 스킬 (비우면 반응 없이 행동만 끊김)")]
+        [Header("맞았을 때 할 동작 (비우면 동작 없이 하던 것만 끊깁니다)")]
         [SerializeField] private SkillDefinition _flinch;     // 흔들림: 하던 행동 위에 연출만 얹는다
         [SerializeField] private SkillDefinition _stagger;    // 비틀거림
         [SerializeField] private SkillDefinition _knockdown;  // 넘어짐 (일어날 때 무적 구간 클립을 넣는다)
 
-        [Header("버티는 힘 (초안 수치, 2026-12-11)")]
+        [Header("버티는 힘")]
         [Min(1f)] [SerializeField] private float _maxPoise = 100f;
-        [Tooltip("마지막으로 맞은 뒤 이 시간(초)이 지나면 회복을 시작")]
+        [Tooltip("마지막으로 맞은 뒤 이 시간이 지나면 다시 차오르기 시작합니다(초)")]
         [Min(0f)] [SerializeField] private float _poiseRegenDelay = 2f;
-        [Tooltip("초당 회복량")]
+        [Tooltip("1초에 차오르는 양")]
         [Min(0f)] [SerializeField] private float _poiseRegenPerSecond = 50f;
-        [Tooltip("비틀거림·넘어짐 반응이 끝난 뒤 이 시간(초) 동안은 흔들림까지만 받는다(무한 경직 차단)")]
+        [Tooltip("비틀거리거나 넘어진 뒤 이 시간 동안은 살짝 흔들리기만 합니다(초). 계속 넘어지기만 하는 일을 막습니다")]
         [Min(0f)] [SerializeField] private float _immunityAfterStagger = 1f;
 
-        [Header("입력·판정")]
-        [Tooltip("행동 중에 누른 버튼을 기억하는 시간(초)")]
+        [Header("버튼 입력과 조준")]
+        [Tooltip("동작 중에 미리 누른 버튼을 이 시간 동안 기억합니다(초)")]
         [Min(0f)] [SerializeField] private float _inputBuffer = 0.2f;
-        [Tooltip("서버가 클라 요청을 판단할 때 봐주는 시간(초). 클라가 서버보다 지연만큼 먼저 시작했기 때문")]
+        [Tooltip("온라인 지연을 감안해 서버가 눈감아 주는 시간(초)")]
         [Min(0f)] [SerializeField] private float _serverTolerance = 0.2f;
-        [Tooltip("스킬 대상 후보를 찾는 반경(m). 중심은 조준 지점")]
+        [Tooltip("조준한 곳에서 이 거리 안에 있는 대상을 찾습니다(m)")]
         [Min(0.1f)] [SerializeField] private float _castRadius = 3f;
-        [Tooltip("시전자와 조준 지점의 최대 거리(m). 넘으면 서버가 거부")]
+        [Tooltip("조준할 수 있는 가장 먼 거리(m). 이보다 멀면 쓸 수 없습니다")]
         [Min(0.1f)] [SerializeField] private float _maxAimReach = 12f;
-        [Tooltip("후보로 찾을 레이어 (플레이어 → Monster, 몬스터 → Player 등)")]
+        [Tooltip("누구를 적으로 볼지 (플레이어는 Monster, 몬스터는 Player)")]
         [SerializeField] private LayerMask _targetLayers;
 
-        [Header("타겟 선택 (2026-12-11 2단계, 결정 D7)")]
-        [Tooltip("고정한 타겟이 없을 때 자동으로 고를 범위(m). 근접은 짧게, 활은 길게 — 무기 = 평타 세트(D1)가 되면 무기 쪽으로 옮긴다")]
+        [Header("타겟 잡기")]
+        [Tooltip("타겟을 직접 고르지 않았을 때, 이 거리 안의 적을 알아서 잡습니다(m). 근접은 짧게, 활은 길게")]
         [Min(0.5f)] [SerializeField] private float _autoTargetRange = 6f;
-        [Tooltip("이미 잡은 타겟(고정·자동 모두)이 이보다 멀어지면 놓는다(m). 자동 선택 범위보다 넉넉히(경계에서 깜빡임 방지), 서버 최대 조준 거리(MaxAimReach) 이하로")]
+        [Tooltip("잡은 타겟이 이보다 멀어지면 놓습니다(m). 위의 값보다 넉넉하게, 'Max Aim Reach'보다는 작게 하세요")]
         [Min(1f)] [SerializeField] private float _lockBreakRange = 10f;
-        [Tooltip("공격력을 줄 곳(무기·스탯)이 없을 때 쓰는 값")]
+        [Tooltip("무기나 능력치가 없을 때 쓰는 공격력")]
         [Min(0f)] [SerializeField] private float _basePower = 10f;
 
-        [Header("전투 이동 (2026-12-12 4단계, 결정 D12)")]
-        [Tooltip("걸을 수 있는 행동(활 평타 등) 중에 걸으면 몸은 타겟을 보고 다리는 누른 방향으로 8방향 걷는다. 끄면 앞으로 걷는 동작 그대로 — 근접이 어색하면 이것만 끈다")]
+        [Header("싸우면서 걷기")]
+        [Tooltip("켜면 쏘면서 걸을 때 몸은 타겟을 보고, 다리는 누른 쪽으로 걷습니다. 근접에서 어색하면 끄세요")]
         [SerializeField] private bool _strafeWhileActing = true;
 
         public IReadOnlyList<Entry> Actions => _actions;

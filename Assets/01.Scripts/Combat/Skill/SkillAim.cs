@@ -5,10 +5,10 @@ namespace MySecondWorld.Combat
     // 스킬 조준 방식 (2026-12-11 전투 개편 3단계, 결정 D2·S3-1)
     public enum SkillAimShape
     {
-        [InspectorName("조준 없음 (자동)")] None,      // 조준 없음: 누르면 타겟에게 자동
-        [InspectorName("방향 (직선)")] Direction, // 방향: 시전자에서 사거리 끝까지 직선 (관통 화살·돌진)
-        [InspectorName("땅 위치 (원)")] Ground,    // 땅 위치: 사거리 안의 한 점에 원 (내려찍기·장판)
-        [InspectorName("부채꼴 (방향)")] Fan,      // 부채꼴: 방향처럼 사거리 끝까지, 표시만 부채꼴 (다발 사격, 2026-12-11 사용자 제안)
+        [InspectorName("조준 없이 바로")] None,      // 조준 없음: 누르면 타겟에게 자동
+        [InspectorName("방향 고르기")] Direction, // 방향: 시전자에서 사거리 끝까지 직선 (관통 화살·돌진)
+        [InspectorName("바닥 위치 고르기")] Ground,    // 땅 위치: 사거리 안의 한 점에 원 (내려찍기·장판)
+        [InspectorName("부채꼴 방향 고르기")] Fan,      // 부채꼴: 방향처럼 사거리 끝까지, 표시만 부채꼴 (다발 사격, 2026-12-11 사용자 제안)
     }
 
     // 조준 규칙 — PC 마우스·모바일 밀기·서버 검증이 같이 쓴다 (결정 S3-2·S3-3)

@@ -8,9 +8,9 @@ namespace MySecondWorld.Combat
     public class ComboDefinition : SlotSkill
     {
         [SerializeField] private SkillDefinition[] _steps;
-        [Tooltip("이전 단계가 끝난 뒤 이어 누를 수 있는 시간(초).")]
+        [Tooltip("앞 공격이 끝나고 이 시간 안에 다시 누르면 다음 공격이 나갑니다(초)")]
         [Min(0f)] [SerializeField] private float _comboWindow = 0.8f;
-        [Tooltip("단계 길이가 0에 가까운 스킬일 때 연타로 한꺼번에 나가는 걸 막는 최소 간격(초).")]
+        [Tooltip("버튼을 빠르게 눌러도 이 시간보다 빨리 이어지지는 않습니다(초)")]
         [Min(0f)] [SerializeField] private float _minStepInterval = 0.3f;
 
         public System.Collections.Generic.IReadOnlyList<SkillDefinition> Steps => _steps;

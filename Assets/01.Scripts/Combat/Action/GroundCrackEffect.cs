@@ -9,20 +9,20 @@ namespace MySecondWorld.Combat
     // 색은 기본 주황·금색 — 빨강은 적 예고 장판 전용 (2026-12-11 F1)
     public class GroundCrackEffect : MonoBehaviour
     {
-        [Tooltip("갈래 수. 1 = 앞쪽으로 한 줄")]
+        [Tooltip("갈라지는 줄의 수. 1이면 앞으로 한 줄")]
         [Min(1)] [SerializeField] private int _branches = 6;
-        [Tooltip("시작 지점: 가운데에서 몇 m (크기 1 기준)")]
+        [Tooltip("가운데에서 몇 m 떨어져 시작할지")]
         [Min(0f)] [SerializeField] private float _startForward = 0.4f;
-        [Tooltip("갈래 길이(m, 크기 1 기준)")]
+        [Tooltip("한 줄의 길이(m)")]
         [Min(0.5f)] [SerializeField] private float _length = 6f;
-        [Tooltip("끝까지 자라는 데 걸리는 시간(초)")]
+        [Tooltip("끝까지 갈라지는 시간(초)")]
         [Min(0.01f)] [SerializeField] private float _growTime = 0.3f;
-        [Tooltip("다 자란 뒤 흐려지며 사라지는 시간(초). VFX 클립의 수명은 자라는 시간 + 이것보다 길게")]
+        [Tooltip("다 갈라진 뒤 사라지는 시간(초). '이펙트' 클립의 '보이는 시간'은 갈라지는 시간과 이 시간을 더한 것보다 길게 하세요")]
         [Min(0f)] [SerializeField] private float _fadeTime = 0.9f;
-        [Tooltip("좌우로 지그재그 꺾이는 폭(m, 크기 1 기준)")]
+        [Tooltip("지그재그로 꺾이는 정도(m)")]
         [Min(0f)] [SerializeField] private float _jitter = 0.25f;
         [SerializeField] private Color _color = new(1f, 0.62f, 0.12f, 1f);
-        [Tooltip("선 굵기(m, 크기 1 기준)")]
+        [Tooltip("선 굵기(m)")]
         [Min(0.01f)] [SerializeField] private float _width = 0.18f;
 
         private const int Points = 16;

@@ -10,13 +10,13 @@ namespace MySecondWorld.Combat.Player
     // 클라는 "몇 번 슬롯을 누를지"만 보내고, 스킬 내용·공격력·쿨다운은 전부 서버가 자기 데이터로 정한다.
     public class PlayerSkillSlots : NetworkBehaviour
     {
-        [Header("슬롯 (배열 순서 = 슬롯 번호. PC 숫자키 1~N)")]
+        [Header("스킬 칸 (위에서부터 숫자키 1, 2, 3…)")]
         [SerializeField] private SlotSkill[] _slots = new SlotSkill[4];
 
         [Header("판정")]
-        [Tooltip("슬롯 스킬이 대상 후보를 찾는 반경. 중심은 클라가 보낸 조준 지점(서버가 거리 검증).")]
+        [Tooltip("조준한 곳에서 이 거리 안에 있는 대상을 찾습니다")]
         [SerializeField] private float _castRadius = 3f;
-        [Tooltip("공격력 폴백용. 무기가 없을 때 쓴다.")]
+        [Tooltip("무기가 없을 때 쓰는 공격력")]
         [SerializeField] private PlayerCombatStatsSO _stats;
 
         private const float DefaultAimDistance = 2f; // 대상을 안 골랐을 때 캐릭터 앞 조준 거리

@@ -14,7 +14,7 @@ namespace MySecondWorld.Combat.Monster
         [SerializeField] private SkillDefinition _aoeSkill;
         [SerializeField] private GameObject _aoeSlamVfxPrefab;
 
-        [Header("페이즈 전환 연출 (Collapse -> Reassemble)")]
+        [Header("페이즈가 바뀔 때 (무너졌다가 다시 뭉침)")]
         [SerializeField] private float _collapseDuration = 1.5f;
         [SerializeField] private float _reassembleDuration = 1.5f;
 
@@ -22,7 +22,7 @@ namespace MySecondWorld.Combat.Monster
         [SerializeField] private float _idleBreakIntervalMin = 4f;
         [SerializeField] private float _idleBreakIntervalMax = 8f;
 
-        [Header("애니메이터 트리거 이름 (몬스터별 컨트롤러 파라미터명에 맞게 조정)")]
+        [Header("동작 이름 (몬스터의 애니메이터에 있는 이름과 같게)")]
         [SerializeField] private string[] _meleeAttackTriggers = { "Attack 1", "Attack 2", "Attack 3" };
         [SerializeField] private string _aoeSlamTrigger = "Attack 4";
         [SerializeField] private string _collapseTrigger = "Collapse";
@@ -36,7 +36,7 @@ namespace MySecondWorld.Combat.Monster
         [SerializeField] private float _locomotionIdleValue = 0f;
         [SerializeField] private float _locomotionMaxValue = 1f;
 
-        [Header("모션 잠금 시간 (재생 중 이동/판단 멈춤)")]
+        [Header("이 동작 중에는 안 움직이는 시간")]
         [SerializeField] private float _tauntDuration = 1.5f;
         [SerializeField] private float _meleeAttackDuration = 1f;
         [SerializeField] private float _aoeSlamDuration = 1.5f;

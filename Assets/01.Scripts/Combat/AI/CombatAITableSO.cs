@@ -14,17 +14,17 @@ namespace MySecondWorld.Combat.AI
         [Serializable]
         public class Row
         {
-            [Tooltip("ActionProfile의 행동 목록 번호")]
+            [Tooltip("행동 목록에서 몇 번째 행동인지 (0부터)")]
             [Min(0)] [SerializeField] private int _actionIndex;
-            [Tooltip("이 거리(m) 이상일 때만 쓴다")]
+            [Tooltip("타겟이 이보다 멀 때만 씁니다(m)")]
             [Min(0f)] [SerializeField] private float _minRange;
-            [Tooltip("이 거리(m) 이하일 때만 쓴다")]
+            [Tooltip("타겟이 이보다 가까울 때만 씁니다(m)")]
             [Min(0.1f)] [SerializeField] private float _maxRange = 2f;
-            [Tooltip("한 번 쓴 뒤 다시 쓰기까지(초). 행동 자체의 쿨타임과 별개인 AI 쪽 간격")]
+            [Tooltip("한 번 쓰고 다시 쓰기까지 기다리는 시간(초). 스킬 쿨타임과는 별개입니다")]
             [Min(0f)] [SerializeField] private float _cooldown = 1.5f;
-            [Tooltip("높을수록 먼저 고른다 (쓸 수 있을 때)")]
+            [Tooltip("숫자가 높을수록 먼저 씁니다")]
             [SerializeField] private int _priority;
-            [Tooltip("같은 우선순위끼리 무작위로 고를 때의 비중")]
+            [Tooltip("순위가 같을 때 뽑힐 확률의 비중")]
             [Min(0.01f)] [SerializeField] private float _weight = 1f;
 
             public int ActionIndex => _actionIndex;
@@ -38,34 +38,34 @@ namespace MySecondWorld.Combat.AI
             public bool InRange(float distance) => distance >= _minRange && distance <= _maxRange;
         }
 
-        [Header("감지·추격·복귀")]
-        [Tooltip("대기 중 이 거리(m) 안의 적을 알아챈다")]
+        [Header("알아채기·쫓아가기·돌아가기")]
+        [Tooltip("이 거리 안에 적이 오면 알아챕니다(m)")]
         [Min(0.5f)] [SerializeField] private float _detectRange = 8f;
-        [Tooltip("스폰 지점에서 이 거리(m) 넘게 끌려가면 제자리로 돌아간다 (S5-3)")]
+        [Tooltip("태어난 곳에서 이보다 멀어지면 돌아갑니다(m)")]
         [Min(1f)] [SerializeField] private float _leashRange = 15f;
-        [Tooltip("걷는 속도(m/s)")]
+        [Tooltip("걷는 빠르기(1초에 몇 m)")]
         [Min(0.1f)] [SerializeField] private float _moveSpeed = 3.5f;
-        [Tooltip("복귀할 때 속도 배율")]
+        [Tooltip("돌아갈 때의 빠르기 (몇 배)")]
         [Min(1f)] [SerializeField] private float _returnSpeedScale = 1.6f;
-        [Tooltip("타겟이 이 거리(m) 밖으로 벗어나면 놓친다")]
+        [Tooltip("타겟이 이보다 멀어지면 놓칩니다(m)")]
         [Min(1f)] [SerializeField] private float _loseRange = 14f;
 
-        [Header("전투")]
-        [Tooltip("공격 순번표(토큰)를 받아야 공격 (근접·원거리 몬스터 = 켬, 보스·컴패니언 = 끔. 2026-12-12부터 모든 몬스터가 같은 자리를 나눠 씀)")]
+        [Header("싸우는 방식")]
+        [Tooltip("켜면 차례를 기다렸다가 공격합니다. 일반 몬스터는 켜고, 보스와 동료는 끄세요")]
         [SerializeField] private bool _useAttackToken = true;
-        [Tooltip("순번을 기다리지 않고 자리 하나를 차지만 한다 (보스 = 켬). 그만큼 다른 몬스터가 덜 덤빈다")]
+        [Tooltip("켜면 차례를 안 기다리는 대신 자리를 차지해, 다른 몬스터가 덜 덤빕니다. 보스에게 켜세요")]
         [SerializeField] private bool _reserveAttackSeat;
-        [Tooltip("공격 하나가 끝난 뒤 다음 공격을 고르기까지 쉬는 시간(초)")]
+        [Tooltip("공격하고 나서 쉬는 시간(초)")]
         [Min(0f)] [SerializeField] private float _attackGap = 0.4f;
-        [Tooltip("타겟 쪽으로 몸을 돌리는 속도(도/초)")]
+        [Tooltip("몸을 돌리는 빠르기(1초에 몇 도)")]
         [Min(30f)] [SerializeField] private float _turnSpeed = 540f;
-        [Tooltip("순번표를 못 받았을 때 타겟 둘레를 맴도는 반지름(m) (2026-12-12 5단계)")]
+        [Tooltip("차례를 기다리며 타겟 주위를 도는 거리(m)")]
         [Min(1f)] [SerializeField] private float _waitRadius = 3.5f;
-        [Tooltip("맴도는 옆걸음 속도(m/s)")]
+        [Tooltip("주위를 도는 빠르기")]
         [Min(0.1f)] [SerializeField] private float _circleSpeed = 1.8f;
-        [Tooltip("대상이 이 거리(m)보다 가까우면 공격 사이사이 뒷걸음질로 거리를 벌린다. 0 = 안 함 (원거리 몬스터, 2026-12-12 5단계)")]
+        [Tooltip("타겟이 이보다 가까우면 뒷걸음질합니다(m). 0이면 안 합니다. 원거리 몬스터용")]
         [Min(0f)] [SerializeField] private float _keepAwayRange;
-        [Tooltip("뒷걸음 속도(m/s)")]
+        [Tooltip("뒷걸음질 빠르기")]
         [Min(0.1f)] [SerializeField] private float _backOffSpeed = 2.4f;
 
         [SerializeField] private List<Row> _rows = new();

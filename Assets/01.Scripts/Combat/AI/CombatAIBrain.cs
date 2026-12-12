@@ -27,11 +27,11 @@ namespace MySecondWorld.Combat.AI
         [System.Serializable]
         public class Phase
         {
-            [Tooltip("HP 비율(0~1)이 이 값 이하로 떨어지면 이 페이즈. 위에서부터 큰 값 → 작은 값 순서로")]
+            [Tooltip("체력이 이 비율 아래로 떨어지면 이 페이즈가 됩니다 (0.5 = 절반). 큰 값부터 적으세요")]
             [Range(0f, 1f)] [SerializeField] private float _hpBelow = 0.5f;
-            [Tooltip("이 페이즈에서 쓰는 표 (이동 속도·공격 간격도 표마다 다르게)")]
+            [Tooltip("이 페이즈에서 쓰는 행동 방식")]
             [SerializeField] private CombatAITableSO _table;
-            [Tooltip("들어설 때 하던 행동을 끊고 바로 쓸 행동 번호 (-1 = 없음). 예: 무적 포효")]
+            [Tooltip("페이즈가 바뀌는 순간 바로 쓸 행동 번호 (-1이면 없음). 예: 포효")]
             [SerializeField] private int _enterActionIndex = -1;
 
             public float HpBelow => _hpBelow;
@@ -39,27 +39,27 @@ namespace MySecondWorld.Combat.AI
             public int EnterActionIndex => _enterActionIndex;
         }
 
-        [Tooltip("기본 표 (보스면 첫 페이즈)")]
+        [Tooltip("기본 행동 방식 (보스는 1페이즈)")]
         [SerializeField] private CombatAITableSO _table;
-        [Tooltip("보스 페이즈. 비워 두면 일반 몬스터")]
+        [Tooltip("보스의 페이즈. 비우면 일반 몬스터")]
         [SerializeField] private System.Collections.Generic.List<Phase> _phases = new();
-        [Tooltip("대기 중 주변을 살피는 간격(초)")]
+        [Tooltip("몇 초마다 주위를 살필지")]
         [Min(0.05f)] [SerializeField] private float _thinkInterval = 0.2f;
-        [Tooltip("상태가 바뀔 때마다 콘솔에 남긴다 (시험용)")]
+        [Tooltip("켜면 행동이 바뀔 때마다 콘솔에 적습니다 (시험용)")]
         [SerializeField] private bool _logTransitions;
 
-        [Header("컴패니언 — 주인 따라다니기 (끄면 일반 몬스터)")]
-        [Tooltip("켜면 '제자리' 대신 주인 곁이 기준: 평소엔 따라다니고, 주인 곁의 적을 돕고, 멀어지면 합류한다")]
+        [Header("동료 — 주인 따라다니기 (끄면 일반 몬스터)")]
+        [Tooltip("켜면 주인을 따라다니며 주인 곁의 적과 싸웁니다")]
         [SerializeField] private bool _followOwner;
-        [Tooltip("주인과 이 거리(m) 안이면 멈춰 서 있다")]
+        [Tooltip("주인과 이만큼 가까우면 멈춥니다(m)")]
         [Min(1f)] [SerializeField] private float _followDistance = 3.5f;
-        [Tooltip("주인과 이 거리(m)보다 멀면 달려서 따라붙는다")]
+        [Tooltip("주인과 이보다 멀어지면 달려갑니다(m)")]
         [Min(2f)] [SerializeField] private float _catchUpDistance = 8f;
-        [Tooltip("주인과 이 거리(m)보다 멀면 순간이동으로 곁에 붙는다")]
+        [Tooltip("주인과 이보다 멀어지면 순간이동합니다(m)")]
         [Min(5f)] [SerializeField] private float _warpDistance = 25f;
-        [Tooltip("죽었다 살아날 때 주인과 이 거리(m) 안이면 그 자리에서, 멀면 주인 곁에서 살아난다")]
+        [Tooltip("되살아날 때 주인이 이 거리 안이면 그 자리에서, 멀면 주인 곁에서 일어납니다(m)")]
         [Min(0f)] [SerializeField] private float _reviveInPlaceRange = 12f;
-        [Tooltip("주인을 때린 적·주인이 때린 적을 이 시간(초) 안에는 '주인의 적'으로 본다")]
+        [Tooltip("주인과 싸운 적을 이 시간 동안 같이 노립니다(초)")]
         [Min(0.5f)] [SerializeField] private float _assistWindow = 4f;
 
         // [서버] 모든 AI 멈춤 (시험 씬 P키)

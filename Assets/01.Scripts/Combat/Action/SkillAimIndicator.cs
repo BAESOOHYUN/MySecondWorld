@@ -8,11 +8,11 @@ namespace MySecondWorld.Combat
     // 입력(PC 시험 씬 SandboxCombatInput, 나중엔 모바일 밀기 버튼)이 Show/Hide를 부른다.
     public class SkillAimIndicator : MonoBehaviour
     {
-        [Tooltip("선 재질. 비우면 기본 스프라이트 셰이더")]
+        [Tooltip("조준선의 재질. 비워도 됩니다")]
         [SerializeField] private Material _material;
         [SerializeField] private Color _rangeColor = new(1f, 1f, 1f, 0.25f);
         [SerializeField] private Color _shapeColor = new(0.35f, 0.8f, 1f, 0.9f);
-        [Tooltip("쿨타임 중 조준 색 (2026-12-11 결정 S3-16)")]
+        [Tooltip("쿨타임일 때의 조준선 색")]
         [SerializeField] private Color _coolingColor = new(0.6f, 0.6f, 0.6f, 0.7f);
 
         private Transform _root;

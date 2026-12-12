@@ -26,24 +26,24 @@ namespace MySecondWorld.Combat.Monster
     // 방 생성/소멸 시점은 GameNetworkManager가 IRoomWaveSpawner를 통해 알려준다.
     public class MonsterWaveSpawner : MonoBehaviour, IRoomWaveSpawner
     {
-        [Header("스폰 모드 설정")]
+        [Header("몬스터가 나오는 방식")]
         [SerializeField] private SpawnMode _spawnMode = SpawnMode.FieldIndividual;
         [SerializeField] private MonsterWaveDefinitionSO _waveDefinition;
-        [Header("스폰 영역 설정 (마비노기 스타일)")]
-        [Tooltip("스폰 중심 지점들 (비워두면 이 스포너 자신의 위치가 중심이 됨)")]
+        [Header("몬스터가 나오는 곳")]
+        [Tooltip("몬스터가 나올 지점. 비우면 이 오브젝트의 자리")]
         [SerializeField] private Transform[] _spawnPoints; // 한 웨이브의 몬스터 수만큼 순환 사용
-        [Tooltip("스폰 중심점 기준 몬스터가 흩어져서 생성될 반경 (m)")]
+        [Tooltip("지점에서 이 거리 안에 흩어져 나옵니다(m)")]
         [SerializeField] private float _spawnRadius = 5f;
-        [Header("공통 설정")]
-        [Tooltip("서버 시작 시 자동 스폰 여부 (필드는 true, 던전은 반드시 false — 방 배정 시점에 시작한다)")]
+        [Header("공통")]
+        [Tooltip("게임이 시작되면 바로 내보냅니다. 필드는 켜고, 던전은 꼭 끄세요")]
         [SerializeField] private bool _autoStartOnServer = true;
-        [Header("필드 모드(FieldIndividual) 설정")]
-        [Tooltip("몬스터 사망 후 개별 리스폰까지의 대기 시간(초)")]
+        [Header("필드 방식 (한 마리씩 다시 나옴)")]
+        [Tooltip("죽은 몬스터가 다시 나올 때까지(초)")]
         [SerializeField] private float _individualRespawnDelay = 5f;
-        [Header("던전 모드(DungeonWave) 설정")]
-        [Tooltip("던전 모든 웨이브 클리어 시 처음부터 무한 반복할지 여부")]
+        [Header("던전 방식 (무리가 차례로 나옴)")]
+        [Tooltip("마지막 무리까지 잡으면 처음부터 다시")]
         [SerializeField] private bool _loopDungeonWaves = false;
-        [Tooltip("웨이브 간 또는 던전 리셋 대기 시간(초)")]
+        [Tooltip("다음 무리가 나올 때까지(초)")]
         [SerializeField] private float _waveDelay = 3f;
 
         /// <summary>마지막 웨이브까지 클리어한 방의 matchId를 실어 발행한다.</summary>

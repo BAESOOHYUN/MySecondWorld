@@ -11,21 +11,17 @@ namespace MySecondWorld.Combat.Player
     // 장비 시각화가 SyncVar로 각 클라에서 각자 재현되는 것과 같은 구조다.
     public class ArrowNockPoint : MonoBehaviour, INockedProjectileSource
     {
-        [Tooltip("화살 프리팹의 소유자. 스탯 SO가 아니라 릴레이가 들고 있는 이유는 " +
-                 "클라이언트 사본이 스탯 SO를 거치지 않고 프리팹 authoring된 것만 갖기 때문이다.")]
+        [Tooltip("어떤 화살을 쏠지 정해 둔 곳입니다")]
         [SerializeField] private NetworkProjectileRelay _relay;
 
         [Header("손에 쥐는 자세")]
-        [Tooltip("시위를 당기는 손 본. 화살 피벗(깃)이 이 본의 원점에 정확히 놓인다. " +
-                 "활을 쥐는 왼손이 아니라 화살을 잡아당기는 오른손이다.")]
+        [Tooltip("시위를 당기는 오른손 뼈를 넣으세요. 화살 깃이 이 자리에 놓입니다")]
         [SerializeField] private Transform _handSocket;
 
-        [Tooltip("손 본 원점 기준 위치 보정. 본의 원점과 실제로 손가락이 쥐는 지점이 다를 때 쓴다.")]
+        [Tooltip("화살이 손가락에서 어긋나 보이면 위치를 옮기세요")]
         [SerializeField] private Vector3 _nockPositionOffset;
 
-        [Tooltip("손에 쥔 화살의 각도 보정. 비행 방향과는 무관하다 — " +
-                 "발사 순간 LookRotation이 회전을 통째로 덮어쓰므로 이 값은 노킹 자세에만 영향을 준다.\n" +
-                 "※ Nock() 시점에 적용되므로, 플레이 중 값을 바꾸면 활을 벗었다 다시 껴야 반영된다.")]
+        [Tooltip("손에 든 화살의 각도만 바꿉니다. 날아가는 방향은 그대로입니다. 플레이 중에 바꿨다면 활을 뺐다가 다시 껴야 보입니다")]
         [SerializeField] private Vector3 _nockRotationOffset;
 
         // 활 장착/해제 신호를 받기 위한 무기 장착 인터페이스 (Awake에서 자동 캐싱)

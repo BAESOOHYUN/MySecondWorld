@@ -11,15 +11,15 @@ namespace MySecondWorld.Combat.Sandbox
     [RequireComponent(typeof(ActionRunner))]
     public class SandboxDummyAttacker : NetworkBehaviour, IAttackTokenHolder
     {
-        [Tooltip("공격 간격(초)")]
+        [Tooltip("몇 초마다 공격할지")]
         [Min(0.2f)] [SerializeField] private float _interval = 2.5f;
-        [Tooltip("이 거리(m) 안에 대상이 있을 때만 공격")]
+        [Tooltip("이 거리 안에 상대가 있을 때만 공격합니다(m)")]
         [Min(0.5f)] [SerializeField] private float _range = 3f;
-        [Tooltip("ActionProfile의 행동 목록 번호")]
+        [Tooltip("행동 목록에서 몇 번째 행동을 쓸지 (0부터)")]
         [Min(0)] [SerializeField] private int _actionIndex;
-        [Tooltip("강한 공격(예고 장판 있음)의 행동 목록 번호. -1이면 안 쓴다 (2026-12-11 3단계 예고 장판 시험)")]
+        [Tooltip("센 공격의 행동 번호. -1이면 안 씁니다")]
         [SerializeField] private int _heavyActionIndex = -1;
-        [Tooltip("몇 번째 공격마다 강한 공격을 쓸지 (2 = 약·강 번갈아)")]
+        [Tooltip("몇 번에 한 번 센 공격을 할지 (2면 번갈아)")]
         [Min(1)] [SerializeField] private int _heavyEvery = 2;
 
         // [서버] 시험 씬 전체 허수아비 공격 멈춤 (P키, 2026-12-11 F2: 내 스킬을 볼 때 허수아비 공격이 섞여 헷갈리지 않게)

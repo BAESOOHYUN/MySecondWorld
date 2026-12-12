@@ -14,17 +14,17 @@ namespace MySecondWorld.Combat
     [RequireComponent(typeof(ActionRunner))]
     public class CombatTargeting : NetworkBehaviour
     {
-        [Tooltip("바라보는 쪽 적에게 주는 가산점(m). 정면 적은 이만큼 가깝게, 뒤쪽 적은 이만큼 멀게 친다")]
+        [Tooltip("바라보는 쪽의 적을 먼저 잡게 합니다. 앞의 적은 이만큼 가깝게, 뒤의 적은 이만큼 멀게 칩니다(m)")]
         [Min(0f)] [SerializeField] private float _frontBonus = 2f;
-        [Tooltip("자동 선택을 다시 계산하는 간격(초)")]
+        [Tooltip("몇 초마다 타겟을 다시 고를지")]
         [Min(0f)] [SerializeField] private float _autoInterval = 0.1f;
-        [Tooltip("이미 자동으로 잡은 대상에게 주는 점수 이점(m). 비슷한 거리의 두 적 사이에서 왔다 갔다 하지 않게")]
+        [Tooltip("지금 잡은 적을 조금 더 붙들어 둡니다(m). 두 적 사이에서 왔다 갔다 하지 않게")]
         [Min(0f)] [SerializeField] private float _autoSwitchBias = 0.5f;
-        [Tooltip("발밑 원 재질. 비우면 기본 스프라이트 셰이더로 만든다")]
+        [Tooltip("타겟 발밑 원의 재질. 비워도 됩니다")]
         [SerializeField] private Material _ringMaterial;
         [SerializeField] private Color _autoColor = new(1f, 1f, 1f, 0.55f);
         [SerializeField] private Color _lockColor = new(1f, 0.35f, 0.2f, 0.95f);
-        [Tooltip("대상을 바꿨을 때 바뀌기 전 대상의 원이 흐려지며 남아 있는 시간(초). 0이면 바로 사라짐")]
+        [Tooltip("타겟을 바꾸면 이전 원이 흐려지며 남는 시간(초). 0이면 바로 사라집니다")]
         [Min(0f)] [SerializeField] private float _previousRingLinger = 0.4f;
 
         private ActionRunner _runner;

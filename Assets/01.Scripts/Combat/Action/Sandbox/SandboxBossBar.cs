@@ -13,13 +13,13 @@ namespace MySecondWorld.Combat.Sandbox
     public class SandboxBossBar : MonoBehaviour
     {
         [SerializeField] private string _displayName = "시험 보스";
-        [Tooltip("내 캐릭터가 이 거리(m) 안에 있을 때만 보인다")]
+        [Tooltip("내가 이 거리 안에 있을 때만 보입니다(m)")]
         [Min(1f)] [SerializeField] private float _showRange = 25f;
-        [Tooltip("페이즈마다 볼 것 (1페이즈부터 차례로)")]
+        [Tooltip("페이즈마다 보여줄 안내 글 (1페이즈부터)")]
         [TextArea] [SerializeField] private string[] _phaseHints =
         {
-            "평타 · 예고 장판(구르기로 피하기)",
-            "빨라짐 · 거리 벌리면 도미노 장판(옆으로 피하기)",
+            "기본 공격 · 바닥 표시가 뜨면 구르기로 피하세요",
+            "빨라짐 · 멀어지면 바닥이 차례로 터지니 옆으로 피하세요",
         };
 
         private const float BarWidth = 520f;

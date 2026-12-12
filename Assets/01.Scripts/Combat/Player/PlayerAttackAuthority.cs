@@ -17,12 +17,11 @@ namespace MySecondWorld.Combat.Player
 
         public SkillDefinition MeleeSkill => _meleeSkill;
 
-        [Tooltip("원거리 공격 스킬. 보통 Skill_RangedShoot (축1이 ProjectileCastSO).")]
+        [Tooltip("원거리 공격 스킬. 보통 Skill_RangedShoot")]
         [SerializeField] private SkillDefinition _rangedSkill;
 
         [Header("수치")]
-        [Tooltip("서버 판정용 수치. 클라가 보낸 값을 믿지 않으려면 서버가 직접 읽어야 한다.\n" +
-                 "PlayerAttackController와 같은 에셋을 써도 되지만, 일치해야 하는 제약은 없다.")]
+        [Tooltip("온라인에서 피해를 계산할 때 쓰는 값입니다. 보통 화면 쪽과 같은 것을 넣습니다")]
         [SerializeField] private PlayerCombatStatsSO _stats;
 
         // 캐싱

@@ -15,9 +15,9 @@ namespace MySecondWorld.Combat
 
     public enum JudgeCenter
     {
-        [InspectorName("나")] Caster,               // 이 순간 시전자 자리 (앞 거리만큼 몸 앞)
-        [InspectorName("조준점·맞은 점")] Point,      // 땅에 조준한 곳, 소환체 안에서는 맞은 자리
-        [InspectorName("조준 방향으로 앞")] AlongAim, // 시전자에서 조준 쪽으로 앞 거리만큼
+        [InspectorName("내 자리")] Caster,               // 이 순간 시전자 자리 (앞 거리만큼 몸 앞)
+        [InspectorName("조준한 곳·맞은 곳")] Point,      // 땅에 조준한 곳, 소환체 안에서는 맞은 자리
+        [InspectorName("조준한 쪽 앞")] AlongAim, // 시전자에서 조준 쪽으로 앞 거리만큼
     }
 
     public enum JudgeShape
@@ -29,25 +29,25 @@ namespace MySecondWorld.Combat
 
     public enum JudgeCount
     {
-        [InspectorName("전부")] All,
-        [InspectorName("1명 (고른 타겟 우선, 없으면 가까운 적·가장 다친 아군)")] One,
-        [InspectorName("고른 타겟·맞힌 적만")] DirectOnly,
+        [InspectorName("범위 안 모두")] All,
+        [InspectorName("한 명 (타겟 먼저)")] One,
+        [InspectorName("타겟만 (발사체는 맞은 적만)")] DirectOnly,
     }
 
     [Serializable]
     public class JudgeTarget
     {
-        [FieldLabel("편")] [SerializeField] private JudgeSide _side = JudgeSide.Enemy;
-        [FieldLabel("중심")] [SerializeField] private JudgeCenter _center = JudgeCenter.Caster;
-        [FieldLabel("앞 거리(m)")] [SerializeField] private float _forward;
-        [FieldLabel("모양")] [SerializeField] private JudgeShape _shape = JudgeShape.Circle;
-        [FieldLabel("조준 표시 크기 그대로")] [Tooltip("켜면 스킬의 조준 크기를 쓴다 → 보이는 표시 = 맞는 범위")]
+        [FieldLabel("누구 편")] [Tooltip("적에게 줄지, 아군(나 포함)에게 줄지, 나에게만 줄지")] [SerializeField] private JudgeSide _side = JudgeSide.Enemy;
+        [FieldLabel("범위의 가운데")] [Tooltip("원이나 부채꼴이 어디에서 시작하는지")] [SerializeField] private JudgeCenter _center = JudgeCenter.Caster;
+        [FieldLabel("앞으로 옮기기(m)")] [Tooltip("가운데를 이만큼 앞으로 옮깁니다. 음수면 뒤로 옮깁니다")] [SerializeField] private float _forward;
+        [FieldLabel("모양")] [Tooltip("원, 부채꼴, 직선 중에 고릅니다. 부채꼴과 직선은 바라보는 쪽으로 뻗습니다")] [SerializeField] private JudgeShape _shape = JudgeShape.Circle;
+        [FieldLabel("조준 표시 크기 그대로")] [Tooltip("켜면 조준할 때 바닥에 보이는 표시만큼 맞습니다")]
         [SerializeField] private bool _useAimSize;
         [FieldLabel("반지름·길이(m)")] [Min(0.1f)] [SerializeField] private float _radius = 2f;
         [FieldLabel("부채꼴 각도")] [Range(5f, 360f)] [SerializeField] private float _angle = 90f;
         [FieldLabel("직선 폭(m)")] [Min(0.1f)] [SerializeField] private float _width = 1.5f;
-        [FieldLabel("몇 명")] [SerializeField] private JudgeCount _count = JudgeCount.All;
-        [FieldLabel("이미 맞은 적 제외")] [Tooltip("이번 스킬에서 먼저 맞은 적은 다시 안 맞는다 (퍼지는 고리·줄지어 터지는 균열)")]
+        [FieldLabel("몇 명")] [Tooltip("'한 명'은 고른 타겟을 먼저, 없으면 가까운 적이나 가장 많이 다친 아군을 고릅니다")] [SerializeField] private JudgeCount _count = JudgeCount.All;
+        [FieldLabel("한 번 맞은 적은 빼기")] [Tooltip("이 스킬에 이미 맞은 적은 다시 맞지 않습니다. 퍼져 나가는 공격에 씁니다")]
         [SerializeField] private bool _excludeAlreadyHit;
 
         // 몸 크기를 못 잴 때 쓰는 값(m)

@@ -8,7 +8,7 @@ namespace MySecondWorld.Combat
     //
     // 이 대기가 곧 "닿을 때 데미지"의 구현이다. await가 끝나기 전에는
     // 축2·축3이 실행되지 않으므로 HP가 깎일 방법 자체가 없다.
-    [SkillPart("투사체를 날려 실제로 맞는 순간까지 기다린다. 맞은 대상 1명이 후보가 된다")]
+    [SkillPart("날아가서 실제로 맞는 순간에 효과를 줍니다")]
     [CreateAssetMenu(fileName = "ProjectileCastSO", menuName = "Combat/Cast Timing/Projectile")]
     public class ProjectileCastSO : CastTimingSO
     {

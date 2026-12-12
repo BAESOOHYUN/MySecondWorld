@@ -14,18 +14,17 @@ namespace MySecondWorld.Combat
         [SerializeField] private CastTimingSO _castTiming; // 축1
         [SerializeReference] private System.Collections.Generic.List<SkillClip> _timeline = new(); // 시퀀스: 스킬 안의 시간 배치
 
-        [Header("수치 (2026-12-11 2단계)")]
-        [Tooltip("피해 배율. 시전자 공격력에 곱한다 (행동 실행기로 쓸 때만). 모으기 단계별로 세게 할 때 쓴다")]
+        [Header("세기")]
+        [Tooltip("이 스킬의 모든 피해와 회복에 곱합니다. 2면 두 배입니다")]
         [Min(0f)] [SerializeField] private float _powerScale = 1f;
 
-        [Header("조준 (2026-12-11 3단계, 결정 S3-1·S3-2)")]
-        [Tooltip("조준 없음 = 누르면 타겟에게 자동. 방향 = 누른 채 방향을 정한다(직선). 땅 위치 = 누른 채 땅 위치를 정한다(원). 부채꼴 = 방향처럼 정하고 부채꼴로 보인다(다발 사격)")]
+        [Tooltip("'조준 없이 바로'는 버튼을 누르면 곧바로 타겟에게 씁니다. 나머지는 버튼을 누른 채 마우스로 고르고, 떼면 씁니다")]
         [SerializeField] private SkillAimShape _aimShape = SkillAimShape.None;
-        [Tooltip("조준할 수 있는 최대 거리(m). 더 멀리 가리키면 사거리 끝. 행동 목록의 최대 조준 거리(MaxAimReach)를 넘지 않게")]
+        [Tooltip("얼마나 멀리까지 조준할 수 있는지(m). 행동 목록의 'Max Aim Reach'보다 길게 하지 마세요")]
         [Min(0.5f)] [SerializeField] private float _aimRange = 8f;
-        [Tooltip("땅 위치: 판정·표시 원의 반지름(m) / 방향: 표시 직선의 반쪽 폭(m)")]
+        [Tooltip("바닥 위치: 원의 반지름 / 방향: 직선 폭의 절반(m)")]
         [Min(0.1f)] [SerializeField] private float _aimRadius = 2f;
-        [Tooltip("부채꼴 전용: 벌어지는 전체 각도(도). 화살을 좌우로 튼 각도(소환체의 좌우 각도)보다 조금 넓게")]
+        [Tooltip("부채꼴이 벌어지는 각도. 부채꼴일 때만 씁니다")]
         [Range(5f, 180f)] [SerializeField] private float _aimAngle = 30f;
 
         // 피해 배율 (행동 실행기가 서버 판정 컨텍스트의 공격력에 곱한다)

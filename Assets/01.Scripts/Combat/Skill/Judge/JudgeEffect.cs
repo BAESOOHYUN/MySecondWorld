@@ -32,7 +32,7 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeHeal : JudgeEffect
     {
-        [FieldLabel("회복 배율")] [Tooltip("시전자 공격력 × 스킬 피해 배율에 곱한 만큼 채운다")]
+        [FieldLabel("회복량(공격력의 몇 배)")] [Tooltip("1이면 내 공격력만큼 회복합니다. 스킬의 '위력'도 곱해집니다")]
         [Min(0f)] [SerializeField] private float _multiplier = 1f;
 
         // 살아 있고 회복을 받을 수 있는 몸만 채운다
@@ -47,8 +47,8 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeBuff : JudgeEffect
     {
-        [FieldLabel("능력치")] [SerializeField] private StatusStat _stat = StatusStat.Attack;
-        [FieldLabel("변화(%)")] [Tooltip("+는 올림, -는 내림. 받는 피해는 -가 방어 버프, +가 약화")]
+        [FieldLabel("무엇을 바꾸나")] [SerializeField] private StatusStat _stat = StatusStat.Attack;
+        [FieldLabel("몇 % 바꾸나")] [Tooltip("+는 올리고 -는 내립니다. '받는 피해'는 -가 좋은 효과, +가 나쁜 효과입니다")]
         [SerializeField] private float _percent = 30f;
         [FieldLabel("지속(초)")] [Min(0.1f)] [SerializeField] private float _duration = 8f;
 
@@ -64,11 +64,11 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeOverTime : JudgeEffect
     {
-        [FieldLabel("회복이면 켜기")] [Tooltip("끄면 지속 피해, 켜면 지속 회복")]
+        [FieldLabel("회복으로 쓰기")] [Tooltip("끄면 계속 피해를 주고, 켜면 계속 회복합니다")]
         [SerializeField] private bool _heal;
-        [FieldLabel("한 번의 배율")] [Tooltip("한 번에 시전자 공격력 × 스킬 피해 배율 × 이 값")]
+        [FieldLabel("한 번에(공격력의 몇 배)")] [Tooltip("한 번마다 내 공격력의 몇 배인지. 스킬의 '위력'도 곱해집니다")]
         [Min(0f)] [SerializeField] private float _multiplier = 0.2f;
-        [FieldLabel("간격(초)")] [Min(0.1f)] [SerializeField] private float _interval = 1f;
+        [FieldLabel("몇 초마다")] [Min(0.1f)] [SerializeField] private float _interval = 1f;
         [FieldLabel("지속(초)")] [Min(0.1f)] [SerializeField] private float _duration = 5f;
 
         public override void Apply(IDamageable target, SkillContext ctx, Vector3 center, float radius)
@@ -83,9 +83,9 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeDamage : JudgeEffect
     {
-        [FieldLabel("피해 배율")] [Tooltip("시전자 공격력 × 스킬 피해 배율에 곱한다")]
+        [FieldLabel("피해량(공격력의 몇 배)")] [Tooltip("1이면 내 공격력만큼입니다. 스킬의 '위력'도 곱해집니다")]
         [Min(0f)] [SerializeField] private float _multiplier = 1f;
-        [FieldLabel("멀수록 약하게")] [Tooltip("중심 100% → 영역 끝 0% (옛 '스플래시')")]
+        [FieldLabel("멀수록 약하게")] [Tooltip("켜면 가운데는 그대로, 끝으로 갈수록 약해져 맨 끝에서는 0이 됩니다")]
         [SerializeField] private bool _falloff;
 
         // 피해를 준다
@@ -106,8 +106,8 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeStagger : JudgeEffect
     {
-        [FieldLabel("피격 단계")] [SerializeField] private HitLevel _level = HitLevel.Flinch;
-        [FieldLabel("끊는 힘")] [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
+        [FieldLabel("맞는 반응")] [SerializeField] private HitLevel _level = HitLevel.Flinch;
+        [FieldLabel("버티는 힘 깎기")] [Tooltip("상대의 버티는 힘을 이만큼 깎습니다. 다 깎이면 한 단계 더 세게 휘청입니다")] [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
 
         public override int Order => 10;
 

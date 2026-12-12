@@ -48,8 +48,8 @@ namespace MySecondWorld.Combat.Companion
         #region Fields & Properties
         // 쓰는 모습
         [InspectorNote("이 컴포넌트는 프리팹에서 '꺼짐'이 정상입니다.\n" +
-               "서버: CompanionFactory가 Initialize(owner)로 켬\n" +
-               "클라 사본: Initialize가 호출되지 않아 꺼진 채 유지 (이동은 NetworkTransform)")]
+               "게임 중 동료를 소환하면 자동으로 켜집니다.\n" +
+               "다른 사람 화면에서는 꺼져 있고, 위치만 받아서 보여줍니다")]
         [SerializeField] private CompanionStatsSO _stats;
         [SerializeField] private SphereCollider _detectionTrigger;
         [SerializeField] private Animator _animator;

@@ -20,15 +20,15 @@ namespace MySecondWorld.Combat.Sandbox
     {
         [SerializeField] private float _moveSpeed = 4f;
         [SerializeField] private float _turnSpeed = 720f;
-        [Tooltip("걸을 수 있는 행동(활 평타) 중의 이동 속도 배율")]
+        [Tooltip("쏘면서 걸을 때의 걷는 빠르기 (1 = 평소)")]
         [Range(0f, 1f)] [SerializeField] private float _moveWhileActingScale = 0.6f;
 
-        [Header("무기 (Q로 순서대로 바꿈, 2026-12-11 시험 씬 전용)")]
-        [Tooltip("무기별 행동 목록. 0번이 처음 무기")]
+        [Header("무기 (Q로 바꿈)")]
+        [Tooltip("무기마다의 행동 목록. 첫 칸이 처음 든 무기")]
         [SerializeField] private ActionProfileSO[] _weaponProfiles = new ActionProfileSO[0];
-        [Tooltip("무기별 애니메이터 (같은 번호). 비우면 처음 애니메이터 그대로")]
+        [Tooltip("무기마다의 애니메이터 (위와 같은 순서). 비우면 처음 것 그대로")]
         [SerializeField] private RuntimeAnimatorController[] _weaponAnimators = new RuntimeAnimatorController[0];
-        [Tooltip("무기별 손에 드는 모델 (같은 번호). 적힌 모델을 모두 끈 뒤 지금 무기 것만 켠다. 비운 칸 = 아무것도 안 듦 (장신구 캐스터)")]
+        [Tooltip("무기마다 손에 드는 모델 (위와 같은 순서). 비우면 맨손입니다")]
         [SerializeField] private GameObject[] _weaponModels = new GameObject[0];
 
         [SyncVar(hook = nameof(OnWeaponChanged))] private int _weapon;

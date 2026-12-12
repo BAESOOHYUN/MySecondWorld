@@ -9,19 +9,19 @@ namespace MySecondWorld.Combat
     [RequireComponent(typeof(Animator))]
     public class UpperBodyAimCorrector : MonoBehaviour
     {
-        [Tooltip("조준 자세가 재생되는 레이어 번호 (PlayerAnimator는 1 = 상체)")]
+        [Tooltip("조준 동작이 나오는 애니메이터 레이어 번호 (보통 1 = 상체)")]
         [SerializeField] private int _layer = 1;
-        [Tooltip("이 태그 중 하나가 붙은 상태에서만 비튼다. 활 당기기·쏘기 = AimCorrect, 옛 조준 놓기(Aim_Release)는 본 게임이 쓰는 Attack 태그라 그대로 둔다")]
+        [Tooltip("이 태그가 붙은 동작을 할 때만 상체를 돌립니다 (활 당기기·쏘기)")]
         [SerializeField] private string[] _stateTags = { "AimCorrect", "Attack" };
-        [Tooltip("조준 팔의 어깨 쪽 뼈 (활은 왼팔)")]
+        [Tooltip("겨누는 팔의 어깨 뼈 (활은 왼팔)")]
         [SerializeField] private HumanBodyBones _aimFrom = HumanBodyBones.LeftUpperArm;
-        [Tooltip("조준 팔의 손 쪽 뼈")]
+        [Tooltip("겨누는 팔의 손 뼈")]
         [SerializeField] private HumanBodyBones _aimTo = HumanBodyBones.LeftHand;
-        [Tooltip("나눠서 비틀 뼈들 (아래부터). 한 뼈만 크게 꺾이지 않게 각도를 똑같이 나눈다. 리그에 없는 뼈는 건너뛴다")]
+        [Tooltip("상체를 돌릴 때 함께 돌릴 뼈 (아래부터). 나눠서 돌려야 자연스럽습니다")]
         [SerializeField] private HumanBodyBones[] _twistBones = { HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.UpperChest };
-        [Tooltip("비트는 최대 각도(°). 옆으로 걸을 때 골반이 60° 넘게 돌아가므로 넉넉히")]
+        [Tooltip("상체를 돌릴 수 있는 최대 각도")]
         [Range(0f, 120f)] [SerializeField] private float _maxAngle = 90f;
-        [Tooltip("켜지고 꺼지는 빠르기 (초당 가중치)")]
+        [Tooltip("돌렸다 돌아오는 빠르기")]
         [Min(0.1f)] [SerializeField] private float _blendSpeed = 8f;
 
         private const float MinArmLength = 0.25f; // 팔이 이보다 접혀 있으면 방향을 믿지 않는다(m)
