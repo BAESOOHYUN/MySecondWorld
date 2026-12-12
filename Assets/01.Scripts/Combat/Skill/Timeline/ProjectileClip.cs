@@ -47,6 +47,8 @@ namespace MySecondWorld.Combat
         [Min(0f)] [SerializeField] private float _scatter;
         [FieldLabel("빗나가도 터지기")] [Tooltip("켜면 아무도 못 맞혀도 땅이나 벽에 닿은 자리에서 '맞은 뒤에 할 일'을 합니다. 폭발 마법에 씁니다")]
         [SerializeField] private bool _explodeOnMiss;
+        [FieldLabel("조준한 곳까지 뚫고 가기")] [Tooltip("켜면 적에게 닿아도 멈추지 않고 조준한 곳까지 날아갑니다. '빗나가도 터지기'를 같이 켜면 그 자리에서 '맞은 뒤에 할 일'을 합니다. 지나가는 길의 피해는 '판정' 클립(직선)으로 줍니다")]
+        [SerializeField] private bool _flyThroughToAim;
         [FieldLabel("막는 레이어 (벽·바닥)")] [Tooltip("여기에 고른 것에 닿으면 막혀서 피해 없이 사라집니다. 안 고른 것은 뚫고 지나갑니다")]
         [SerializeField] private LayerMask _blockMask;
 
@@ -140,9 +142,25 @@ namespace MySecondWorld.Combat
                 request.MaxLifetime = Mathf.Max(0.1f, (arcDestination - origin).magnitude / _speed); // 그 순간 땅에 닿는다
                 request.HomingTarget = null;
             }
+            if (_flyThroughToAim) FlyThroughTo(ref request, ctx);
             var projectile = ProjectileLauncher.Launch(request, ctx.Caster.scene);
             if (ctx.IsJudge && projectile != null && _onHit.Count > 0)
                 RunOnHitWhenResolved(projectile, ctx, ctx.Power, _bounceCount, new HashSet<IDamageable>()).Forget();
+        }
+
+        // 뚫고 가기: 아무것도 맞히지 않고 조준한 곳까지만 똑바로 날아간다 (도착하면 '빗나가도 터지기'가 그 자리에서 터뜨린다)
+        private static void FlyThroughTo(ref ProjectileRequest request, SkillContext ctx)
+        {
+            var caster = ctx.Caster.transform;
+            var point = ctx.Epicenter ?? (ctx.Target != null ? ctx.Target.position : caster.position + caster.forward * 10f);
+            point.y = request.Origin.y;
+            var travel = point - request.Origin;
+            if (travel.sqrMagnitude < 0.0001f) travel = caster.forward;
+            request.Direction = travel.normalized;
+            request.MaxLifetime = Mathf.Max(0.05f, travel.magnitude / request.Speed);
+            request.HitMask = 0;
+            request.HomingTarget = null;
+            request.StopAtHomingTarget = false;
         }
 
         // [각 화면] 서버가 알려 준 튕김을 보여주기만 한다 (호스트는 서버 화살이 이미 보여서 건너뛴다)

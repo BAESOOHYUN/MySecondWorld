@@ -43,6 +43,7 @@ namespace MySecondWorld.Combat
         private System.Action<Vector3> _onResolved; // ProjectileRequest의 OnResolved 콜백을 부름
         private GameObject _owner;                  // 쏜 주체 — 방(match) 판정용. null이면 판정 생략
         private UniTaskCompletionSource<IDamageable> _completionSource;
+        private TrailRenderer[] _trails;            // 꼬리가 있는 투사체: 풀에서 다시 쓸 때 지난 꼬리를 지운다
 
         // 권위 모드일 때 명중/소멸을 기다리는 채널.
         // Launch 전에 읽으면 대기할 게 없으므로 즉시 완결된 태스크를 준다.
@@ -61,6 +62,7 @@ namespace MySecondWorld.Combat
         {
             // 프리팹 원본 스케일. 손 본에 붙일 때 부모 스케일을 상쇄하는 기준값이 된다.
             _originalLocalScale = transform.localScale;
+            _trails = GetComponentsInChildren<TrailRenderer>(true);
 
             if (_tip == null)
             {
@@ -191,6 +193,7 @@ namespace MySecondWorld.Combat
             t.SetParent(null); // 손에서 분리 — 이제부터 월드 기준 독립 비행
             t.SetPositionAndRotation(request.Origin, Quaternion.LookRotation(_direction));
             t.localScale = _originalLocalScale; // 부모가 없어졌으니 로컬 = 월드
+            foreach (var trail in _trails) trail.Clear(); // 지난번 위치에서 이어지는 줄이 생기지 않게
 
             // _isFlying = true를 맨 마지막에 두는 게 의도적이다.
             // 위 대입들 사이에 프레임이 끼어들 일은 없지만, "준비가 끝나기 전엔 절대 안 움직인다"를 코드 순서로 못 박아두면
