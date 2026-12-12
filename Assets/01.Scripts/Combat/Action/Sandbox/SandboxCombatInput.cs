@@ -10,7 +10,7 @@ namespace MySecondWorld.Combat.Sandbox
     //   Z      행동 목록 0번 (평타) / X 1번 (강공격). 목록 칸 RepeatWhileHeld면 누르고 있는 동안 반복 (S2-18: 활 연사)
     //          목록 칸에 모으기 단계가 있으면 누르고 있는 동안 제자리에서 모으고, 떼면 모은 단계로 발동 (S2-22~25: X 차지)
     //   Q      무기 바꾸기 (검 ↔ 활): 행동 목록과 애니메이터를 통째로 바꾼다. 서버가 정하고 모두에게 동기화 (S2-21)
-    //   1~4    스킬 칸 = 행동 목록 3~6번 (0~2번은 Z·X·Shift). 조준 스킬(AimShape)은 누른 채 마우스로 조준하고 떼면 발동,
+    //   1~5    스킬 칸 = 행동 목록 3~7번 (0~2번은 Z·X·Shift). 조준 스킬(AimShape)은 누른 채 마우스로 조준하고 떼면 발동,
     //          0.2초 안에 톡 치면 타겟에게 자동, 조준 중 오른쪽 클릭 = 취소 (2026-12-11 결정 S3-1·S3-2)
     //   Shift  목록에서 첫 번째 '구르기(Dodge)' 행동 — 누르고 있는 이동 키 방향, 없으면 바라보는 앞쪽 (결정 S2-2: Space는 본 게임 점프)
     //   마우스 왼쪽 클릭  그 적으로 고정(다른 적 클릭 = 바꾸기, 고정한 적 다시 클릭 = 해제),  Tab  범위 안 적을 가까운 순으로 돌아가며 고정 (결정 D7)
@@ -169,7 +169,7 @@ namespace MySecondWorld.Combat.Sandbox
         // 숫자키·Z·X·Shift를 행동 번호로 바꿔 요청한다
         private void HandleActionKeys(Keyboard keyboard)
         {
-            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
+            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
             for (int i = 0; i < digits.Length; i++) _keys.Handle(SkillSlotStart + i, ButtonState.From(keyboard[digits[i]]));
             _keys.Handle(0, ButtonState.From(keyboard.zKey));
             _keys.Handle(1, ButtonState.From(keyboard.xKey));

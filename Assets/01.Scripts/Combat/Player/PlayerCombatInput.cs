@@ -15,12 +15,12 @@ namespace MySecondWorld.Combat.Player
 {
     // 본게임 플레이어의 새 전투 입력 (2026-12-13 본게임 교체 1단계).
     //   모든 화면: 손에 든 무기 종류에 맞춰 행동 목록(검·활·마법)을 바꾼다 (애니메이터는 NetworkWeaponEquip이 바꾼다)
-    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, ` 무기 바꾸기, 적 탭 = 타겟 고정.
+    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~5 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, ` 무기 바꾸기, 적 탭 = 타겟 고정.
     //            행동 중에는 이동을 멈추거나(활 평타는 천천히 걸으며) 타겟을 본다
     [RequireComponent(typeof(ActionRunner))]
     public class PlayerCombatInput : NetworkBehaviour, ICombatant
     {
-        public const int SlotCount = 4;       // 숫자키 1~4
+        public const int SlotCount = 5;       // 숫자키 1~5
         private const int BasicIndex = 0;     // 평타
         private const int HeavyIndex = 1;     // 강공
         private const int SkillStartIndex = 3; // 숫자키 1 = 행동 목록 3번
@@ -161,7 +161,7 @@ namespace MySecondWorld.Combat.Player
             if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
             if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
             _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
-            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
+            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
             for (int i = 0; i < SlotCount; i++) _keys.Handle(SkillStartIndex + i, ButtonState.From(keyboard[digits[i]]));
 
             if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
@@ -175,18 +175,18 @@ namespace MySecondWorld.Combat.Player
             else _inventoryActions?.UseHealItem();
         }
 
-        // 화면의 스킬 칸(0~3)을 눌렀다
+        // 화면의 스킬 칸(0~4)을 눌렀다
         public void CastSlot(int slot)
         {
             if (!isLocalPlayer || slot < 0 || slot >= SlotCount || IsBlocked) return;
             _keys.Tap(SkillStartIndex + slot);
         }
 
-        // 스킬 칸(0~3)에 지금 들어 있는 스킬. 비었으면 null
+        // 스킬 칸(0~4)에 지금 들어 있는 스킬. 비었으면 null
         public SlotSkill GetSlotSkill(int slot) =>
             _runner.Profile != null && _runner.Profile.TryGetAction(SkillStartIndex + slot, out var entry) ? entry.CooldownKey : null;
 
-        // 스킬 칸(0~3)의 남은 쿨타임(초)
+        // 스킬 칸(0~4)의 남은 쿨타임(초)
         public float GetSlotCooldown(int slot) => _runner.LocalCooldownRemaining(SkillStartIndex + slot);
 
         // [내 화면] 행동 중 이동 잠금·감속, 타겟 쪽 보기, 옆걸음 애니
