@@ -80,6 +80,15 @@ namespace MySecondWorld.Combat.Sandbox
         // [서버] 처음 무기를 입힌다
         public override void OnStartServer() => ApplyWeapon(_weapon);
 
+        // [내 화면] 내 캐릭터가 생기면 메인 카메라가 따라오게 한다 (시험 씬 전용, 2026-12-12)
+        public override void OnStartLocalPlayer()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            if (!cam.TryGetComponent(out SandboxCameraFollow follow)) follow = cam.gameObject.AddComponent<SandboxCameraFollow>();
+            follow.Follow(transform);
+        }
+
         // [각 화면] 들어올 때 지금 무기를 입힌다 (SyncVar 훅은 처음 값엔 안 불린다)
         public override void OnStartClient() => ApplyWeapon(_weapon);
 
