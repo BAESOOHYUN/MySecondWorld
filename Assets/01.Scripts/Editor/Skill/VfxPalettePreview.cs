@@ -56,6 +56,7 @@ namespace MySecondWorld.Combat.EditorTools
             if (_instance != null) Object.DestroyImmediate(_instance);
             _instance = Object.Instantiate(prefab);
             _pru.AddSingleGO(_instance);
+            SkillPreviewView.FixSeeds(_instance);
             _loop = LoopLength(_instance);
             _t = 0f;
             _title.text = $"{prefab.name}  ({_loop:0.0}초 반복 · 끌면 회전, 휠로 확대)";

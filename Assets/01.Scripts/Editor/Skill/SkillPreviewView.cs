@@ -756,11 +756,25 @@ namespace MySecondWorld.Combat.EditorTools
             {
                 instance = Object.Instantiate(prefab);
                 _pru.AddSingleGO(instance);
+                FixSeeds(instance);
                 _spawned[key] = instance;
             }
             instance.transform.SetPositionAndRotation(position, rotation);
             _aliveNow.Add(key);
             return instance;
+        }
+
+        // 입자의 무작위 값을 고정한다. 미리보기는 매 화면마다 처음부터 다시 돌려서, 고정하지 않으면
+        // 조각의 방향·크기가 매번 새로 뽑혀 돌이 미친 듯이 도는 것처럼 보인다
+        internal static void FixSeeds(GameObject instance)
+        {
+            var systems = instance.GetComponentsInChildren<ParticleSystem>(true);
+            for (int i = 0; i < systems.Length; i++)
+            {
+                systems[i].Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                systems[i].useAutoRandomSeed = false;
+                systems[i].randomSeed = (uint)(i + 1);
+            }
         }
 
         // 마법탄 꼬리처럼 '움직인 거리만큼' 입자를 뿜는 이펙트는 제자리에서 돌리면 아무것도 안 나온다.
