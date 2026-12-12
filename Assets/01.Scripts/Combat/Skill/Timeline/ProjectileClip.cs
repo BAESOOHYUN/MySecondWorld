@@ -307,6 +307,7 @@ namespace MySecondWorld.Combat
                 Target = target is Component c ? c.transform : null,
                 TargetLayers = ctx.TargetLayers,
                 IsJudge = true,
+                Skill = ctx.Skill,
             };
             hitCtx.SetEpicenter(hitPoint, _sweepRadius);
             // 연출(VFX·SFX)은 모든 화면에 맞은 자리를 알려 각자 재생 (판정 타임라인은 연출을 건너뛴다, F3)

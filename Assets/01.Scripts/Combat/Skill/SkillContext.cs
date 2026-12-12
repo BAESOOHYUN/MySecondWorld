@@ -52,6 +52,9 @@ namespace MySecondWorld.Combat
         public int Seed { get; set; }
 
 
+        // (2026-12-12) 지금 실행 중인 스킬. 판정 클립이 조준 표시 크기를 읽는다. 옛 호출부는 null
+        public SkillDefinition Skill { get; set; }
+
         public SkillContext(
             GameObject caster,
             IReadOnlyList<IDamageable> candidates,

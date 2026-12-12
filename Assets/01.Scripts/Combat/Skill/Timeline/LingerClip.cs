@@ -44,6 +44,7 @@ namespace MySecondWorld.Combat
                 TargetLayers = ctx.TargetLayers,
                 IsJudge = ctx.IsJudge,
                 Seed = ctx.Seed,
+                Skill = ctx.Skill,
             };
             if (ctx.Epicenter.HasValue) own.SetEpicenter(ctx.Epicenter.Value, ctx.SplashRadius);
             Run(own, ctx.IsJudge ? ClipFilter.GameplayOnly : ClipFilter.CosmeticOnly).Forget();

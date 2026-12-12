@@ -98,32 +98,8 @@ namespace MySecondWorld.Combat
                 if (!target.IsDead && target is Component c && c.TryGetComponent(out IHitReceiver receiver))
                     receiver.ReceiveHit(_hitLevel, _poiseDamage, ctx.Caster);
 
-                // 실제로 깎인 피해가 있으면 모든 화면에 타격감을 알린다 (무적이라 0이면 없음)
-                float dealt = health != null ? hpBefore - health.CurrentHP : 0f;
-                if (dealt > 0f && target is Component tc && tc.TryGetComponent(out IHitFeedbackReceiver feedback))
-                    feedback.ServerShowHit(BuildFeedback(ctx, tc.transform, dealt, target.IsDead ? HitLevel.None : feedback.LastHitResult));
+                HitFeedbackSender.Send(ctx, target, health, hpBefore, _feel);
             }
-        }
-
-        // 타격감 재료: 맞은 자리는 맞은 몸 가슴 높이에서 때린 쪽으로 살짝 당긴 곳
-        private Feel.HitFeedbackData BuildFeedback(SkillContext ctx, Transform victim, float dealt, HitLevel result)
-        {
-            var point = victim.position + Vector3.up * 1f;
-            if (ctx.Caster != null) point = Vector3.Lerp(point, ctx.Caster.transform.position + Vector3.up * 1f, 0.2f);
-            uint attackerId = ctx.Caster != null && ctx.Caster.TryGetComponent(out Mirror.NetworkIdentity id) ? id.netId : 0u;
-            return new Feel.HitFeedbackData
-            {
-                Damage = dealt,
-                Point = point,
-                Level = result,
-                AttackerNetId = attackerId,
-                Style = Feel.DamageNumberStyle.Normal, // 치명타·허약이 생기면 여기서 정한다
-                StopScale = _feel.HitStopScale,
-                ShakeScale = _feel.ShakeScale,
-                Flash = _feel.Flash,
-                Number = _feel.DamageNumber,
-                FxHash = _feel.FxHash,
-            };
         }
 
         // point 둘레 _hitRadius 안의 후보 중 이번 스킬 실행에서 아직 차례 판정에 안 맞은 대상만 (맞은 것으로 기록한다)

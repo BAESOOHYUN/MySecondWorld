@@ -249,6 +249,11 @@ namespace MySecondWorld.Combat.EditorTools
                 box.Add(BuildEffectClipEditor(element));
                 return box;
             }
+            if (clip is JudgeClip)
+            {
+                box.Add(BuildJudgeClipEditor(element));
+                return box;
+            }
             if (clip is ProjectileClip)
             {
                 box.Add(BuildProjectileClipEditor(element));
@@ -338,10 +343,16 @@ namespace MySecondWorld.Combat.EditorTools
                     _onChanged(_selected);
                 }) { text = "삭제" });
                 row.Add(top);
-                item.isExpanded = true;
-                var field = new PropertyField(item, "상세");
-                field.Bind(_so);
-                row.Add(field);
+                // 안쪽 타격 클립도 바깥과 같은 화면(축2·축3 슬롯에 끌어다 놓기)으로 (2026-12-12)
+                if (type == typeof(EffectClip)) row.Add(BuildEffectClipEditor(item));
+                else if (type == typeof(JudgeClip)) row.Add(BuildJudgeClipEditor(item));
+                else
+                {
+                    item.isExpanded = true;
+                    var field = new PropertyField(item, "상세");
+                    field.Bind(_so);
+                    row.Add(field);
+                }
                 root.Add(row);
             }
         }
@@ -369,6 +380,95 @@ namespace MySecondWorld.Combat.EditorTools
             menu.ShowAsContext();
         }
 
+        // 판정 클립 (2026-12-12 구조 개편 R1) — 언제(시작·반복) · 누구에게(중심·모양·크기·몇 명) · 무엇을(효과 목록).
+        // 지금 모양에 안 쓰는 칸은 숨긴다
+        private VisualElement BuildJudgeClipEditor(SerializedProperty element)
+        {
+            var root = new VisualElement();
+            void Field(SerializedProperty property, string label)
+            {
+                var field = new PropertyField(property, label);
+                field.Bind(_so);
+                root.Add(field);
+            }
+            void Title(string text) => root.Add(new Label(text) { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
+
+            Title("언제");
+            Field(element.FindPropertyRelative("_startTime"), "시작 시간(초)");
+            var repeat = element.FindPropertyRelative("_repeatCount");
+            Field(repeat, "반복 횟수");
+            if (repeat.intValue > 1) Field(element.FindPropertyRelative("_repeatInterval"), "반복 간격(초)");
+
+            Title("누구에게");
+            var target = element.FindPropertyRelative("_target");
+            SerializedProperty Of(string name) => target.FindPropertyRelative(name);
+            var shape = Of("_shape");
+            var useAim = Of("_useAimSize");
+            Field(Of("_center"), "중심");
+            Field(Of("_forward"), "앞 거리(m)");
+            Field(shape, "모양");
+            Field(useAim, "조준 표시 크기 그대로");
+            if (!useAim.boolValue)
+            {
+                var current = (JudgeShape)shape.enumValueIndex;
+                Field(Of("_radius"), current == JudgeShape.Line ? "길이(m)" : "반지름(m)");
+                if (current == JudgeShape.Fan) Field(Of("_angle"), "부채꼴 각도");
+                if (current == JudgeShape.Line) Field(Of("_width"), "직선 폭(m)");
+            }
+            Field(Of("_count"), "몇 명");
+            Field(Of("_excludeAlreadyHit"), "이미 맞은 적 제외");
+            // 칸의 보임이 달라지는 값이 바뀌면 다시 그린다
+            foreach (var property in new[] { repeat, shape, useAim })
+                root.TrackPropertyValue(property, _ => _onChanged(_selected));
+
+            Title("무엇을");
+            var effects = element.FindPropertyRelative("_effects");
+            for (int i = 0; i < effects.arraySize; i++)
+            {
+                int index = i;
+                var item = effects.GetArrayElementAtIndex(i);
+                var type = item.managedReferenceValue?.GetType();
+                var row = new VisualElement { style = { marginTop = 4, paddingLeft = 6, backgroundColor = new Color(1f, 1f, 1f, 0.04f) } };
+                var top = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
+                top.Add(new Label(type == typeof(JudgeDamage) ? "피해" : type == typeof(JudgeStagger) ? "경직" : type?.Name ?? "(비어 있음)"));
+                top.Add(new Button(() =>
+                {
+                    _so.Update();
+                    effects.DeleteArrayElementAtIndex(index);
+                    _so.ApplyModifiedProperties();
+                    _onChanged(_selected);
+                }) { text = "삭제" });
+                row.Add(top);
+                var child = item.Copy();
+                var end = item.GetEndProperty();
+                bool enter = true;
+                while (child.NextVisible(enter) && !SerializedProperty.EqualContents(child, end))
+                {
+                    enter = false;
+                    var field = new PropertyField(child.Copy());
+                    field.Bind(_so);
+                    row.Add(field);
+                }
+                root.Add(row);
+            }
+
+            var add = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
+            void AddButton<T>(string text) where T : JudgeEffect, new() => add.Add(new Button(() =>
+            {
+                _so.Update();
+                effects.arraySize++;
+                effects.GetArrayElementAtIndex(effects.arraySize - 1).managedReferenceValue = new T();
+                _so.ApplyModifiedProperties();
+                _onChanged(_selected);
+            }) { text = text });
+            AddButton<JudgeDamage>("+ 피해");
+            AddButton<JudgeStagger>("+ 경직");
+            root.Add(add);
+
+            Field(element.FindPropertyRelative("_feel"), "타격감");
+            return root;
+        }
+
         // 효과 클립 — 시작 시간 + 축2(타겟팅) 슬롯 + 축3(효과) 슬롯. 보관함 카드를 끌어다 놓는다.
         private VisualElement BuildEffectClipEditor(SerializedProperty element)
         {
@@ -382,7 +482,7 @@ namespace MySecondWorld.Combat.EditorTools
             // 판정 기준 — 마법은 조준 지점, 근접은 이 순간 시전자 몸 앞
             // 피격 반응 — 행동 실행기가 붙은 대상만 (2026-12-11 전투 개편 1단계)
             foreach (var (name, label) in new[] { ("_hitBasis", "판정 기준"), ("_hitForward", "앞 거리(m)"), ("_hitRadius", "판정 반경(m)"),
-                                                  ("_hitLevel", "피격 단계"), ("_poiseDamage", "끊는 힘") })
+                                                  ("_hitLevel", "피격 단계"), ("_poiseDamage", "끊는 힘"), ("_feel", "타격감") })
             {
                 var f = new PropertyField(element.FindPropertyRelative(name), label);
                 f.Bind(_so);

@@ -804,6 +804,7 @@ namespace MySecondWorld.Combat
                 Target = preferred,
                 TargetLayers = _profile.TargetLayers,
                 IsJudge = true,
+                Skill = skill,
             };
             ctx.SetEpicenter(aim, radius);
             return ctx; // TimeOffset 0: 새 스킬은 타임라인 시간이 그대로 실제 시간이다
