@@ -201,9 +201,6 @@ namespace MySecondWorld.Combat.Companion
 
         #region 사망
 
-        // Death 클립의 Animation Event 수신자. 할 일은 없지만, 없으면 "no receiver" 에러가 나서 남겨 둔다
-        public void OnDeathAnimationEnd() {}
-
         // [서버] HP 0: 길찾기·몸 콜라이더를 끄고 쓰러지는 모션을 튼다
         // (죽음 확정·사망 이펙트는 CompanionHealth.OnServerDied가 한다)
         private void HandleDied()

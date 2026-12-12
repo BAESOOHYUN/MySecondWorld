@@ -191,13 +191,6 @@ namespace MySecondWorld.Combat.Player
 
             if (_movement != null) _movement.MovementLocked = true; // 죽었을 때 내 이동 조작 락
 
-            // 조준 또는 공격 진행 중이었다면 강제 취소 (사망 모션 덮어쓰기 및 벌떡 일어남 방지)
-            if (TryGetComponent(out PlayerAttackController attackController))
-            {
-                attackController.CancelAimCharge();
-                attackController.AbortAttack();
-            }
-
             Visual.PlayDeathAnimation(); // 남은 피격 트리거를 끄고 사망 트리거 → 모든 화면에서 쓰러짐
         }
 

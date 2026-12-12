@@ -9,10 +9,10 @@ namespace MySecondWorld.Combat.Player
     // 이 컴포넌트는 모든 피어의 플레이어 사본에서 동작한다(로컬/원격 구분 없음) —
     // 남의 캐릭터도 내 화면에서 손에 화살을 들고 있어야 하기 때문.
     // 장비 시각화가 SyncVar로 각 클라에서 각자 재현되는 것과 같은 구조다.
-    public class ArrowNockPoint : MonoBehaviour, INockedProjectileSource
+    public class ArrowNockPoint : MonoBehaviour
     {
-        [Tooltip("어떤 화살을 쏠지 정해 둔 곳입니다")]
-        [SerializeField] private NetworkProjectileRelay _relay;
+        [Tooltip("활을 들면 손에 보일 화살을 넣으세요")]
+        [SerializeField] private GameObject _projectilePrefab;
 
         [Header("손에 쥐는 자세")]
         [Tooltip("시위를 당기는 오른손 뼈를 넣으세요. 화살 깃이 이 자리에 놓입니다")]
@@ -44,9 +44,9 @@ namespace MySecondWorld.Combat.Player
 
         private void OnEnable()
         {
-            if (_weaponEquip == null || _relay == null || _handSocket == null)
+            if (_weaponEquip == null || _projectilePrefab == null || _handSocket == null)
             {
-                Debug.LogError($"ArrowNockPoint 참조 누락(_weaponEquip / _relay / _handSocket) on {name}", this);
+                Debug.LogError($"ArrowNockPoint 참조 누락(_weaponEquip / _projectilePrefab / _handSocket) on {name}", this);
                 enabled = false;
                 return;
             }
@@ -79,37 +79,17 @@ namespace MySecondWorld.Combat.Player
         {
             if (_nocked != null) return; // 멱등성의 실체
 
-            var prefab = _relay.ProjectilePrefab;
-            if (prefab == null)
-            {
-                Debug.LogError($"ArrowNockPoint: 릴레이에 투사체 프리팹이 없다 on {name}", this);
-                return;
-            }
-
-            var instance = ProjectilePool.Rent(prefab, gameObject.scene);
+            var instance = ProjectilePool.Rent(_projectilePrefab, gameObject.scene);
             if (instance == null) return;
 
             if (!instance.TryGetComponent(out Projectile projectile))
             {
-                Debug.LogError($"ArrowNockPoint: {prefab.name}에 Projectile 컴포넌트가 없다", prefab);
+                Debug.LogError($"ArrowNockPoint: {_projectilePrefab.name}에 Projectile 컴포넌트가 없다", _projectilePrefab);
                 return;
             }
 
             projectile.Nock(_handSocket, _nockPositionOffset, Quaternion.Euler(_nockRotationOffset));
             _nocked = projectile;
-        }
-
-        // INockedProjectileSource — 발사 순간 ProjectileLauncher가 호출한다.
-        //
-        // ★ 여기서 재노킹하지 않는다. 이게 옛 TakeCurrentArrowVisual()과의 결정적 차이다.
-        //   그쪽은 화살을 넘겨준 바로 그 줄에서 새 화살을 손에 다시 붙였고,
-        //   그래서 같은 프레임에 "날아가는 화살 + 손의 새 화살"이 동시에 존재했다.
-        //   다음 화살은 다음 사격의 Draw 프레임에 Nock()이 붙인다.
-        Projectile INockedProjectileSource.TakeNocked()
-        {
-            var taken = _nocked;
-            _nocked = null;
-            return taken;
         }
 
         // 손에 든 화살을 치운다

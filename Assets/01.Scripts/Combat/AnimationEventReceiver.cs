@@ -22,18 +22,12 @@ namespace MySecondWorld.Combat
 
         #region Animation Event Handlers
 
-        // 근접 몬스터 이벤트 (MonsterHitbox 대응)
+        // 공격·활·슬램·사망 클립에 박힌 이벤트. 판정은 행동 실행기가 시간으로 하므로 여기서는 받기만 한다
         public void OnAttackHit() { }
-
-        // 원거리 몬스터 이벤트 (RangedMonsterHitbox 대응)
         public void OnAttackNock() { }
         public void OnAttackRelease() { }
         public void OnAttackShoot() { }
-
-        // 보스 광역 이벤트 (BossAoEHitbox 대응)
         public void OnSlamImpact() { }
-
-        // 사망 몬스터 이벤트 (클라이언트에서 has no receiver 방지용)
         public void OnDeathAnimationEnd() { }
 
         #endregion

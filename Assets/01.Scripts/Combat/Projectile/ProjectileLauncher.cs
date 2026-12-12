@@ -4,7 +4,6 @@ using UnityEngine.SceneManagement;
 
 namespace MySecondWorld.Combat
 {
-    // 이 파일이 "화살을 새로 창조하지 않는다"는 규칙이 사는 유일한 자리
     // "투사체 한 발 쏘기"의 단일 진입점. 플레이어·몬스터·(향후) Companion이 전부 여기로 모인다.
     public static class ProjectileLauncher
     {
@@ -24,15 +23,9 @@ namespace MySecondWorld.Combat
             return projectile;
         }
 
-        // ① 화살 확보 — 손에 노킹된 게 있으면 그걸 쓰고, 없을 때만 풀에서 새로 대여한다.
-        //    이 순서가 "발사 프레임에 새 화살을 만들지 않는다"의 전부다.
-        //    전용 서버처럼 손 화살이 아예 없는 환경에서는 자연히 풀 경로로 떨어진다.
+        // 화살 확보 — 풀에서 빌린다
         private static Projectile Acquire(in ProjectileRequest request, Scene scene)
         {
-            var nocked = request.NockSource?.TakeNocked();
-            if (nocked != null)
-                return nocked;
-
             var instance = ProjectilePool.Rent(request.Prefab, scene);
             if (instance == null)
                 return null;

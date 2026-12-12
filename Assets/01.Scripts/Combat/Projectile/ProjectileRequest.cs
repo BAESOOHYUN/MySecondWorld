@@ -9,7 +9,6 @@ namespace MySecondWorld.Combat
     public struct ProjectileRequest
     {
         public GameObject Prefab;                   // 어떤 투사체를 쓸지 (풀을 나누는 키이기도 하다)
-        public INockedProjectileSource NockSource;  // 손에 든 화살 공급자. 없으면 null → 풀에서 대여
         public Vector3 Origin;
         public Vector3 Direction;
         public float Speed;

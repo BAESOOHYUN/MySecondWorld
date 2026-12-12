@@ -160,7 +160,7 @@ namespace MySecondWorld.Combat
                 _originalLocalScale.z / parentScale.z);
         }
 
-        // request의 Prefab/NockSource는 "화살을 어디서 구할지"에 대한 정보라 여기선 쓰지 않는다.
+        // request의 Prefab은 "화살을 어디서 구할지"에 대한 정보라 여기선 쓰지 않는다.
         // 그건 ProjectileLauncher가 발사 전에 이미 해결하고 들어온다.
         public void Launch(in ProjectileRequest request, ProjectileMode mode)
         {
