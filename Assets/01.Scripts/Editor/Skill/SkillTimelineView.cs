@@ -514,6 +514,7 @@ namespace MySecondWorld.Combat.EditorTools
                     if (current == JudgeShape.Fan) Field(who, Of("_angle"), "부채꼴 각도");
                     if (current == JudgeShape.Line) Field(who, Of("_width"), "직선 폭(m)");
                 }
+                if ((JudgeShape)shape.enumValueIndex == JudgeShape.Line) Field(who, Of("_lengthToAim"), "길이를 조준한 곳까지");
                 Field(who, Of("_count"), "몇 명");
                 Field(who, Of("_excludeAlreadyHit"), "한 번 맞은 적은 빼기");
             }

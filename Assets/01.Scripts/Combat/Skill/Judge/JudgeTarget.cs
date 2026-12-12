@@ -44,6 +44,8 @@ namespace MySecondWorld.Combat
         [FieldLabel("조준 표시 크기 그대로")] [Tooltip("켜면 조준할 때 바닥에 보이는 표시만큼 맞습니다")]
         [SerializeField] private bool _useAimSize;
         [FieldLabel("반지름·길이(m)")] [Min(0.1f)] [SerializeField] private float _radius = 2f;
+        [FieldLabel("길이를 조준한 곳까지")] [Tooltip("직선 모양일 때 켜면, 위의 길이 대신 조준한 곳까지만 맞습니다. 방향도 조준한 쪽입니다")]
+        [SerializeField] private bool _lengthToAim;
         [FieldLabel("부채꼴 각도")] [Range(5f, 360f)] [SerializeField] private float _angle = 90f;
         [FieldLabel("직선 폭(m)")] [Min(0.1f)] [SerializeField] private float _width = 1.5f;
         [FieldLabel("몇 명")] [Tooltip("'한 명'은 고른 타겟을 먼저, 없으면 가까운 적이나 가장 많이 다친 아군을 고릅니다")] [SerializeField] private JudgeCount _count = JudgeCount.All;
@@ -82,6 +84,12 @@ namespace MySecondWorld.Combat
                 radius = _shape == JudgeShape.Circle ? skill.AimRadius : skill.AimRange;
                 angle = skill.AimAngle;
                 width = skill.AimRadius * 2f;
+            }
+            // 조준한 곳까지만 뻗는 직선 (뚫고 날아가는 화살, 앞으로 내려치는 빛)
+            if (_lengthToAim && _shape == JudgeShape.Line && toPoint.sqrMagnitude > 0.0001f)
+            {
+                direction = aim;
+                radius = toPoint.magnitude;
             }
         }
 
