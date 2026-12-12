@@ -31,7 +31,7 @@ namespace MySecondWorld.Combat.EditorTools
         private readonly Dictionary<string, GameObject> _spawned = new(); // 이번 시각에 살아 있는 VFX·소환체 (열쇠 = 어느 클립의 몇 번째)
         private readonly HashSet<string> _aliveNow = new();
         private readonly List<LineRenderer> _rings = new();
-        private readonly Dictionary<(Animator, string), (int layer, int hash)> _stateCache = new();
+        private readonly Dictionary<(Animator, string), (int layer, int hash, float offset)> _stateCache = new();
 
         private readonly IMGUIContainer _view;
         private readonly Slider _slider;
@@ -431,13 +431,13 @@ namespace MySecondWorld.Combat.EditorTools
         {
             animator.Rebind();
             if (trigger != null && FindState(animator, trigger, out var state))
-                animator.Play(state.hash, state.layer, 0f);
+                animator.Play(state.hash, state.layer, state.offset); // 게임처럼 전이가 정한 지점부터
             animator.Update(0f);
             if (elapsed > 0f) animator.Update(elapsed);
         }
 
         // trigger로 들어가는 애니메이터 상태(층·이름 해시)를 찾는다 (아무 상태에서·다른 상태에서 들어가는 전이 모두)
-        private bool FindState(Animator animator, string trigger, out (int layer, int hash) state)
+        private bool FindState(Animator animator, string trigger, out (int layer, int hash, float offset) state)
         {
             if (_stateCache.TryGetValue((animator, trigger), out state)) return state.hash != 0;
             state = default;
@@ -453,7 +453,7 @@ namespace MySecondWorld.Combat.EditorTools
                     foreach (var tr in transitions)
                     {
                         if (tr.destinationState == null || !tr.conditions.Any(c => c.parameter == trigger)) continue;
-                        state = (layer, tr.destinationState.nameHash);
+                        state = (layer, tr.destinationState.nameHash, tr is AnimatorStateTransition st ? st.offset : 0f);
                         break;
                     }
                 }
