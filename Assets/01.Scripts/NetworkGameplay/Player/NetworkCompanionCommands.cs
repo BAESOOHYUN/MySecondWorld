@@ -4,7 +4,7 @@ using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network.Player
 {
-    public class NetworkCompanionCommands : NetworkBehaviour, ICompanionOwner
+    public class NetworkCompanionCommands : NetworkBehaviour, ICompanionOwner, ICompanionPotionUser
     {
         private static GameNetworkManager Manager => (GameNetworkManager)NetworkManager.singleton;
 

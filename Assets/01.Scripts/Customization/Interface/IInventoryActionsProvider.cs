@@ -8,6 +8,9 @@ namespace MySecondWorld.Customization
         // slotIndex: 사용할 인벤토리 칸 번호
         void UseItem(int slotIndex);
      
+        // 가방의 첫 회복 아이템을 내가 먹는다 (HUD 포션 버튼·Q 키)
+        void UseHealItem();
+
         // slotIndex: 버릴 인벤토리 칸 번호
         void DiscardItem(int slotIndex);
 

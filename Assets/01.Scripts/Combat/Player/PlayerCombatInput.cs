@@ -2,6 +2,7 @@ using System;
 using Mirror;
 using Cysharp.Threading.Tasks;
 using MySecondWorld.Customization;
+using MySecondWorld.Foundation;
 using MySecondWorld.Inventory;
 using MySecondWorld.Interaction;
 using MySecondWorld.Move;
@@ -14,7 +15,7 @@ namespace MySecondWorld.Combat.Player
 {
     // 본게임 플레이어의 새 전투 입력 (2026-12-13 본게임 교체 1단계).
     //   모든 화면: 손에 든 무기 종류에 맞춰 행동 목록(검·활·마법)을 바꾼다 (애니메이터는 NetworkWeaponEquip이 바꾼다)
-    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, 적 탭 = 타겟 고정.
+    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, 적 탭 = 타겟 고정.
     //            행동 중에는 이동을 멈추거나(활 평타는 천천히 걸으며) 타겟을 본다
     [RequireComponent(typeof(ActionRunner))]
     public class PlayerCombatInput : NetworkBehaviour, ICombatant
@@ -66,6 +67,8 @@ namespace MySecondWorld.Combat.Player
         private CombatTargeting _targeting;
         private CombatKeyActions _keys;
         private IWeaponEquipActionsProvider _weaponEquip;
+        private IInventoryActionsProvider _inventoryActions;
+        private ICompanionPotionUser _companionPotion;
         private PlayerHealth _health;
         private ArrowNockPoint _nockPoint;
         private float _strafeUntil;
@@ -82,6 +85,8 @@ namespace MySecondWorld.Combat.Player
             _targeting = GetComponent<CombatTargeting>();
             _keys = new CombatKeyActions(_runner, _targeting, GetComponent<SkillAimIndicator>());
             _weaponEquip = GetComponent<IWeaponEquipActionsProvider>();
+            _inventoryActions = GetComponent<IInventoryActionsProvider>();
+            _companionPotion = GetComponent<ICompanionPotionUser>();
             _health = GetComponent<PlayerHealth>();
             _nockPoint = GetComponent<ArrowNockPoint>();
         }
@@ -153,12 +158,20 @@ namespace MySecondWorld.Combat.Player
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
+            if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
             _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
             Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
             for (int i = 0; i < SlotCount; i++) _keys.Handle(SkillStartIndex + i, ButtonState.From(keyboard[digits[i]]));
 
             if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
                 _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
+        }
+
+        // Q: 내가 회복 포션을 마신다. Ctrl+Q: 컴패니언에게 먹인다. 체력이 가득하면 서버가 쓰지 않는다
+        private void DrinkPotion(bool forCompanion)
+        {
+            if (forCompanion) _companionPotion?.RequestUsePotion();
+            else _inventoryActions?.UseHealItem();
         }
 
         // 화면의 스킬 칸(0~3)을 눌렀다
