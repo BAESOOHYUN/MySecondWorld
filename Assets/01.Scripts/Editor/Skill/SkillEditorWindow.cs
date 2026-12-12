@@ -29,7 +29,7 @@ namespace MySecondWorld.Combat.EditorTools
         private ScrollView _palette;
         private ScrollView _detail;
         private SlotSkill _current;
-        private bool _paletteIsForCombo; // 보관함이 지금 어느 모드로 그려져 있나(콤보면 스킬 카드, 스킬이면 축1~3 부품)
+        private PaletteMode _paletteMode; // 보관함이 지금 어느 모드로 그려져 있나
         private int _selectedClip = -1; // 타임라인에서 선택한 클립 번호
 
         [MenuItem("Tools/Combat/Skill Editor")]
@@ -151,7 +151,7 @@ namespace MySecondWorld.Combat.EditorTools
             _skills.AddRange(FindAssets<SlotSkill>());
             _list.RefreshItems();
 
-            RefreshPalette(previous is ComboDefinition);
+            RefreshPalette(ModeOf(previous));
 
             if (previous != null && _skills.Contains(previous)) SelectSkill(previous);
             else ShowDetail(null);
@@ -203,13 +203,35 @@ namespace MySecondWorld.Combat.EditorTools
 
         // ── 가운데: 부품 보관함 ──────────────────────────────────
 
-        // 스킬을 편집 중이면 축1~3 부품, 콤보를 편집 중이면 단계로 넣을 스킬 카드를 보여 준다.
-        private void RefreshPalette(bool forCombo)
+        // 콤보 = 스킬 카드 / 새 구조 스킬 = 대상·효과 카드 / 옛 부품을 쓰는 스킬 = 축1~3 부품
+        private enum PaletteMode { Judge, Old, Combo }
+
+        private static PaletteMode ModeOf(SlotSkill entry) => entry switch
         {
-            _paletteIsForCombo = forCombo;
+            ComboDefinition => PaletteMode.Combo,
+            SkillDefinition skill when UsesOldParts(skill) => PaletteMode.Old,
+            _ => PaletteMode.Judge,
+        };
+
+        // 옛 구조를 쓰는 스킬인가: 축1 발동 타이밍이 있거나, 타임라인(안쪽 목록 포함)에 옛 타격 클립이 있다.
+        // 본게임의 옛 스킬이 여기 해당한다 — 새 스킬에는 옛 칸·카드를 보이지 않는다
+        internal static bool UsesOldParts(SkillDefinition skill)
+        {
+            var timing = new SerializedObject(skill).FindProperty("_castTiming");
+            return timing.objectReferenceValue != null || HasOldClip(skill.Timeline);
+        }
+
+        private static bool HasOldClip(IEnumerable<SkillClip> clips) => clips.Any(clip =>
+            clip is EffectClip
+            || clip is ProjectileClip shot && HasOldClip(shot.OnHit)
+            || clip is LingerClip linger && HasOldClip(linger.Timeline));
+
+        private void RefreshPalette(PaletteMode mode)
+        {
+            _paletteMode = mode;
             _palette.Clear();
 
-            if (forCombo)
+            if (mode == PaletteMode.Combo)
             {
                 _palette.Add(Title("스킬 보관함", 14));
                 _palette.Add(Hint("스킬 카드를 오른쪽 '단계' 칸으로 끌어다 놓으세요."));
@@ -220,7 +242,7 @@ namespace MySecondWorld.Combat.EditorTools
 
             _palette.Add(Title("부품 보관함", 14));
 
-            // 탭: 축1~3 부품 / VFX / SFX
+            // 탭: 부품(대상·효과 카드 또는 옛 축1~3) / VFX / SFX
             var tabs = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
             tabs.Add(MakeTab("부품", PaletteTab.Parts));
             tabs.Add(MakeTab("VFX", PaletteTab.Vfx));
@@ -238,12 +260,34 @@ namespace MySecondWorld.Combat.EditorTools
                     _palette.Add(new AssetPaletteView(AssetPaletteView.Kind.Sfx));
                     break;
                 default:
-                    _palette.Add(Hint("카드를 오른쪽 슬롯으로 끌어다 놓으세요."));
-                    AddPaletteSection<CastTimingSO>("축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor);
-                    AddPaletteSection<TargetSelectorSO>("축2 · 타겟팅", "누구를 맞히나?", TargetColor);
-                    AddPaletteSection<SkillEffectSO>("축3 · 효과", "맞으면 무슨 일이 생기나?", EffectColor);
+                    if (mode == PaletteMode.Old)
+                    {
+                        _palette.Add(Hint("옛 구조 스킬입니다. 카드를 오른쪽 슬롯으로 끌어다 놓으세요."));
+                        AddPaletteSection<CastTimingSO>("축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor);
+                        AddPaletteSection<TargetSelectorSO>("축2 · 타겟팅", "누구를 맞히나?", TargetColor);
+                        AddPaletteSection<SkillEffectSO>("축3 · 효과", "맞으면 무슨 일이 생기나?", EffectColor);
+                    }
+                    else AddJudgeCards();
                     break;
             }
+        }
+
+        // 판정 클립의 '누구에게'·'무엇을' 상자에 끌어다 놓는 카드들
+        private void AddJudgeCards()
+        {
+            _palette.Add(Hint("타임라인의 '판정' 클립을 고르고, 카드를 색 상자로 끌어다 놓으세요."));
+            var who = Title("대상 · 누구에게", 13);
+            who.style.color = TargetColor;
+            who.style.marginTop = 12;
+            _palette.Add(who);
+            foreach (var card in JudgeCards.Targets)
+                _palette.Add(JudgeCards.BuildCard(card.Name, card.Description, TargetColor, card));
+            var what = Title("효과 · 무엇을", 13);
+            what.style.color = EffectColor;
+            what.style.marginTop = 12;
+            _palette.Add(what);
+            foreach (var card in JudgeCards.Effects)
+                _palette.Add(JudgeCards.BuildCard(card.Name, card.Description, EffectColor, card));
         }
 
         private enum PaletteTab { Parts, Vfx, Sfx }
@@ -251,7 +295,7 @@ namespace MySecondWorld.Combat.EditorTools
 
         private Button MakeTab(string text, PaletteTab tab)
         {
-            var button = new Button(() => { _paletteTab = tab; RefreshPalette(false); }) { text = text };
+            var button = new Button(() => { _paletteTab = tab; RefreshPalette(_paletteMode); }) { text = text };
             button.SetEnabled(_paletteTab != tab); // 지금 보는 탭은 눌러도 소용없으니 비활성
             return button;
         }
@@ -353,9 +397,9 @@ namespace MySecondWorld.Combat.EditorTools
             _current = entry;
             _detail.Clear();
 
-            // 스킬 ↔ 콤보를 오갈 때만 보관함을 다시 그린다.
-            bool forCombo = entry is ComboDefinition;
-            if (forCombo != _paletteIsForCombo) RefreshPalette(forCombo);
+            // 콤보 ↔ 새 구조 ↔ 옛 구조를 오갈 때만 보관함을 다시 그린다.
+            var mode = ModeOf(entry);
+            if (mode != _paletteMode || _palette.childCount == 0) RefreshPalette(mode);
 
             if (entry == null)
             {
@@ -378,8 +422,9 @@ namespace MySecondWorld.Combat.EditorTools
             // 수치·조준 (2026-12-11 2·3단계에 스킬에 추가된 칸 — 툴에서도 보이게)
             AddLabeledFields(so, ("_powerScale", "피해 배율"), ("_aimShape", "조준 방식"), ("_aimRange", "조준 사거리(m)"), ("_aimRadius", "조준 크기(m)"), ("_aimAngle", "부채꼴 각도(도)"));
 
-            // 축2·축3은 타임라인의 효과 클립 안에서 고른다.
-            AddSingleSlot(so, "_castTiming", "축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor, typeof(CastTimingSO));
+            // 축1(발동 타이밍)은 옛 구조 스킬에만. 새 스킬은 '언제'가 타임라인의 시각이다
+            if (mode == PaletteMode.Old)
+                AddSingleSlot(so, "_castTiming", "축1 · 발동 타이밍", "언제 효과가 터지나?", CastColor, typeof(CastTimingSO));
 
             _detail.Add(new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip));
             _detail.Add(new SkillPreviewView((SkillDefinition)entry));

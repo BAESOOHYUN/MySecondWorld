@@ -71,12 +71,21 @@ namespace MySecondWorld.Combat.EditorTools
         private void ShowAddMenu()
         {
             var menu = new GenericMenu();
-            foreach (var type in TypeCache.GetTypesDerivedFrom<SkillClip>().Where(t => !t.IsAbstract).OrderBy(t => t.Name))
+            foreach (var type in AddableClips())
             {
                 var captured = type;
                 menu.AddItem(new GUIContent(MenuPathOf(type)), false, () => AddClip(captured));
             }
             menu.ShowAsContext();
+        }
+
+        // 추가 메뉴에 올릴 클립 종류. 옛 타격 클립은 옛 구조 스킬에서만
+        private IEnumerable<Type> AddableClips()
+        {
+            bool old = SkillEditorWindow.UsesOldParts(_skill);
+            return TypeCache.GetTypesDerivedFrom<SkillClip>()
+                .Where(t => !t.IsAbstract && (old || t != typeof(EffectClip)))
+                .OrderBy(t => t.Name);
         }
 
         private void AddClip(Type type)
@@ -296,7 +305,7 @@ namespace MySecondWorld.Combat.EditorTools
             root.TrackPropertyValue(launchProp, _ => _onChanged(_selected));
             if (fromSky)
             {
-                root.Add(new HelpBox("하늘에서 떨어뜨리기는 보여주기만 합니다. 피해는 같은 스킬 타임라인의 '타격' 클립(판정 기준 '폭심지 주변')을 간격을 두고 여러 개 놓아서 줍니다. 떨어지는 범위 = 스킬의 조준 크기.", HelpBoxMessageType.Info));
+                root.Add(new HelpBox("하늘에서 떨어뜨리기는 보여주기만 합니다. 피해는 같은 스킬 타임라인의 '판정' 클립(중심 '조준점·맞은 점')을 간격을 두고 여러 개 놓아서 줍니다. 떨어지는 범위 = 스킬의 조준 크기.", HelpBoxMessageType.Info));
                 return root;
             }
 
@@ -365,7 +374,7 @@ namespace MySecondWorld.Combat.EditorTools
         private void ShowAddOnHitMenu(SerializedProperty onHit)
         {
             var menu = new GenericMenu();
-            foreach (var type in TypeCache.GetTypesDerivedFrom<SkillClip>().Where(t => !t.IsAbstract).OrderBy(t => t.Name))
+            foreach (var type in AddableClips())
             {
                 var captured = type;
                 menu.AddItem(new GUIContent(MenuPathOf(type)), false, () =>
@@ -380,71 +389,89 @@ namespace MySecondWorld.Combat.EditorTools
             menu.ShowAsContext();
         }
 
-        // 판정 클립 (2026-12-12 구조 개편 R1) — 언제(시작·반복) · 누구에게(중심·모양·크기·몇 명) · 무엇을(효과 목록).
+        // 판정 클립 — 언제(시작·반복) · 누구에게(노란 상자) · 무엇을(빨간 상자). 보관함의 대상·효과 카드를 끌어다 놓는다.
         // 지금 모양에 안 쓰는 칸은 숨긴다
         private VisualElement BuildJudgeClipEditor(SerializedProperty element)
         {
             var root = new VisualElement();
-            void Field(SerializedProperty property, string label)
+            void Field(VisualElement parent, SerializedProperty property, string label)
             {
                 var field = new PropertyField(property, label);
                 field.Bind(_so);
-                root.Add(field);
+                parent.Add(field);
             }
-            void Title(string text) => root.Add(new Label(text) { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
 
-            Title("언제");
-            Field(element.FindPropertyRelative("_startTime"), "시작 시간(초)");
+            root.Add(new Label("언제") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
+            Field(root, element.FindPropertyRelative("_startTime"), "시작 시간(초)");
             var repeat = element.FindPropertyRelative("_repeatCount");
-            Field(repeat, "반복 횟수");
-            if (repeat.intValue > 1) Field(element.FindPropertyRelative("_repeatInterval"), "반복 간격(초)");
+            Field(root, repeat, "반복 횟수");
+            if (repeat.intValue > 1) Field(root, element.FindPropertyRelative("_repeatInterval"), "반복 간격(초)");
 
-            Title("누구에게");
             var target = element.FindPropertyRelative("_target");
             SerializedProperty Of(string name) => target.FindPropertyRelative(name);
             var shape = Of("_shape");
             var useAim = Of("_useAimSize");
             var side = Of("_side");
-            Field(side, "편");
+            var whoBox = JudgeCards.BuildBox<JudgeCards.TargetCard>("누구에게", "대상 카드를 끌어다 놓고, 숫자는 여기서 고치세요",
+                SkillEditorWindow.TargetColor, out var who, card =>
+                {
+                    _so.Update();
+                    JudgeCards.Write(target, card);
+                    _so.ApplyModifiedProperties();
+                    _onChanged(_selected);
+                });
+            Field(who, side, "편");
             if ((JudgeSide)side.enumValueIndex != JudgeSide.Self) // '나'는 영역을 쓰지 않는다
             {
-                Field(Of("_center"), "중심");
-                Field(Of("_forward"), "앞 거리(m)");
-                Field(shape, "모양");
-                Field(useAim, "조준 표시 크기 그대로");
+                Field(who, Of("_center"), "중심");
+                Field(who, Of("_forward"), "앞 거리(m)");
+                Field(who, shape, "모양");
+                Field(who, useAim, "조준 표시 크기 그대로");
                 if (!useAim.boolValue)
                 {
                     var current = (JudgeShape)shape.enumValueIndex;
-                    Field(Of("_radius"), current == JudgeShape.Line ? "길이(m)" : "반지름(m)");
-                    if (current == JudgeShape.Fan) Field(Of("_angle"), "부채꼴 각도");
-                    if (current == JudgeShape.Line) Field(Of("_width"), "직선 폭(m)");
+                    Field(who, Of("_radius"), current == JudgeShape.Line ? "길이(m)" : "반지름(m)");
+                    if (current == JudgeShape.Fan) Field(who, Of("_angle"), "부채꼴 각도");
+                    if (current == JudgeShape.Line) Field(who, Of("_width"), "직선 폭(m)");
                 }
-                Field(Of("_count"), "몇 명");
-                Field(Of("_excludeAlreadyHit"), "이미 맞은 대상 제외");
+                Field(who, Of("_count"), "몇 명");
+                Field(who, Of("_excludeAlreadyHit"), "이미 맞은 대상 제외");
             }
+            root.Add(whoBox);
             // 칸의 보임이 달라지는 값이 바뀌면 다시 그린다
             foreach (var property in new[] { repeat, side, shape, useAim })
                 root.TrackPropertyValue(property, _ => _onChanged(_selected));
 
-            Title("무엇을");
             var effects = element.FindPropertyRelative("_effects");
+            var whatBox = JudgeCards.BuildBox<JudgeCards.EffectCard>("무엇을", "효과 카드를 끌어다 놓으세요 (여러 개 가능)",
+                SkillEditorWindow.EffectColor, out var what, card =>
+                {
+                    _so.Update();
+                    effects.arraySize++;
+                    effects.GetArrayElementAtIndex(effects.arraySize - 1).managedReferenceValue = Activator.CreateInstance(card.Type);
+                    _so.ApplyModifiedProperties();
+                    _onChanged(_selected);
+                });
+            if (effects.arraySize == 0) what.Add(SkillEditorWindow.EmptyHint());
             for (int i = 0; i < effects.arraySize; i++)
             {
                 int index = i;
                 var item = effects.GetArrayElementAtIndex(i);
                 var type = item.managedReferenceValue?.GetType();
-                var row = new VisualElement { style = { marginTop = 4, paddingLeft = 6, backgroundColor = new Color(1f, 1f, 1f, 0.04f) } };
+                var row = new VisualElement
+                {
+                    style = { marginTop = 4, paddingLeft = 8, paddingBottom = 2, borderLeftWidth = 4,
+                              borderLeftColor = SkillEditorWindow.EffectColor, backgroundColor = SkillEditorWindow.PanelColor },
+                };
                 var top = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
-                top.Add(new Label(type == typeof(JudgeDamage) ? "피해" : type == typeof(JudgeStagger) ? "경직"
-                    : type == typeof(JudgeHeal) ? "회복" : type == typeof(JudgeBuff) ? "버프·디버프"
-                    : type == typeof(JudgeOverTime) ? "지속 피해·회복" : type?.Name ?? "(비어 있음)"));
+                top.Add(new Label(JudgeCards.NameOf(type)) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
                 top.Add(new Button(() =>
                 {
                     _so.Update();
                     effects.DeleteArrayElementAtIndex(index);
                     _so.ApplyModifiedProperties();
                     _onChanged(_selected);
-                }) { text = "삭제" });
+                }) { text = "✕" });
                 row.Add(top);
                 var child = item.Copy();
                 var end = item.GetEndProperty();
@@ -456,26 +483,11 @@ namespace MySecondWorld.Combat.EditorTools
                     field.Bind(_so);
                     row.Add(field);
                 }
-                root.Add(row);
+                what.Add(row);
             }
+            root.Add(whatBox);
 
-            var add = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 4 } };
-            void AddButton<T>(string text) where T : JudgeEffect, new() => add.Add(new Button(() =>
-            {
-                _so.Update();
-                effects.arraySize++;
-                effects.GetArrayElementAtIndex(effects.arraySize - 1).managedReferenceValue = new T();
-                _so.ApplyModifiedProperties();
-                _onChanged(_selected);
-            }) { text = text });
-            AddButton<JudgeDamage>("+ 피해");
-            AddButton<JudgeStagger>("+ 경직");
-            AddButton<JudgeHeal>("+ 회복");
-            AddButton<JudgeBuff>("+ 버프·디버프");
-            AddButton<JudgeOverTime>("+ 지속");
-            root.Add(add);
-
-            Field(element.FindPropertyRelative("_feel"), "타격감");
+            Field(root, element.FindPropertyRelative("_feel"), "타격감");
             return root;
         }
 

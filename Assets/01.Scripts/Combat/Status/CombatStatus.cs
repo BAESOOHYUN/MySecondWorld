@@ -69,6 +69,7 @@ namespace MySecondWorld.Combat
         // interval초마다 amount만큼 깎거나(heal=false) 채운다. 첫 번째는 interval초 뒤
         public void ApplyOverTime(string key, bool heal, float amount, float interval, float duration, GameObject source)
         {
+            interval = Mathf.Max(0.1f, interval); // CSV로 0이 들어와도 횟수가 폭주하지 않게
             int count = Mathf.Max(1, Mathf.FloorToInt(duration / interval + 0.001f));
             var found = _overs.Find(o => o.Key == key);
             if (found != null) { found.Left = count; return; } // 다음 차례는 그대로 (자꾸 걸어도 밀리지 않게)

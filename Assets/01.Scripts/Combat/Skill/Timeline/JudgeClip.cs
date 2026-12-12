@@ -20,6 +20,12 @@ namespace MySecondWorld.Combat
         [SerializeReference] private List<JudgeEffect> _effects = new();
         [SerializeField] private Feel.HitFeelOptions _feel = new();
 
+        // 툴·미리보기가 읽는 값
+        public JudgeTarget Target => _target;
+        public IReadOnlyList<JudgeEffect> Effects => _effects;
+        public int RepeatCount => Mathf.Max(1, _repeatCount);
+        public float RepeatInterval => _repeatInterval;
+
         // 반복하는 동안 행동이 이어진다
         public override float Duration => (Mathf.Max(1, _repeatCount) - 1) * _repeatInterval;
 

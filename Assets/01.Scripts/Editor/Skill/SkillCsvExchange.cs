@@ -70,6 +70,17 @@ namespace MySecondWorld.Combat.EditorTools
             new("warn", "예고시간", "_warnTime"),
             new("length", "예고길이", "_length"),
             new("angle", "예고각도", "_angle"),
+            // 판정 클립 (2026-12-12 구조 개편 R4). 효과는 클립 아래 '#2/0' 줄에 하나씩
+            new("repeat", "반복횟수", "_repeatCount"),
+            new("repeatInterval", "반복간격", "_repeatInterval"),
+            new("judgeForward", "판정_앞거리", "_target._forward"),
+            new("judgeRadius", "판정_반경·길이", "_target._radius"),
+            new("judgeAngle", "판정_부채꼴각도", "_target._angle"),
+            new("judgeWidth", "판정_직선폭", "_target._width"),
+            new("multiplier", "효과배율", "_multiplier"),
+            new("level", "효과_경직", "_level"),
+            new("percent", "버프_변화%", "_percent"),
+            new("interval", "지속_간격", "_interval"),
         };
 
         private static readonly Column[] CharacterColumns =
@@ -219,7 +230,8 @@ namespace MySecondWorld.Combat.EditorTools
             {
                 case SerializedPropertyType.Float:
                     if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) break;
-                    if (number < 0f && column.Field != "_hitForward") { error = $"음수는 안 됨 ({text})"; return false; }
+                    if (number < 0f && column.Field is not ("_hitForward" or "_target._forward" or "_percent")) // 뒤쪽·내리기는 음수
+                    { error = $"음수는 안 됨 ({text})"; return false; }
                     // 내보낸 글자(소수 4자리)와 같으면 손대지 않은 것
                     if (Format(number) != Format(property.floatValue)) property.floatValue = number;
                     return true;
@@ -250,6 +262,13 @@ namespace MySecondWorld.Combat.EditorTools
                 string path = prefix.Length == 0 ? $"#{i}" : $"{prefix}>{i}";
                 if (!clip.IsCosmetic || clip is TelegraphClip) yield return (path, element.Copy());
 
+                if (clip is JudgeClip) // 판정 클립의 효과는 한 줄씩: #2/0
+                {
+                    var effects = element.FindPropertyRelative("_effects");
+                    for (int e = 0; e < effects.arraySize; e++)
+                        yield return ($"{path}/{e}", effects.GetArrayElementAtIndex(e).Copy());
+                }
+
                 var inner = Inner(element);
                 if (inner == null) continue;
                 foreach (var found in Clips(inner, path)) yield return found;
@@ -260,10 +279,17 @@ namespace MySecondWorld.Combat.EditorTools
         private static SerializedProperty Inner(SerializedProperty clip) =>
             clip.FindPropertyRelative("_onHit") ?? clip.FindPropertyRelative("_timeline");
 
-        // "#2>5" 위치의 클립. 없으면 null
+        // "#2>5" 위치의 클립, "#2>5/1"이면 그 판정 클립의 1번 효과. 없으면 null
         private static SerializedProperty Find(SerializedProperty list, string path)
         {
             if (list == null || !path.StartsWith("#")) return null;
+            int slash = path.IndexOf('/');
+            if (slash >= 0)
+            {
+                var effects = Find(list, path.Substring(0, slash))?.FindPropertyRelative("_effects");
+                return effects != null && int.TryParse(path.Substring(slash + 1), out var e) && e >= 0 && e < effects.arraySize
+                    ? effects.GetArrayElementAtIndex(e) : null;
+            }
             SerializedProperty element = null;
             foreach (var part in path.Substring(1).Split('>'))
             {
@@ -280,7 +306,8 @@ namespace MySecondWorld.Combat.EditorTools
             var type = clip.managedReferenceValue?.GetType();
             if (type == null) return "";
             var info = (SkillClipInfoAttribute)Attribute.GetCustomAttribute(type, typeof(SkillClipInfoAttribute));
-            return $"{info?.Name ?? type.Name}({type.Name})";
+            var name = info?.Name ?? (typeof(JudgeEffect).IsAssignableFrom(type) ? "효과_" + JudgeCards.NameOf(type) : type.Name);
+            return $"{name}({type.Name})";
         }
 
         // ── CSV ────────────────────────────────────────────────

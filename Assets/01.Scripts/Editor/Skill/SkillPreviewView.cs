@@ -56,9 +56,19 @@ namespace MySecondWorld.Combat.EditorTools
         // 이번 시각을 만들며 모은 일들 (타격 = 판정 원, 연출 = VFX)
         private readonly struct HitEvent
         {
-            public readonly float Time; public readonly Vector3 Center; public readonly float Radius;
-            public readonly bool Sequence; // 줄 따라·퍼지는 고리: 같은 대상은 한 번만 맞는다 (게임의 SkillContext.SequenceHits와 같게)
-            public HitEvent(float time, Vector3 center, float radius, bool sequence) { Time = time; Center = center; Radius = radius; Sequence = sequence; }
+            public readonly float Time; public readonly Vector3 Center; public readonly float Radius; // 직선이면 길이
+            public readonly bool Sequence; // 줄 따라·퍼지는 고리·이미 맞은 대상 제외: 한 번만 맞는다 (게임의 SkillContext.SequenceHits와 같게)
+            public readonly JudgeShape Shape; public readonly Vector3 Direction; public readonly float Angle, Width;
+            public readonly bool Friendly;  // 아군·나에게 거는 판정 (초록으로 그리고 적은 안 맞는다)
+            public readonly bool Harmless;  // 적에게 걸지만 피해·경직이 없음 (디버프만) — 적이 움찔하지 않는다
+
+            public HitEvent(float time, Vector3 center, float radius, bool sequence,
+                JudgeShape shape = JudgeShape.Circle, Vector3 direction = default, float angle = 0f, float width = 0f,
+                bool friendly = false, bool harmless = false)
+            {
+                Time = time; Center = center; Radius = radius; Sequence = sequence;
+                Shape = shape; Direction = direction; Angle = angle; Width = width; Friendly = friendly; Harmless = harmless;
+            }
         }
         private readonly struct VfxEvent
         {
@@ -411,7 +421,7 @@ namespace MySecondWorld.Combat.EditorTools
             if (_enemyAnimator == null) return;
             float lastHit = -1f;
             foreach (var (h, lands, _) in Resolve(hits))
-                if (h.Time <= _t && lands) lastHit = Mathf.Max(lastHit, h.Time);
+                if (h.Time <= _t && lands && !h.Harmless) lastHit = Mathf.Max(lastHit, h.Time);
             Pose(_enemyAnimator, lastHit >= 0f ? HitTrigger : null, lastHit >= 0f ? _t - lastHit : _t);
         }
 
@@ -453,19 +463,45 @@ namespace MySecondWorld.Combat.EditorTools
 
         // ── 타격 ───────────────────────────────────────────────
 
-        // 이 스킬의 모든 타격(판정) 순간: 타임라인의 타격 클립 + 소환체가 맞은 뒤 타격 시 타임라인의 타격 클립
+        // 이 스킬의 모든 타격(판정) 순간: 타임라인의 판정·옛 타격 클립 + 남는 효과 안 + 소환체가 맞은 뒤의 타격 시 타임라인
         private List<HitEvent> CollectHits()
         {
             var list = new List<HitEvent>();
-            foreach (var clip in _skill.Timeline)
-                if (clip is EffectClip hit) list.Add(new HitEvent(hit.StartTime, HitCenter(hit, hit.StartTime, EnemyPosition), RadiusOf(hit), IsSequence(hit)));
-
+            AddHits(list, _skill.Timeline, 0f, EnemyPosition);
             foreach (var (shot, hitTime, hitPoint) in ProjectileHits())
-                foreach (var clip in shot.OnHit)
-                    if (clip is EffectClip hit)
-                        list.Add(new HitEvent(hitTime + hit.StartTime, HitCenter(hit, hitTime + hit.StartTime, Flat(hitPoint)), RadiusOf(hit), IsSequence(hit)));
+                AddHits(list, shot.OnHit, hitTime, Flat(hitPoint));
             list.Sort((a, b) => a.Time.CompareTo(b.Time));
             return list;
+        }
+
+        // clips의 판정을 offset초 뒤로 밀어 모은다. point: 조준점 또는 맞은 점
+        private void AddHits(List<HitEvent> list, IReadOnlyList<SkillClip> clips, float offset, Vector3 point)
+        {
+            foreach (var clip in clips)
+            {
+                if (clip is EffectClip hit)
+                    list.Add(new HitEvent(offset + hit.StartTime, HitCenter(hit, offset + hit.StartTime, point), RadiusOf(hit), IsSequence(hit)));
+                else if (clip is JudgeClip judge)
+                    for (int i = 0; i < judge.RepeatCount; i++)
+                        list.Add(JudgeHit(judge, offset + judge.StartTime + i * judge.RepeatInterval, point));
+                else if (clip is LingerClip linger)
+                    AddHits(list, linger.Timeline, offset + linger.StartTime, point);
+            }
+        }
+
+        // 판정 클립의 그 순간 영역 — 게임과 같은 계산(JudgeTarget.Area)을 쓴다
+        private HitEvent JudgeHit(JudgeClip judge, float time, Vector3 point)
+        {
+            var target = judge.Target;
+            var caster = CasterPositionAt(time);
+            if (target.Side == JudgeSide.Self)
+                return new HitEvent(time, caster, 0.7f, false, friendly: true);
+
+            target.Area(caster, CasterRotationAt(time) * Vector3.forward, point, _skill,
+                out var center, out var direction, out var radius, out var angle, out var width);
+            bool harmless = !judge.Effects.Any(e => e is JudgeDamage or JudgeStagger);
+            return new HitEvent(time, center, radius, target.ExcludeAlreadyHit, target.Shape, direction, angle, width,
+                target.Side == JudgeSide.Ally, harmless);
         }
 
         private static bool IsSequence(EffectClip hit) => hit.Basis is HitBasis.AlongAim or HitBasis.AroundCaster;
@@ -505,10 +541,16 @@ namespace MySecondWorld.Combat.EditorTools
         private float RadiusOf(EffectClip hit) =>
             hit.Basis == HitBasis.AimPoint ? SkillAim.HitRadius(_skill, hit.HitRadius) : hit.HitRadius;
 
-        // 적이 판정 원 안인가 (몸 두께 0.4m 감안)
-        private bool EnemyInside(HitEvent h) => Vector3.Distance(Flat(h.Center), EnemyPosition) <= h.Radius + 0.4f;
+        // 적이 판정 영역 안인가 (몸 두께 0.4m 감안). 아군·나 판정은 적과 상관없다
+        private bool EnemyInside(HitEvent h) => !h.Friendly && h.Shape switch
+        {
+            JudgeShape.Fan => Vector3.Distance(Flat(h.Center), EnemyPosition) <= h.Radius + 0.4f
+                && JudgeTarget.InFan(h.Center, h.Direction, h.Angle, EnemyPosition, 0.4f),
+            JudgeShape.Line => JudgeTarget.InLine(h.Center, h.Direction, h.Radius, h.Width, EnemyPosition, 0.4f),
+            _ => Vector3.Distance(Flat(h.Center), EnemyPosition) <= h.Radius + 0.4f,
+        };
 
-        // 판정 순간부터 잠깐 빨간 원(맞으면 진하게)을 그린다
+        // 판정 순간부터 잠깐 영역을 그린다: 적 = 빨강(맞으면 진하게), 아군·나 = 초록
         private void DrawHitRings(List<HitEvent> hits)
         {
             int used = 0;
@@ -517,9 +559,18 @@ namespace MySecondWorld.Combat.EditorTools
                 if (used >= _rings.Count) break;
                 float age = _t - h.Time;
                 if (age < 0f || age > HitRingShowTime) continue;
-                var color = lands ? new Color(1f, 0.25f, 0.2f, 1f) : new Color(1f, 0.6f, 0.5f, 0.6f);
+                var color = h.Friendly ? new Color(0.35f, 1f, 0.45f, 1f)
+                    : lands ? new Color(1f, 0.25f, 0.2f, 1f) : new Color(1f, 0.6f, 0.5f, 0.6f);
                 color.a *= 1f - age / HitRingShowTime * 0.6f;
-                GroundShapeLines.Circle(_rings[used++], Flat(h.Center) + Vector3.up * 0.03f, Mathf.Max(0.1f, h.Radius), 0.06f, color);
+                var line = _rings[used++];
+                var center = Flat(h.Center) + Vector3.up * 0.03f;
+                float radius = Mathf.Max(0.1f, h.Radius);
+                switch (h.Shape)
+                {
+                    case JudgeShape.Fan: GroundShapeLines.Fan(line, center, h.Direction, radius, h.Angle, 0.06f, color); break;
+                    case JudgeShape.Line: GroundShapeLines.Rect(line, center, center + h.Direction * radius, h.Width * 0.5f, 0.06f, color); break;
+                    default: GroundShapeLines.Circle(line, center, radius, 0.06f, color); break;
+                }
             }
             for (int i = used; i < _rings.Count; i++) _rings[i].enabled = false;
         }
@@ -695,7 +746,8 @@ namespace MySecondWorld.Combat.EditorTools
             var events = new List<(float time, string text)>();
             foreach (var a in _skill.Timeline.OfType<AnimClip>()) events.Add((a.StartTime, $"애니 {a.Trigger}"));
             foreach (var (h, lands, already) in Resolve(CollectHits()))
-                events.Add((h.Time, lands ? "타격 — 적 맞음" : already ? "타격 — 이미 맞아서 안 맞음(한 번만)" : "타격 — 빗나감"));
+                events.Add((h.Time, h.Friendly ? "판정 — 아군·나에게"
+                    : lands ? "타격 — 적 맞음" : already ? "타격 — 이미 맞아서 안 맞음(한 번만)" : "타격 — 빗나감"));
             foreach (var p in _skill.Timeline.OfType<ProjectileClip>()) events.Add((p.StartTime, p.Launch == ProjectileLaunch.FromSky ? "소환체 떨어뜨리기 시작" : "소환체 발사"));
             foreach (var tele in _skill.Timeline.OfType<TelegraphClip>()) events.Add((tele.StartTime, "예고 장판"));
             var fired = events.Where(e => e.time <= _t).OrderBy(e => e.time).Select(e => $"{e.time:0.00}초 {e.text}");

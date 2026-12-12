@@ -53,6 +53,38 @@ namespace MySecondWorld.Combat
         // 몸 크기를 못 잴 때 쓰는 값(m)
         private const float DefaultBodyRadius = 0.4f;
 
+        // 툴·미리보기가 읽는 값
+        public JudgeSide Side => _side;
+        public JudgeShape Shape => _shape;
+        public JudgeCount Count => _count;
+        public bool ExcludeAlreadyHit => _excludeAlreadyHit;
+
+        // 이 순간의 판정 영역. casterForward: 몸 앞, point: 조준점·맞은 점. 게임 판정과 스킬 툴 미리보기가 같이 쓴다
+        public void Area(Vector3 casterPosition, Vector3 casterForward, Vector3 point, SkillDefinition skill,
+            out Vector3 center, out Vector3 direction, out float radius, out float angle, out float width)
+        {
+            var forward = Flat(casterForward);
+            var toPoint = Flat(point - casterPosition);
+            var aim = toPoint.sqrMagnitude > 0.0001f ? toPoint.normalized : forward;
+
+            direction = _center == JudgeCenter.Caster ? forward : aim;
+            center = _center switch
+            {
+                JudgeCenter.Point => point + direction * _forward,
+                _ => casterPosition + direction * _forward,
+            };
+
+            radius = _radius;
+            angle = _angle;
+            width = _width;
+            if (_useAimSize && skill != null && skill.AimShape != SkillAimShape.None)
+            {
+                radius = _shape == JudgeShape.Circle ? skill.AimRadius : skill.AimRange;
+                angle = skill.AimAngle;
+                width = skill.AimRadius * 2f;
+            }
+        }
+
         // 지금 이 순간 맞는 대상을 고른다. center·radius: 고른 영역 (거리 감쇠에 쓴다)
         public List<IDamageable> Resolve(SkillContext ctx, out Vector3 center, out float radius)
         {
@@ -69,26 +101,8 @@ namespace MySecondWorld.Combat
             }
 
             var casterPosition = ctx.Caster.transform.position;
-            var forward = Flat(ctx.Caster.transform.forward);
-            var point = ctx.Epicenter ?? casterPosition;
-            var toPoint = Flat(point - casterPosition);
-            var aim = toPoint.sqrMagnitude > 0.0001f ? toPoint.normalized : forward;
-
-            var direction = _center == JudgeCenter.Caster ? forward : aim;
-            center = _center switch
-            {
-                JudgeCenter.Point => point + direction * _forward,
-                _ => casterPosition + direction * _forward,
-            };
-
-            float angle = _angle, width = _width;
-            var skill = ctx.Skill;
-            if (_useAimSize && skill != null && skill.AimShape != SkillAimShape.None)
-            {
-                radius = _shape == JudgeShape.Circle ? skill.AimRadius : skill.AimRange;
-                angle = skill.AimAngle;
-                width = skill.AimRadius * 2f;
-            }
+            Area(casterPosition, ctx.Caster.transform.forward, ctx.Epicenter ?? casterPosition, ctx.Skill,
+                out center, out var direction, out radius, out var angle, out var width);
 
             // 직선은 가운데를 중심으로 넉넉한 원을 훑고 아래에서 거른다
             var queryCenter = _shape == JudgeShape.Line ? center + direction * (radius * 0.5f) : center;
