@@ -48,25 +48,15 @@ namespace MySecondWorld.Combat.Sandbox
         private bool _hasStrafeParams;
         private float _strafeUntil;
 
-        // 모으기 키: 지금 누르고 있는 모으기 키와 그 행동 번호, 그리고 이번 누름에서 모으기가 시작됐는지
-        private UnityEngine.InputSystem.Controls.KeyControl _chargeKey;
-        private int _chargeIndex = -1;
-        private bool _chargeBegan;
-
-        // 조준 키: 지금 누르고 있는 조준 스킬 키, 누른 시각, 오른쪽 클릭으로 취소했는지
-        private const float AimTapTime = 0.2f; // 이보다 짧게 누르면 조준 없이 타겟에게 자동 (S3-1)
         private const int SkillSlotStart = 3;  // 숫자키 1 = 행동 목록 3번
-        private UnityEngine.InputSystem.Controls.KeyControl _aimKey;
-        private float _aimPressedAt;
-        private bool _aimCancelled;
-        private SkillAimIndicator _aimIndicator;
+        private CombatKeyActions _keys;       // 버튼 → 행동 요청 (본게임과 같이 쓰는 부분)
 
         // 같은 오브젝트의 부품을 찾는다
         private void Awake()
         {
-            _aimIndicator = GetComponent<SkillAimIndicator>();
             _runner = GetComponent<ActionRunner>();
             _targeting = GetComponent<CombatTargeting>();
+            _keys = new CombatKeyActions(_runner, _targeting, GetComponent<SkillAimIndicator>());
             _animator = GetComponentInChildren<Animator>();
             if (_animator != null) _baseAnimator = _animator.runtimeAnimatorController;
             if (_animator != null)
@@ -160,8 +150,7 @@ namespace MySecondWorld.Combat.Sandbox
             if (weapon < 0 || weapon >= _weaponProfiles.Length || _weaponProfiles[weapon] == null) return;
             if (_runner.Profile == _weaponProfiles[weapon]) return;
             _runner.SetProfile(_weaponProfiles[weapon]); // 모으던 중이면 여기서 끝난다
-            _chargeKey = null;
-            EndAim();
+            _keys.Cancel();
             ShowWeaponModel(weapon);
             if (_animator == null) return;
             var controller = weapon < _weaponAnimators.Length && _weaponAnimators[weapon] != null ? _weaponAnimators[weapon] : _baseAnimator;
@@ -177,196 +166,16 @@ namespace MySecondWorld.Combat.Sandbox
             if (current != null) current.SetActive(true);
         }
 
-        // 숫자키·Z·X·Shift를 행동 번호로 바꿔 실행기에 요청한다
+        // 숫자키·Z·X·Shift를 행동 번호로 바꿔 요청한다
         private void HandleActionKeys(Keyboard keyboard)
         {
             Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
-            for (int i = 0; i < digits.Length; i++) PressOrHold(keyboard[digits[i]], SkillSlotStart + i);
-            PressOrHold(keyboard.zKey, 0);
-            PressOrHold(keyboard.xKey, 1);
+            for (int i = 0; i < digits.Length; i++) _keys.Handle(SkillSlotStart + i, ButtonState.From(keyboard[digits[i]]));
+            _keys.Handle(0, ButtonState.From(keyboard.zKey));
+            _keys.Handle(1, ButtonState.From(keyboard.xKey));
 
             if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
-            {
-                int dodge = FindFirstDodge();
-                if (dodge >= 0) Request(dodge, ReadMoveInput(keyboard));
-            }
-        }
-
-        // 방금 눌렀으면 요청, 누르고 있고 그 행동이 '누르는 동안 반복'이면 매 프레임 요청 (실행기가 선입력으로 다음 차례에 낸다).
-        // 모으기 행동이면 누름·뗌을 모으기로 처리한다
-        private void PressOrHold(UnityEngine.InputSystem.Controls.KeyControl key, int index)
-        {
-            if (_runner.Profile == null || !_runner.Profile.TryGetAction(index, out var entry)) return;
-            if (entry.IsCharge) { HandleChargeKey(key, index); return; }
-            if (IsAimed(entry)) { HandleAimKey(key, index, entry.GetStep(0)); return; }
-            if (key.wasPressedThisFrame) { Request(index); return; }
-            if (key.isPressed && entry.RepeatWhileHeld) Request(index);
-            else if (key.wasReleasedThisFrame && entry.RepeatWhileHeld) _runner.CancelBufferedRequest(index); // 떼면 바로 멈춘다
-        }
-
-        // 모으기 키: 누르면 모으기 시작(행동 중이라 못 하면 누르고 있는 동안 계속 시도), 떼면 모은 단계로 발동.
-        // 끝내 모으기를 시작 못 하고 뗐으면(짧게 톡) 보통 요청으로 — 실행기가 선입력으로 기억했다가 안 모은 단계로 낸다.
-        // 모으다가 구르기·피격으로 끊겼으면 떼도 아무것도 안 나간다
-        private void HandleChargeKey(UnityEngine.InputSystem.Controls.KeyControl key, int index)
-        {
-            if (key.wasPressedThisFrame && _chargeKey == null)
-            {
-                _chargeKey = key;
-                _chargeIndex = index;
-                _chargeBegan = false;
-            }
-            if (_chargeKey != key) return;
-
-            if (key.isPressed)
-            {
-                if (!_chargeBegan && !_runner.IsChargingLocal)
-                {
-                    ResolveAim(index, default, out _, out _); // 모으기 전에 타겟 쪽으로 돌아선다
-                    _chargeBegan = _runner.TryBeginCharge(index);
-                }
-                return;
-            }
-
-            // 뗐다
-            _chargeKey = null;
-            if (_chargeBegan)
-            {
-                if (_runner.ChargingIndexLocal == index && ResolveAim(index, default, out var aim, out var netId))
-                    _runner.ReleaseCharge(aim, netId);
-            }
-            else Request(index);
-        }
-
-        // 조준 스킬인가 (콤보·모으기가 아니고 첫 단계 스킬에 조준 방식이 있다)
-        private static bool IsAimed(ActionProfileSO.Entry entry) =>
-            !entry.IsCombo && !entry.IsCharge && entry.GetStep(0) != null && entry.GetStep(0).AimShape != SkillAimShape.None;
-
-        // 조준 키 (결정 S3-1): 누르고 0.2초가 지나면 조준 표시가 마우스를 따라간다(사거리 밖이면 사거리 끝, S3-2).
-        // 떼면 그 지점으로 발동, 0.2초 안에 뗐으면 타겟에게 자동. 조준 중 오른쪽 클릭이면 취소(떼도 안 나감)
-        private void HandleAimKey(UnityEngine.InputSystem.Controls.KeyControl key, int index, SkillDefinition skill)
-        {
-            if (key.wasPressedThisFrame && _aimKey == null)
-            {
-                _aimKey = key;
-                _aimPressedAt = Time.time;
-                _aimCancelled = false;
-            }
-            if (_aimKey != key) return;
-
-            bool aiming = Time.time - _aimPressedAt >= AimTapTime;
-            if (key.isPressed)
-            {
-                if (_aimCancelled) return;
-                var mouse = Mouse.current;
-                if (aiming && mouse != null && mouse.rightButton.wasPressedThisFrame) { _aimCancelled = true; HideAim(); return; }
-                if (aiming && _aimIndicator != null) _aimIndicator.Show(skill, MouseAim(skill), _runner.LocalCooldownRemaining(index));
-                return;
-            }
-
-            // 뗐다
-            bool cancelled = _aimCancelled;
-            EndAim();
-            if (cancelled) return;
-            if (!aiming) { Request(index); return; }
-            if (_runner.LocalCooldownRemaining(index) > 0f) return; // 회색(쿨타임)일 때 뗐다 — 표시로 이미 알렸으니 조용히 끝 (S3-16)
-
-            var aim = MouseAim(skill);
-            var flat = aim - transform.position;
-            flat.y = 0f;
-            if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat);
-            _runner.TryRequest(index, aim, 0); // 직접 조준한 곳으로 — 타겟 유도 없음
-        }
-
-        // 마우스가 가리키는 바닥(캐릭터 높이의 평면) 지점을 그 스킬의 조준 지점으로 (사거리 안으로 자름)
-        private Vector3 MouseAim(SkillDefinition skill)
-        {
-            var desired = transform.position + transform.forward * skill.AimRange;
-            var mouse = Mouse.current;
-            var cam = Camera.main;
-            if (mouse != null && cam != null)
-            {
-                var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-                var ground = new Plane(Vector3.up, transform.position);
-                if (ground.Raycast(ray, out float enter)) desired = ray.GetPoint(enter);
-            }
-            return SkillAim.Clamp(skill, transform.position, desired, transform.forward);
-        }
-
-        // 조준을 끝내고 표시를 숨긴다
-        private void EndAim()
-        {
-            _aimKey = null;
-            _aimCancelled = false;
-            HideAim();
-        }
-
-        // 조준 표시만 숨긴다
-        private void HideAim()
-        {
-            if (_aimIndicator != null) _aimIndicator.Hide();
-        }
-
-        // 조준 지점을 정하고, 그쪽을 바라본 뒤 요청한다.
-        // dodgeDir: 구르기 방향(이동 키). 비어 있으면 바라보는 앞쪽 — 실행기가 조준 지점 쪽으로 굴린다
-        private void Request(int index, Vector3 dodgeDir = default)
-        {
-            if (ResolveAim(index, dodgeDir, out var aim, out var netId)) _runner.TryRequest(index, aim, netId);
-        }
-
-        // 행동 index의 조준 지점과 타겟 네트워크 번호를 정하고, 타겟이 있으면 그쪽으로 돌아선다. 목록에 없는 행동이면 false
-        private bool ResolveAim(int index, Vector3 dodgeDir, out Vector3 aim, out uint netId)
-        {
-            aim = default;
-            netId = 0;
-            var profile = _runner.Profile;
-            if (profile == null || !profile.TryGetAction(index, out var entry)) return false;
-
-            Vector3 forward = dodgeDir.sqrMagnitude > 0.01f ? dodgeDir.normalized : transform.forward;
-            aim = transform.position + forward * 2f;
-            Transform target = null;
-            if (entry.Kind != ActionKind.Dodge)
-            {
-                if (_targeting != null) target = _targeting.Current;
-                else TryFindNearestTarget(profile, out target);
-            }
-            if (target != null)
-            {
-                var flat = target.position - transform.position;
-                flat.y = 0f;
-                if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat);
-                // 서버가 허용하는 조준 거리 안이면 대상 위치, 너무 멀면 그쪽 방향으로 2m (헛스윙)
-                aim = flat.magnitude <= profile.MaxAimReach ? target.position : transform.position + transform.forward * 2f;
-                var identity = target.GetComponentInParent<NetworkIdentity>();
-                if (identity != null) netId = identity.netId;
-            }
-            // 조준 스킬을 톡 쳐서 자동으로 쓸 때도 사거리 규칙은 같다 (땅: 사거리 끝까지 / 방향: 그쪽으로 사거리 끝까지)
-            if (IsAimed(entry)) aim = SkillAim.Clamp(entry.GetStep(0), transform.position, aim, transform.forward);
-            return true;
-        }
-
-        // 목록에서 첫 구르기 행동 번호 (없으면 -1)
-        private int FindFirstDodge()
-        {
-            var actions = _runner.Profile != null ? _runner.Profile.Actions : null;
-            if (actions == null) return -1;
-            for (int i = 0; i < actions.Count; i++)
-                if (actions[i].Kind == ActionKind.Dodge && actions[i].Skill != null) return i;
-            return -1;
-        }
-
-        // 사거리 안 가장 가까운 살아 있는 대상
-        private bool TryFindNearestTarget(ActionProfileSO profile, out Transform nearest)
-        {
-            nearest = null;
-            var candidates = SphereAttackResolver.QueryCandidates(gameObject, transform.position, profile.MaxAimReach, profile.TargetLayers);
-            float best = float.MaxValue;
-            foreach (var c in candidates)
-            {
-                if (c is not Component comp) continue;
-                float d = (comp.transform.position - transform.position).sqrMagnitude;
-                if (d < best) { best = d; nearest = comp.transform; }
-            }
-            return nearest != null;
+                _keys.Dodge(ReadMoveInput(keyboard));
         }
 
         // 누르고 있는 이동 키(화살표 또는 WASD)를 월드 축 방향으로 (정규화 전)

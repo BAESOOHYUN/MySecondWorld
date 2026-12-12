@@ -293,6 +293,27 @@ namespace MySecondWorld.Combat
             return true;
         }
 
+        // [주인 클라] 모으던 힘을 버린다 (스턴·대화창처럼 버튼을 뗄 수 없게 됐을 때, 2026-12-13)
+        public void CancelCharge()
+        {
+            if (!_localCharge.Active) return;
+            EndChargeLocal();
+            if (isOwned) CmdCancelCharge();
+        }
+
+        // [서버] 주인 클라가 모으기를 그만뒀다
+        [Command]
+        private void CmdCancelCharge()
+        {
+            if (_serverChargeIndex < 0) return;
+            _serverChargeIndex = -1;
+            RpcChargeCancelled();
+        }
+
+        // [남의 화면] 모으기가 취소됐다
+        [ClientRpc(includeOwner = false)]
+        private void RpcChargeCancelled() => EndChargeLocal();
+
         // 매 프레임: 이동 구간이면 몸을 움직이고, 모으기 단계를 올리고, 주인 클라면 선입력을 꺼낼 수 있는지 본다
         private void Update()
         {

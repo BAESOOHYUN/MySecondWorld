@@ -1,0 +1,224 @@
+using System;
+using Mirror;
+using Cysharp.Threading.Tasks;
+using MySecondWorld.Customization;
+using MySecondWorld.Inventory;
+using MySecondWorld.Interaction;
+using MySecondWorld.Move;
+using MySecondWorld.Combat.Monster;
+using R3;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MySecondWorld.Combat.Player
+{
+    // 본게임 플레이어의 새 전투 입력 (2026-12-13 본게임 교체 1단계).
+    //   모든 화면: 손에 든 무기 종류에 맞춰 행동 목록(검·활·마법)을 바꾼다 (애니메이터는 NetworkWeaponEquip이 바꾼다)
+    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, 적 탭 = 타겟 고정.
+    //            행동 중에는 이동을 멈추거나(활 평타는 천천히 걸으며) 타겟을 본다
+    [RequireComponent(typeof(ActionRunner))]
+    public class PlayerCombatInput : NetworkBehaviour, ICombatant
+    {
+        public const int SlotCount = 4;       // 숫자키 1~4
+        private const int BasicIndex = 0;     // 평타
+        private const int HeavyIndex = 1;     // 강공
+        private const int SkillStartIndex = 3; // 숫자키 1 = 행동 목록 3번
+
+        private static readonly int StrafeParam = Animator.StringToHash("Strafe");
+        private static readonly int MoveXParam = Animator.StringToHash("MoveX");
+        private static readonly int MoveYParam = Animator.StringToHash("MoveY");
+        private const float MoveParamDamp = 0.1f;   // 8방향 값이 튀지 않게 부드럽게 따라가는 시간(초)
+        private const float StrafeHoldTime = 0.25f; // 연사 사이 잠깐 행동이 끊겨도 옆걸음을 유지하는 시간(초)
+
+        [Header("무기 종류별 행동 목록")]
+        [Tooltip("검·단검·도끼·창, 그리고 맨손")]
+        [SerializeField] private ActionProfileSO _meleeProfile;
+        [SerializeField] private ActionProfileSO _bowProfile;
+        [Tooltip("반지·팔찌·목걸이")]
+        [SerializeField] private ActionProfileSO _casterProfile;
+
+        [Header("입력·참조")]
+        [Tooltip("평타 (E 키, 모바일 공격 버튼)")]
+        [SerializeField] private InputActionReference _attackAction;
+        [SerializeField] private MovementController _movement;
+        [SerializeField] private Animator _animator;
+        [Tooltip("'싸우는 중'으로 보는 시간을 여기서 읽습니다")]
+        [SerializeField] private PlayerCombatStatsSO _stats;
+
+        [Header("싸우면서 움직이기")]
+        [SerializeField] private float _turnSpeed = 720f;
+        [Tooltip("걸을 수 있는 행동 중에 걷는 속도 (평소의 몇 배)")]
+        [Range(0f, 1f)] [SerializeField] private float _moveWhileActingScale = 0.6f;
+
+        // 내 캐릭터 (스킬 칸 UI가 찾는 통로)
+        public static PlayerCombatInput Local { get; private set; }
+        public static event Action<PlayerCombatInput> LocalReady;
+
+        // Domain Reload OFF — 지난 플레이의 참조를 비운다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            Local = null;
+            LocalReady = null;
+        }
+
+        private ActionRunner _runner;
+        private CombatTargeting _targeting;
+        private CombatKeyActions _keys;
+        private IWeaponEquipActionsProvider _weaponEquip;
+        private PlayerHealth _health;
+        private ArrowNockPoint _nockPoint;
+        private float _strafeUntil;
+        private float _lastCombatAt = float.NegativeInfinity;
+
+        bool ICombatant.IsInCombat => _stats != null && Time.time - _lastCombatAt < _stats.CombatStateDuration;
+        bool ICombatant.IsAttacking => _runner != null && _runner.IsBusyLocal;
+        CombatFaction ICombatant.Faction => CombatFaction.Player;
+
+        // 같은 오브젝트의 부품을 찾는다
+        private void Awake()
+        {
+            _runner = GetComponent<ActionRunner>();
+            _targeting = GetComponent<CombatTargeting>();
+            _keys = new CombatKeyActions(_runner, _targeting, GetComponent<SkillAimIndicator>());
+            _weaponEquip = GetComponent<IWeaponEquipActionsProvider>();
+            _health = GetComponent<PlayerHealth>();
+            _nockPoint = GetComponent<ArrowNockPoint>();
+        }
+
+        // [내 화면] 공격 버튼을 켜고, 적 탭을 듣고, UI에 알린다
+        public override void OnStartLocalPlayer()
+        {
+            if (_attackAction != null) _attackAction.action.Enable();
+
+            var resolver = FindAnyObjectByType<TapTargetResolver>();
+            if (resolver == null) Debug.LogError("[PlayerCombatInput] TapTargetResolver를 찾지 못했습니다.", this);
+            else resolver.OnTargetTapped.Subscribe(HandleTargetTapped).AddTo(destroyCancellationToken);
+
+            Local = this;
+            LocalReady?.Invoke(this);
+        }
+
+        // [내 화면] 내 캐릭터가 사라진다
+        public override void OnStopLocalPlayer()
+        {
+            if (Local == this) Local = null;
+        }
+
+        // 적을 탭하면 그 적으로 고정(같은 적을 다시 탭하면 해제), NPC 같은 다른 대상을 탭하면 고정 해제. 빈 곳은 무시
+        private void HandleTargetTapped(ITapTargetable target)
+        {
+            if (target == null || _targeting == null) return;
+            if (target is MonsterTapTarget monster) _targeting.LockOn(monster.Anchor);
+            else _targeting.ClearLock();
+        }
+
+        // 매 프레임: 무기에 맞는 행동 목록 → (내 화면이면) 입력 → 이동·방향·옆걸음
+        private void Update()
+        {
+            ApplyWeaponProfile();
+            if (_runner.IsBusyLocal) _lastCombatAt = Time.time;
+            if (isServer && _runner.IsBusyServer) _lastCombatAt = Time.time; // 컴패니언(서버)이 주인이 싸우는 중인지 본다
+            if (!isLocalPlayer) return;
+
+            if (IsBlocked) _keys.Cancel();
+            else HandleInput();
+            UpdateMovement();
+        }
+
+        // 쓰러짐·경직·대화창·글 입력 중에는 입력을 받지 않는다
+        private bool IsBlocked =>
+            (_health != null && (_health.IsDown || _health.IsStunned)) || OnUIChecker.IsGameplayBlockedByUI;
+
+        // 손에 든 무기 종류에 맞는 행동 목록으로 바꾼다 (같으면 아무것도 안 함)
+        private void ApplyWeaponProfile()
+        {
+            if (_weaponEquip == null) return;
+            var profile = _weaponEquip.GetMainHandCategory() switch
+            {
+                WeaponCategory.Bow => _bowProfile,
+                WeaponCategory.Ring or WeaponCategory.Bracelet or WeaponCategory.Necklace => _casterProfile,
+                _ => _meleeProfile,
+            };
+            if (profile == null || _runner.Profile == profile) return;
+            _keys.Cancel();
+            _runner.SetProfile(profile);
+        }
+
+        // 버튼·키를 행동 요청으로
+        private void HandleInput()
+        {
+            if (_attackAction != null) _keys.Handle(BasicIndex, ButtonState.From(_attackAction.action));
+
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
+            _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
+            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
+            for (int i = 0; i < SlotCount; i++) _keys.Handle(SkillStartIndex + i, ButtonState.From(keyboard[digits[i]]));
+
+            if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
+                _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
+        }
+
+        // 화면의 스킬 칸(0~3)을 눌렀다
+        public void CastSlot(int slot)
+        {
+            if (!isLocalPlayer || slot < 0 || slot >= SlotCount || IsBlocked) return;
+            _keys.Tap(SkillStartIndex + slot);
+        }
+
+        // 스킬 칸(0~3)에 지금 들어 있는 스킬. 비었으면 null
+        public SlotSkill GetSlotSkill(int slot) =>
+            _runner.Profile != null && _runner.Profile.TryGetAction(SkillStartIndex + slot, out var entry) ? entry.CooldownKey : null;
+
+        // 스킬 칸(0~3)의 남은 쿨타임(초)
+        public float GetSlotCooldown(int slot) => _runner.LocalCooldownRemaining(SkillStartIndex + slot);
+
+        // [내 화면] 행동 중 이동 잠금·감속, 타겟 쪽 보기, 옆걸음 애니
+        private void UpdateMovement()
+        {
+            if (_movement == null) return;
+            bool acting = _runner.IsBusyLocal;
+            var target = acting && _targeting != null ? _targeting.Current : null;
+
+            _movement.ActionLocked = !_runner.CanMoveLocal;
+            _movement.JumpLocked = acting;
+            _movement.SpeedScale = _runner.MoveScale * (acting ? _moveWhileActingScale : 1f);
+            _movement.RotationLocked = target != null;
+
+            // 걷거나 모으는 동안 타겟을 따라 돈다
+            var velocity = _movement.HorizontalVelocity;
+            if (target != null && (_runner.IsChargingLocal || velocity.sqrMagnitude > 0.01f))
+            {
+                var to = target.position - transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f)
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), _turnSpeed * Time.deltaTime);
+            }
+
+            if (_animator == null) return;
+            if (target != null && _runner.Profile != null && _runner.Profile.StrafeWhileActing) _strafeUntil = Time.time + StrafeHoldTime;
+            bool strafe = Time.time < _strafeUntil;
+            var local = transform.InverseTransformDirection(velocity);
+            if (_animator.GetBool(StrafeParam) != strafe) _animator.SetBool(StrafeParam, strafe);
+            _animator.SetFloat(MoveXParam, local.x, MoveParamDamp, Time.deltaTime);
+            _animator.SetFloat(MoveYParam, local.z, MoveParamDamp, Time.deltaTime);
+        }
+
+        // 애니메이션 클립에 박힌 이벤트 받기: 타격 판정은 스킬 타임라인이 하므로 손에 든 화살 표시만 맞춘다
+        public void OnAttackHit() { }
+
+        // 시위를 당기는 프레임: 손에 화살을 끼운다
+        public void OnAttackNock()
+        {
+            if (_nockPoint != null) _nockPoint.Nock();
+        }
+
+        // 화살을 놓는 프레임: 손의 화살을 치운다 (날아가는 화살은 스킬이 만든다)
+        public void OnAttackRelease()
+        {
+            if (_nockPoint != null) _nockPoint.ReleaseNocked();
+        }
+    }
+}

@@ -55,12 +55,22 @@ namespace MySecondWorld.Combat
             }
         }
 
+        // 내 캐릭터의 타겟 선택 (타겟 표시 UI가 본다, 2026-12-13 본게임 교체)
+        public static CombatTargeting Local { get; private set; }
+
+        // Domain Reload OFF — 지난 플레이의 참조를 비운다
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => Local = null;
+
+        private readonly List<Transform> _candidates = new();
+
         // 같은 오브젝트의 행동 실행기(프로필의 범위·레이어를 읽는다)를 찾는다
         private void Awake() => _runner = GetComponent<ActionRunner>();
 
         // [주인 클라] 내 캐릭터가 생기면 발밑 원을 준비한다
         public override void OnStartLocalPlayer()
         {
+            Local = this;
             _ring = new TargetRing(_ringMaterial);
             _previousRing = new TargetRing(_ringMaterial);
         }
@@ -68,6 +78,7 @@ namespace MySecondWorld.Combat
         // 사라질 때 발밑 원도 지운다
         private void OnDestroy()
         {
+            if (Local == this) Local = null;
             _ring?.Dispose();
             _previousRing?.Dispose();
         }
@@ -135,8 +146,7 @@ namespace MySecondWorld.Combat
             if (profile == null) return;
 
             _cycleBuffer.Clear();
-            foreach (var d in SphereAttackResolver.QueryCandidates(gameObject, transform.position, profile.AutoTargetRange, profile.TargetLayers))
-                if (d is Component c) _cycleBuffer.Add(c.transform);
+            CollectCandidates(profile.AutoTargetRange, _cycleBuffer);
             if (_cycleBuffer.Count == 0) return;
 
             _cycleBuffer.Sort((a, b) => SqrDistance(a).CompareTo(SqrDistance(b)));
@@ -164,19 +174,37 @@ namespace MySecondWorld.Combat
             Transform best = null;
             float bestScore = float.MaxValue;
             var forward = transform.forward;
-            foreach (var d in SphereAttackResolver.QueryCandidates(gameObject, transform.position, keepRange, profile.TargetLayers))
+            _candidates.Clear();
+            CollectCandidates(keepRange, _candidates);
+            foreach (var candidate in _candidates)
             {
-                if (d is not Component c) continue;
-                bool isCurrent = c.transform == _auto;
-                var to = c.transform.position - transform.position;
+                bool isCurrent = candidate == _auto;
+                var to = candidate.position - transform.position;
                 to.y = 0f;
                 float dist = to.magnitude;
                 if (dist > (isCurrent ? keepRange : range)) continue;
                 float facing = dist > 0.01f ? Vector3.Dot(forward, to / dist) : 1f;
                 float score = dist - _frontBonus * facing - (isCurrent ? _autoSwitchBias : 0f);
-                if (score < bestScore) { bestScore = score; best = c.transform; }
+                if (score < bestScore) { bestScore = score; best = candidate; }
             }
             return best;
+        }
+
+        // radius 안의 적을 모은다. 서버가 아닌 화면의 몬스터 사본에는 몸통 콜라이더가 없어
+        // 물리 검색에 안 잡히므로, 화면에 있는 몬스터 명단에서도 더한다
+        private void CollectCandidates(float radius, List<Transform> results)
+        {
+            var layers = _runner.Profile.TargetLayers;
+            foreach (var d in SphereAttackResolver.QueryCandidates(gameObject, transform.position, radius, layers))
+                if (d is Component c) results.Add(c.transform);
+
+            foreach (var monster in Monster.MonsterHealth.ActiveOnClient)
+            {
+                if (monster == null || !monster.IsAlive || !monster.gameObject.activeInHierarchy) continue;
+                var t = monster.transform;
+                if (((1 << monster.gameObject.layer) & layers.value) == 0 || results.Contains(t)) continue;
+                if (SqrDistance(t) <= radius * radius) results.Add(t);
+            }
         }
 
         // 아직 공격할 수 있는 대상인가 (살아 있고 range 안)

@@ -112,7 +112,8 @@ namespace MySecondWorld.Combat.Player
             return taken;
         }
 
-        private void ReleaseNocked()
+        // 손에 든 화살을 치운다
+        public void ReleaseNocked()
         {
             if (_nocked == null) return;
 

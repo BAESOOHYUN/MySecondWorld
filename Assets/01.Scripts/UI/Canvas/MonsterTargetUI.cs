@@ -1,6 +1,7 @@
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using R3;
+using MySecondWorld.Combat;
 using MySecondWorld.Combat.Monster;
 using MySecondWorld.Combat.Player;
 using MySecondWorld.Interaction;
@@ -17,92 +18,25 @@ namespace MySecondWorld.UI
     {
         private ScreenFollowUI _follow;
         private MonsterHealth _state;
-        private PlayerAttackController _attackController;
         private Transform _currentTarget;
 
         private void Awake() => _follow = GetComponent<ScreenFollowUI>();
 
-        private void Start()
+        // 내 캐릭터가 지금 잡은 타겟(자동·고정)을 따라간다
+        private void Update()
         {
-            var resolver = FindAnyObjectByType<TapTargetResolver>();
-            if (resolver == null)
+            var targeting = CombatTargeting.Local;
+            var target = targeting != null ? targeting.Current : null;
+            if (target == null)
             {
-                Debug.LogError("[MonsterTargetUI] TapTargetResolver를 찾지 못했습니다.", this);
-            }
-            else
-            {
-                resolver.OnTargetTapped
-                    .Subscribe(HandleTargetTapped)
-                    .AddTo(destroyCancellationToken);
-            }
-
-            if (PlayerAttackController.Local != null)
-                SubscribeToAttackController(PlayerAttackController.Local);
-
-            PlayerAttackController.LocalReady += SubscribeToAttackController;
-        }
-
-        private void OnDestroy()
-        {
-            PlayerAttackController.LocalReady -= SubscribeToAttackController;
-            UnsubscribeFromAttackController();
-        }
-
-        private void OnDisable() => Clear();
-
-        private void SubscribeToAttackController(PlayerAttackController controller)
-        {
-            UnsubscribeFromAttackController();
-            _attackController = controller;
-            if (_attackController != null)
-            {
-                _attackController.OnCurrentTargetChanged += HandleCurrentTargetChanged;
-            }
-        }
-
-        private void UnsubscribeFromAttackController()
-        {
-            if (_attackController != null)
-            {
-                _attackController.OnCurrentTargetChanged -= HandleCurrentTargetChanged;
-                _attackController = null;
-            }
-        }
-
-        private void HandleTargetTapped(ITapTargetable target)
-        {
-            // PlayerTapAttack의 선택 규칙과 같아야 조준점과 실제 선택이 어긋나지 않는다.
-            // 빈 곳 탭은 유지, 다른 대상 선택은 해제(결정 ②).
-            if (target == null) return;
-            if (target is not MonsterTapTarget monster)
-            {
-                Clear();
+                if (_currentTarget != null) Clear();
                 return;
             }
-
-            SetTargetTransform(monster.Anchor);
+            SetTargetTransform(target);
         }
 
-        private void HandleCurrentTargetChanged(Transform target)
-        {
-            if (target != null)
-            {
-                SetTargetTransform(target);
-            }
-            else
-            {
-                // 실시간 타겟이 사라졌을 때: 수동 탭 선택(SelectedTarget)이 남아있고 살아있으면 복귀, 아니면 숨김
-                var selected = _attackController != null ? _attackController.SelectedTarget : null;
-                if (selected != null && selected.gameObject.activeInHierarchy)
-                {
-                    SetTargetTransform(selected);
-                }
-                else
-                {
-                    Clear();
-                }
-            }
-        }
+        // 꺼지면 조준점을 걷는다
+        private void OnDisable() => Clear();
 
         private void SetTargetTransform(Transform targetTransform)
         {

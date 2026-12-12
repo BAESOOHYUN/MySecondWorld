@@ -43,6 +43,25 @@ namespace MySecondWorld.Move
         public bool RotationLocked { get; set; }
         public bool MovementLocked { get; set; }
 
+        // 전투 행동용 (2026-12-13 본게임 교체). MovementLocked는 스턴·사망이 쓰므로 따로 둔다
+        public bool ActionLocked { get; set; }        // 행동 중이라 땅에서 걷기를 멈춘다 (공중에서는 그대로)
+        public bool JumpLocked { get; set; }          // 행동 중에는 점프를 시작하지 않는다
+        public float SpeedScale { get; set; } = 1f;   // 걷는 속도 배율 (쏘며 걷기, 이동 속도 효과)
+
+        // 지금 걷고 있는 수평 속도 (m/s)
+        public Vector3 HorizontalVelocity => _moveDirection;
+
+        // 누르고 있는 이동 입력을 카메라 기준 세계 방향으로. 입력이 없으면 0 (구르기 방향에 쓴다)
+        public Vector3 InputWorldDirection
+        {
+            get
+            {
+                var input = new Vector3(MoveX.Value, 0f, MoveY.Value);
+                if (input.sqrMagnitude < DeadZone || GetCameraYAngle == null) return Vector3.zero;
+                return Quaternion.Euler(0f, GetCameraYAngle(), 0f) * input.normalized;
+            }
+        }
+
         // Private State
         private Vector3 _inputDirection;
         private Vector3 _moveDirection; // 수평 이동 벡터 (JoyStickMove에서 계산, Gravity에서 사용)
@@ -152,8 +171,8 @@ namespace MySecondWorld.Move
 
             Vector3 rawInput = new Vector3(MoveX.Value, 0f, MoveY.Value);
 
-            // "조이스틱 입력이 거의 없거나" OR "방금 착지해서 경직 중"
-            if (rawInput.sqrMagnitude < DeadZone || _landingTimer > 0)
+            // "조이스틱 입력이 거의 없거나" OR "방금 착지해서 경직 중" OR "서서 하는 행동 중"
+            if (rawInput.sqrMagnitude < DeadZone || _landingTimer > 0 || (ActionLocked && IsGrounded))
             {
                 // 이동 방향·속도를 0으로 초기화하고 함수 종료
                 _moveDirection = Vector3.zero;
@@ -176,7 +195,7 @@ namespace MySecondWorld.Move
 
             // 공중에서는 이동 감도 줄이기
             float speed = IsGrounded ? _moveSpeed : _moveSpeed * _airControlMultiplier;
-            _moveDirection = moveDir * speed;
+            _moveDirection = moveDir * (speed * SpeedScale);
 
             // 부드러운 캐릭터 회전
             Quaternion targetRotation = Quaternion.Euler(0f, targetAngle, 0f);
@@ -216,7 +235,7 @@ namespace MySecondWorld.Move
                 _velocity.y = GroundedVelocity;
 
             // 점프 입력
-            if (Jump.Value > 0 && IsGrounded)
+            if (Jump.Value > 0 && IsGrounded && !JumpLocked)
             {
                 _velocity.y = Mathf.Sqrt(_jumpHeight * _jumpSpeed * -Gravity);
                 _jumpStartTimer = JumpStartDuration;
