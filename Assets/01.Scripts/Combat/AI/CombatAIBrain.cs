@@ -83,6 +83,7 @@ namespace MySecondWorld.Combat.AI
 
         private ActionRunner _runner;
         private NavMeshAgent _agent;
+        private float _baseSpeed; // 상태가 정한 속도 (배율 곱하기 전)
         private Health _health;
         private Animator _animator;
         private bool _hasSpeedParam;
@@ -172,7 +173,7 @@ namespace MySecondWorld.Combat.AI
             _active = _table;
             _readyAt = new float[_active.Rows.Count];
             _agent.enabled = true;
-            _agent.speed = _active.MoveSpeed;
+            SetSpeed(_active.MoveSpeed);
             _agent.Warp(_home);
             _health.OnDamagedWithAttacker += HandleDamaged;
             BuildStateMachine();
@@ -243,7 +244,7 @@ namespace MySecondWorld.Combat.AI
         private void EnterChase()
         {
             _agent.updateRotation = true;
-            _agent.speed = _active.MoveSpeed;
+            SetSpeed(_active.MoveSpeed);
         }
 
         // [서버] 전투: 걷기를 멈추고, 몸 돌리기는 직접 한다
@@ -269,23 +270,23 @@ namespace MySecondWorld.Combat.AI
             {
                 _returningToOwner = true;
                 _agent.updateRotation = true;
-                _agent.speed = _active.MoveSpeed * _active.ReturnSpeedScale;
+                SetSpeed(_active.MoveSpeed * _active.ReturnSpeedScale);
                 _nextThinkAt = 0f;
                 return;
             }
             _returningToOwner = false;
             _health.SetTargetable(false);
             _agent.updateRotation = true;
-            _agent.speed = _active.MoveSpeed * _active.ReturnSpeedScale;
+            SetSpeed(_active.MoveSpeed * _active.ReturnSpeedScale);
             MoveTo(_home);
         }
 
         // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌리고 체력 가득
         private void ExitReturn()
         {
-            if (_returningToOwner) { _returningToOwner = false; _agent.speed = _active.MoveSpeed; return; } // 컴패니언은 체력·방향을 건드리지 않는다
+            if (_returningToOwner) { _returningToOwner = false; SetSpeed(_active.MoveSpeed); return; } // 컴패니언은 체력·방향을 건드리지 않는다
             ResetPhase(); // 체력을 다 채우니 첫 페이즈부터 다시 (속도도 첫 표 기준으로 바로 아래에서)
-            _agent.speed = _active.MoveSpeed;
+            SetSpeed(_active.MoveSpeed);
             _health.SetTargetable(true);
             transform.rotation = _homeRotation;
             _restore?.ServerRestoreFull();
@@ -302,11 +303,19 @@ namespace MySecondWorld.Combat.AI
 
         #region 매 프레임 (서버)
 
+        // 상태가 정한 걷는 속도를 기억하고, 버프·디버프 배율을 곱해 넣는다
+        private void SetSpeed(float speed)
+        {
+            _baseSpeed = speed;
+            _agent.speed = speed * _runner.MoveScale;
+        }
+
         // [서버] 지금 상태의 일을 한다
         [ServerCallback]
         private void Update()
         {
             if (_sm == null) return;
+            if (_agent.enabled) _agent.speed = _baseSpeed * _runner.MoveScale; // 상태 중간에 걸린 둔화·가속도 바로
 
             if (_health.IsDead)
             {
@@ -477,7 +486,7 @@ namespace MySecondWorld.Combat.AI
             StopBackOff();
             _active = table;
             _readyAt = new float[table.Rows.Count];
-            if (Current != State.Return) _agent.speed = table.MoveSpeed;
+            if (Current != State.Return) SetSpeed(table.MoveSpeed);
         }
 
         #endregion
@@ -490,7 +499,7 @@ namespace MySecondWorld.Combat.AI
             if (!_waiting)
             {
                 _waiting = true;
-                _agent.speed = _active.CircleSpeed;
+                SetSpeed(_active.CircleSpeed);
                 _circleFlipAt = 0f;
             }
             Face(_target.position, _active.TurnSpeed * Time.deltaTime);
@@ -517,7 +526,7 @@ namespace MySecondWorld.Combat.AI
             if (!_waiting) return;
             _waiting = false;
             Halt();
-            _agent.speed = _active.MoveSpeed;
+            SetSpeed(_active.MoveSpeed);
         }
 
         // [서버] 대상을 바라본 채 대상 반대쪽으로 뒷걸음질한다 (원거리 몬스터의 거리 유지)
@@ -526,7 +535,7 @@ namespace MySecondWorld.Combat.AI
             if (!_backingOff)
             {
                 _backingOff = true;
-                _agent.speed = _active.BackOffSpeed;
+                SetSpeed(_active.BackOffSpeed);
                 _nextThinkAt = 0f;
             }
             if (Time.time < _nextThinkAt) return;
@@ -562,7 +571,7 @@ namespace MySecondWorld.Combat.AI
             if (!_backingOff) return;
             _backingOff = false;
             Halt();
-            _agent.speed = _active.MoveSpeed;
+            SetSpeed(_active.MoveSpeed);
         }
 
         #endregion
@@ -667,7 +676,7 @@ namespace MySecondWorld.Combat.AI
             if (distance <= _followDistance) { Halt(); return; }
 
             _agent.updateRotation = true;
-            _agent.speed = distance > _catchUpDistance ? _active.MoveSpeed * _active.ReturnSpeedScale : _active.MoveSpeed;
+            SetSpeed(distance > _catchUpDistance ? _active.MoveSpeed * _active.ReturnSpeedScale : _active.MoveSpeed);
             var fromOwner = transform.position - _owner.position;
             fromOwner.y = 0f;
             fromOwner = fromOwner.sqrMagnitude > 0.01f ? fromOwner.normalized : -_owner.forward;

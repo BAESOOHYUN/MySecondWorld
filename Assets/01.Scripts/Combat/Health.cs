@@ -30,11 +30,15 @@ namespace MySecondWorld.Combat
         // 피해 문지기(무적 구간). 행동 실행기가 붙은 오브젝트만 있다. 없으면 예전처럼 항상 통과
         private IDamageFilter _damageFilter;
 
+        // 받는 피해에 곱하는 값 (버프·디버프, CombatStatus가 넣는다. 2026-12-12 R3)
+        public float DamageTakenScale { get; set; } = 1f;
+
         private void Awake() => _damageFilter = GetComponent<IDamageFilter>();
 
         private void OnEnable()
         {
             CurrentHP = _maxHP;
+            DamageTakenScale = 1f; // 풀에서 다시 나올 때 직전의 버프가 남지 않게
         }
 
         public void Initialize(float maxHP)
@@ -79,6 +83,8 @@ namespace MySecondWorld.Combat
 
             // 무적 구간(구르기·기상)이면 피해를 통째로 무시한다
             if (_damageFilter != null && _damageFilter.BlocksDamage(attacker)) return;
+            damage *= DamageTakenScale;
+            if (damage <= 0f) return;
             CurrentHP = Mathf.Max(0f, CurrentHP - damage);
             if (attacker != null) { LastAttacker = attacker; LastDamagedAt = Time.time; }
 

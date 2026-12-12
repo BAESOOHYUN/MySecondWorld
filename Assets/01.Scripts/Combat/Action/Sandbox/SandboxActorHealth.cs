@@ -7,10 +7,13 @@ namespace MySecondWorld.Combat.Sandbox
     // 전투 시험용 씬 전용 체력 동기화 (2026-12-11 전투 개편).
     // 플레이어·허수아비 모두에 붙인다. 옛 PlayerHealth/MonsterHealth의 피격 처리(경직·조준 취소)를 거치지 않아
     // 새 행동 실행기(ActionRunner)의 피격 반응만 시험할 수 있다. 죽으면 몇 초 뒤 제자리에서 다시 일어난다.
-    public class SandboxActorHealth : NetworkActorHealth, AI.IServerHealthRestore
+    public class SandboxActorHealth : NetworkActorHealth, AI.IServerHealthRestore, MySecondWorld.Foundation.IHealable
     {
         [Tooltip("죽은 뒤 다시 일어나기까지(초)")]
         [Min(0f)] [SerializeField] private float _reviveDelay = 3f;
+
+        // [서버] 회복 효과를 받는다 (2026-12-12 R3)
+        public bool TryHeal(float amount) => TryHealCore(amount);
 
         // [서버] HP 0: 모든 화면에 사망 이펙트·모션, 잠시 뒤 부활
         protected override void OnServerDied()

@@ -403,7 +403,7 @@ namespace MySecondWorld.Combat.Sandbox
             if (input.sqrMagnitude > 0.01f)
             {
                 input.Normalize();
-                speed = acting ? _moveSpeed * _moveWhileActingScale : _moveSpeed;
+                speed = (acting ? _moveSpeed * _moveWhileActingScale : _moveSpeed) * _runner.MoveScale;
                 velocity = input * speed;
                 transform.position += velocity * Time.deltaTime;
                 var face = input;

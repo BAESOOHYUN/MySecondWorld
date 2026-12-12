@@ -5,7 +5,14 @@ using UnityEngine;
 namespace MySecondWorld.Combat
 {
     // 판정의 '누구에게' (2026-12-12 스킬 구조 개편 R1). 중심 + 모양 + 크기 + 몇 명을 여기 한 곳에서 정한다.
-    // 편(적·아군·나)은 R3에서 들어온다 — 지금은 시전자가 때릴 수 있는 적.
+    // 편(적·아군·나)은 R3 (2026-12-12).
+    public enum JudgeSide
+    {
+        [InspectorName("적")] Enemy,               // 시전자가 때릴 수 있는 레이어
+        [InspectorName("아군 (나 포함)")] Ally,     // 시전자와 같은 진영
+        [InspectorName("나")] Self,                // 영역과 상관없이 시전자만
+    }
+
     public enum JudgeCenter
     {
         [InspectorName("나")] Caster,               // 이 순간 시전자 자리 (앞 거리만큼 몸 앞)
@@ -23,13 +30,14 @@ namespace MySecondWorld.Combat
     public enum JudgeCount
     {
         [InspectorName("전부")] All,
-        [InspectorName("1명 (고른 타겟 우선, 없으면 가까운 적)")] One,
+        [InspectorName("1명 (고른 타겟 우선, 없으면 가까운 적·가장 다친 아군)")] One,
         [InspectorName("고른 타겟·맞힌 적만")] DirectOnly,
     }
 
     [Serializable]
     public class JudgeTarget
     {
+        [FieldLabel("편")] [SerializeField] private JudgeSide _side = JudgeSide.Enemy;
         [FieldLabel("중심")] [SerializeField] private JudgeCenter _center = JudgeCenter.Caster;
         [FieldLabel("앞 거리(m)")] [SerializeField] private float _forward;
         [FieldLabel("모양")] [SerializeField] private JudgeShape _shape = JudgeShape.Circle;
@@ -52,6 +60,13 @@ namespace MySecondWorld.Combat
             center = default;
             radius = _radius;
             if (ctx.Caster == null) return result;
+
+            if (_side == JudgeSide.Self)
+            {
+                center = ctx.Caster.transform.position;
+                if (ctx.Caster.TryGetComponent(out IDamageable self) && !self.IsDead) result.Add(self);
+                return result;
+            }
 
             var casterPosition = ctx.Caster.transform.position;
             var forward = Flat(ctx.Caster.transform.forward);
@@ -78,9 +93,12 @@ namespace MySecondWorld.Combat
             // 직선은 가운데를 중심으로 넉넉한 원을 훑고 아래에서 거른다
             var queryCenter = _shape == JudgeShape.Line ? center + direction * (radius * 0.5f) : center;
             var queryRadius = _shape == JudgeShape.Line ? (radius + width) * 0.5f : radius;
-            foreach (var target in SphereAttackResolver.QueryCandidates(ctx.Caster, queryCenter, queryRadius, ctx.TargetLayers, ctx.Target))
+            var found = _side == JudgeSide.Ally
+                ? QueryAllies(ctx.Caster, queryCenter, queryRadius)
+                : SphereAttackResolver.QueryCandidates(ctx.Caster, queryCenter, queryRadius, ctx.TargetLayers, ctx.Target);
+            foreach (var target in found)
             {
-                if (target is not Component body) continue;
+                if (target is not Component body || !MySecondWorld.Network.MatchScope.Same(ctx.Caster, body.gameObject)) continue;
                 var position = body.transform.position;
                 float bodyRadius = BodyRadius(body);
                 if (_shape == JudgeShape.Fan && !InFan(center, direction, angle, position, bodyRadius)) continue;
@@ -95,7 +113,28 @@ namespace MySecondWorld.Combat
             return result;
         }
 
-        // 1명만 남긴다: 고른 타겟(맞힌 적)이 있으면 그 적, 없으면 One은 중심에서 가장 가까운 적
+        // 영역 안에서 시전자와 같은 진영(자신 포함). 레이어는 가리지 않고 진영으로 고른다
+        private static List<IDamageable> QueryAllies(GameObject caster, Vector3 point, float radius)
+        {
+            var allies = new List<IDamageable>();
+            if (!caster.TryGetComponent(out IDamageable self) || self.Faction == CombatFaction.None) return allies;
+            foreach (var collider in Physics.OverlapSphere(point, radius, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var found = collider.GetComponentInParent<IDamageable>();
+                if (found != null && !found.IsDead && found.IsTargetable && found.Faction == self.Faction && !allies.Contains(found))
+                    allies.Add(found);
+            }
+            return allies;
+        }
+
+        // 남은 체력 비율 (작을수록 많이 다침). 체력을 못 읽으면 멀쩡한 것으로 본다
+        private static float HealthRatio(Component body)
+        {
+            var health = body.GetComponentInParent<Health>();
+            return health != null && health.MaxHP > 0f ? health.CurrentHP / health.MaxHP : 1f;
+        }
+
+        // 1명만 남긴다: 고른 타겟(맞힌 적)이 있으면 그 대상, 없으면 One은 적이면 중심에서 가장 가까운 적, 아군이면 가장 다친 아군
         private void KeepOne(List<IDamageable> targets, Transform preferred, Vector3 center)
         {
             IDamageable chosen = null;
@@ -105,8 +144,8 @@ namespace MySecondWorld.Combat
                 var t = ((Component)target).transform;
                 if (preferred != null && (t == preferred || t.IsChildOf(preferred) || preferred.IsChildOf(t))) { chosen = target; break; }
                 if (_count == JudgeCount.DirectOnly) continue;
-                float distance = Flat(t.position - center).sqrMagnitude;
-                if (distance < best) { best = distance; chosen = target; }
+                float score = _side == JudgeSide.Ally ? HealthRatio((Component)target) : Flat(t.position - center).sqrMagnitude;
+                if (score < best) { best = score; chosen = target; }
             }
             targets.Clear();
             if (chosen != null) targets.Add(chosen);

@@ -117,6 +117,13 @@ namespace MySecondWorld.Combat
         // 이 화면에서 지금 걸어도 되는가: 쉬는 중이거나, 걸을 수 있는 행동 중 (2026-12-11 활 평타). 모으는 중엔 제자리 (S2-24)
         public bool CanMoveLocal => !_localCharge.Active && (!IsRunning(_local, Time.time) || _local.AllowMove);
 
+        // 이동 속도 버프·디버프 배율. 서버가 정하고, 움직이는 쪽(주인 화면·서버 AI)이 걷는 속도에 곱한다 (2026-12-12 R3)
+        [SyncVar] private float _moveScale = 1f;
+        public float MoveScale => _moveScale;
+
+        [Server]
+        public void ServerSetMoveScale(float scale) => _moveScale = scale;
+
         // [서버] 서버에서 행동(공격·피격 반응 포함)이 진행 중인가. AI가 이 동안 멈춰 선다 (2026-12-12 5단계)
         public bool IsBusyServer => _serverChargeIndex >= 0 || IsRunning(_server, Time.time);
 
@@ -799,7 +806,7 @@ namespace MySecondWorld.Combat
             IReadOnlyList<IDamageable> candidates = findTargets
                 ? SphereAttackResolver.QueryCandidates(gameObject, aim, radius, _profile.TargetLayers, preferred)
                 : Array.Empty<IDamageable>();
-            var ctx = new SkillContext(gameObject, candidates, GetPower() * skill.PowerScale, null, _animator)
+            var ctx = new SkillContext(gameObject, candidates, GetPower() * skill.PowerScale * AttackScale, null, _animator)
             {
                 Target = preferred,
                 TargetLayers = _profile.TargetLayers,
@@ -883,6 +890,9 @@ namespace MySecondWorld.Combat
             AnimClipCache[skill] = list;
             return list;
         }
+
+        // [서버] 공격력 버프·디버프 배율 (걸린 것이 없으면 1)
+        private float AttackScale => TryGetComponent(out CombatStatus status) ? status.AttackScale : 1f;
 
         // [서버] 공격력: 전용 공급원 → 무기 → 프로필 기본값
         private float GetPower()

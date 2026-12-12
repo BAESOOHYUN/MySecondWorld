@@ -404,21 +404,26 @@ namespace MySecondWorld.Combat.EditorTools
             SerializedProperty Of(string name) => target.FindPropertyRelative(name);
             var shape = Of("_shape");
             var useAim = Of("_useAimSize");
-            Field(Of("_center"), "중심");
-            Field(Of("_forward"), "앞 거리(m)");
-            Field(shape, "모양");
-            Field(useAim, "조준 표시 크기 그대로");
-            if (!useAim.boolValue)
+            var side = Of("_side");
+            Field(side, "편");
+            if ((JudgeSide)side.enumValueIndex != JudgeSide.Self) // '나'는 영역을 쓰지 않는다
             {
-                var current = (JudgeShape)shape.enumValueIndex;
-                Field(Of("_radius"), current == JudgeShape.Line ? "길이(m)" : "반지름(m)");
-                if (current == JudgeShape.Fan) Field(Of("_angle"), "부채꼴 각도");
-                if (current == JudgeShape.Line) Field(Of("_width"), "직선 폭(m)");
+                Field(Of("_center"), "중심");
+                Field(Of("_forward"), "앞 거리(m)");
+                Field(shape, "모양");
+                Field(useAim, "조준 표시 크기 그대로");
+                if (!useAim.boolValue)
+                {
+                    var current = (JudgeShape)shape.enumValueIndex;
+                    Field(Of("_radius"), current == JudgeShape.Line ? "길이(m)" : "반지름(m)");
+                    if (current == JudgeShape.Fan) Field(Of("_angle"), "부채꼴 각도");
+                    if (current == JudgeShape.Line) Field(Of("_width"), "직선 폭(m)");
+                }
+                Field(Of("_count"), "몇 명");
+                Field(Of("_excludeAlreadyHit"), "이미 맞은 대상 제외");
             }
-            Field(Of("_count"), "몇 명");
-            Field(Of("_excludeAlreadyHit"), "이미 맞은 적 제외");
             // 칸의 보임이 달라지는 값이 바뀌면 다시 그린다
-            foreach (var property in new[] { repeat, shape, useAim })
+            foreach (var property in new[] { repeat, side, shape, useAim })
                 root.TrackPropertyValue(property, _ => _onChanged(_selected));
 
             Title("무엇을");
@@ -430,7 +435,9 @@ namespace MySecondWorld.Combat.EditorTools
                 var type = item.managedReferenceValue?.GetType();
                 var row = new VisualElement { style = { marginTop = 4, paddingLeft = 6, backgroundColor = new Color(1f, 1f, 1f, 0.04f) } };
                 var top = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
-                top.Add(new Label(type == typeof(JudgeDamage) ? "피해" : type == typeof(JudgeStagger) ? "경직" : type?.Name ?? "(비어 있음)"));
+                top.Add(new Label(type == typeof(JudgeDamage) ? "피해" : type == typeof(JudgeStagger) ? "경직"
+                    : type == typeof(JudgeHeal) ? "회복" : type == typeof(JudgeBuff) ? "버프·디버프"
+                    : type == typeof(JudgeOverTime) ? "지속 피해·회복" : type?.Name ?? "(비어 있음)"));
                 top.Add(new Button(() =>
                 {
                     _so.Update();
@@ -452,7 +459,7 @@ namespace MySecondWorld.Combat.EditorTools
                 root.Add(row);
             }
 
-            var add = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
+            var add = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 4 } };
             void AddButton<T>(string text) where T : JudgeEffect, new() => add.Add(new Button(() =>
             {
                 _so.Update();
@@ -463,6 +470,9 @@ namespace MySecondWorld.Combat.EditorTools
             }) { text = text });
             AddButton<JudgeDamage>("+ 피해");
             AddButton<JudgeStagger>("+ 경직");
+            AddButton<JudgeHeal>("+ 회복");
+            AddButton<JudgeBuff>("+ 버프·디버프");
+            AddButton<JudgeOverTime>("+ 지속");
             root.Add(add);
 
             Field(element.FindPropertyRelative("_feel"), "타격감");
