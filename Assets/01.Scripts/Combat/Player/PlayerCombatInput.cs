@@ -15,7 +15,7 @@ namespace MySecondWorld.Combat.Player
 {
     // 본게임 플레이어의 새 전투 입력 (2026-12-13 본게임 교체 1단계).
     //   모든 화면: 손에 든 무기 종류에 맞춰 행동 목록(검·활·마법)을 바꾼다 (애니메이터는 NetworkWeaponEquip이 바꾼다)
-    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, 적 탭 = 타겟 고정.
+    //   내 화면: E 평타(모바일 공격 버튼), R 강공, Shift 구르기, Tab 타겟 바꾸기, 1~4 스킬, Q 회복 포션, Ctrl+Q 컴패니언 포션, ` 무기 바꾸기, 적 탭 = 타겟 고정.
     //            행동 중에는 이동을 멈추거나(활 평타는 천천히 걸으며) 타겟을 본다
     [RequireComponent(typeof(ActionRunner))]
     public class PlayerCombatInput : NetworkBehaviour, ICombatant
@@ -139,10 +139,10 @@ namespace MySecondWorld.Combat.Player
         private void ApplyWeaponProfile()
         {
             if (_weaponEquip == null) return;
-            var profile = _weaponEquip.GetMainHandCategory() switch
+            var profile = MainHandRules.StyleOf(_weaponEquip.GetMainHandCategory()) switch
             {
-                WeaponCategory.Bow => _bowProfile,
-                WeaponCategory.Ring or WeaponCategory.Bracelet or WeaponCategory.Necklace => _casterProfile,
+                WeaponStyle.Bow => _bowProfile,
+                WeaponStyle.Caster => _casterProfile,
                 _ => _meleeProfile,
             };
             if (profile == null || _runner.Profile == profile) return;
@@ -159,6 +159,7 @@ namespace MySecondWorld.Combat.Player
             if (keyboard == null) return;
             if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
             if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
+            if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
             _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
             Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
             for (int i = 0; i < SlotCount; i++) _keys.Handle(SkillStartIndex + i, ButtonState.From(keyboard[digits[i]]));

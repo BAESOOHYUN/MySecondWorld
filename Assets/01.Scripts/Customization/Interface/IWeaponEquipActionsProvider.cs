@@ -9,6 +9,7 @@ namespace MySecondWorld.Customization
     {
         void EquipMainHand(int weaponDbKey, int slotIndex); // 어느 칸의 무기인지 함께 전달
         void UnequipMainHand();
+        void EquipNextWeapon(); // 가방의 다음 종류 무기로 바꿔 든다 (검 → 활 → 마법)
         int CurrentMainHandDbKey { get; }
         int CurrentMainHandInventorySlotIndex { get; } 
         event System.Action OnMainHandEquipChanged; // 장착/해제 시 발행 — InventoryUI가 버튼 라벨 갱신용으로 구독

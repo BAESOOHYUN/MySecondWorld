@@ -71,6 +71,9 @@ namespace MySecondWorld.Network
         private GameObject _currentVisual;
         private GameObject _currentQuiverVisual;
 
+        // 무기 바꾸기: 싸우는 방식마다 마지막에 들었던 무기 (0 = 검, 1 = 활, 2 = 마법)
+        private readonly int[] _lastDbKeyByStyle = { Unequipped, Unequipped, Unequipped };
+
         // ── 참조 ──
         private Inventory _inventory;
         private RuntimeAnimatorController _defaultController;      // 맨손일 때의 컨트롤러
@@ -146,6 +149,46 @@ namespace MySecondWorld.Network
 
         // 장비(CharacterAppearanceService)의 UnequipWearablePart에 해당
         public void UnequipMainHand() => EquipMainHand(Unequipped, Unequipped);
+
+        // 지금 든 무기의 다음 방식(검 → 활 → 마법) 무기를 가방에서 찾아 든다. 가방에 없는 방식은 건너뛴다.
+        // 같은 방식이 여러 개면 마지막에 들었던 것, 처음이면 가방 앞쪽 것
+        public void EquipNextWeapon()
+        {
+            if (!isLocalPlayer || _inventory == null) return;
+
+            // 맨손이면 검부터 (-1에서 시작)
+            int current = -1;
+            if (_predictedMainHandDbKey != Unequipped && Vault.Get(_predictedMainHandDbKey) is EquipmentItem held)
+            {
+                current = (int)MainHandRules.StyleOf(held.Category);
+                _lastDbKeyByStyle[current] = _predictedMainHandDbKey;
+            }
+
+            int styles = _lastDbKeyByStyle.Length;
+            for (int step = 1; step <= styles; step++)
+            {
+                int style = (current + step) % styles;
+                if (style == current) return; // 다른 방식의 무기가 가방에 없다
+                if (!TryFindWeapon((WeaponStyle)style, _lastDbKeyByStyle[style], out int dbKey, out int slot)) continue;
+                EquipMainHand(dbKey, slot);
+                return;
+            }
+        }
+
+        // 가방에서 style 방식의 무기를 찾는다. preferredDbKey가 있으면 그것, 없으면 앞 칸의 것
+        private bool TryFindWeapon(WeaponStyle style, int preferredDbKey, out int dbKey, out int slot)
+        {
+            dbKey = slot = Unequipped;
+            for (int i = 0; i < _inventory.MaxSlots; i++)
+            {
+                if (_inventory.Get(i)?.Source is not EquipmentItem item) continue;
+                if (!MainHandRules.IsAllowed(item.Category) || MainHandRules.StyleOf(item.Category) != style) continue;
+                int key = item.GetDbKey();
+                if (slot == Unequipped || key == preferredDbKey) { dbKey = key; slot = i; }
+                if (key == preferredDbKey) break;
+            }
+            return slot != Unequipped;
+        }
 
         #endregion
 
