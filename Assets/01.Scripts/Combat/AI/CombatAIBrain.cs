@@ -258,7 +258,7 @@ namespace MySecondWorld.Combat.AI
         {
             StopWaiting();
             StopBackOff();
-            ReleaseToken();
+            if (!_active.ReserveAttackSeat) ReleaseToken(); // 보스는 쫓아가는 동안에도 자리를 놓지 않는다 (놓았다 다시 뺏으면 셋이 겹친다)
         }
 
         // [서버] 복귀: 대상을 놓고, 맞지 않게 하고, 빠르게 제자리로 (S5-3)
@@ -365,6 +365,7 @@ namespace MySecondWorld.Combat.AI
             if (Owned) { RetargetIfInvalid(); ConsiderSwitchToOwnerTarget(); }
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
+            if (_active.ReserveAttackSeat) ReserveToken(); // 보스: 쫓기 시작할 때부터 자리를 차지한다
             if (distance <= _active.EngageRange) { Fire(Trigger.InRange); return; }
             // 붙기 전이라도 지금 거리에서 닿는 공격(도미노 장판 등)이 준비됐으면 멈춰 서서 쓴다
             if (Time.time >= _nextAttackAt && _active.HasCandidate(distance, Time.time, _readyAt)) { Fire(Trigger.InRange); return; }
@@ -381,6 +382,8 @@ namespace MySecondWorld.Combat.AI
             if (Owned) { RetargetIfInvalid(); ConsiderSwitchToOwnerTarget(); }
             if (ShouldGiveUp()) { Fire(Trigger.GiveUp); return; }
             float distance = DistanceToTarget();
+
+            if (_active.ReserveAttackSeat) ReserveToken(); // 보스: 기다리지 않고 자리만 차지한다
 
             // 순번표 자리가 없으면 대상을 바라보며 둘레를 옆걸음으로 돈다 (S5-4)
             if (_active.UseAttackToken && !TryAcquireToken())
@@ -798,11 +801,17 @@ namespace MySecondWorld.Combat.AI
             (Current == State.Chase || Current == State.Combat);
 
         // [서버] 대상의 순번표에서 자리를 받는다
-        private bool TryAcquireToken()
+        private bool TryAcquireToken() => TargetPool().TryAcquire(this);
+
+        // [서버] 대상의 순번표에서 자리 하나를 차지한다 (기다리지 않는 보스용)
+        private void ReserveToken() => TargetPool().Reserve(this);
+
+        // [서버] 대상의 순번표 (없으면 붙인다)
+        private AttackTokenPool TargetPool()
         {
             if (!_target.TryGetComponent(out AttackTokenPool pool))
                 pool = _target.gameObject.AddComponent<AttackTokenPool>();
-            return pool.TryAcquire(this);
+            return pool;
         }
 
         // [서버] 자리를 돌려준다

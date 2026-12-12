@@ -51,8 +51,10 @@ namespace MySecondWorld.Combat.AI
         [Min(1f)] [SerializeField] private float _loseRange = 14f;
 
         [Header("전투")]
-        [Tooltip("공격 순번표(토큰)를 받아야 공격 (근접 일반 몬스터 = 켬, 원거리·보스 = 끔, S5-4)")]
+        [Tooltip("공격 순번표(토큰)를 받아야 공격 (근접·원거리 몬스터 = 켬, 보스·컴패니언 = 끔. 2026-12-12부터 모든 몬스터가 같은 자리를 나눠 씀)")]
         [SerializeField] private bool _useAttackToken = true;
+        [Tooltip("순번을 기다리지 않고 자리 하나를 차지만 한다 (보스 = 켬). 그만큼 다른 몬스터가 덜 덤빈다")]
+        [SerializeField] private bool _reserveAttackSeat;
         [Tooltip("공격 하나가 끝난 뒤 다음 공격을 고르기까지 쉬는 시간(초)")]
         [Min(0f)] [SerializeField] private float _attackGap = 0.4f;
         [Tooltip("타겟 쪽으로 몸을 돌리는 속도(도/초)")]
@@ -74,6 +76,7 @@ namespace MySecondWorld.Combat.AI
         public float ReturnSpeedScale => _returnSpeedScale;
         public float LoseRange => _loseRange;
         public bool UseAttackToken => _useAttackToken;
+        public bool ReserveAttackSeat => _reserveAttackSeat;
         public float AttackGap => _attackGap;
         public float TurnSpeed => _turnSpeed;
         public float WaitRadius => _waitRadius;

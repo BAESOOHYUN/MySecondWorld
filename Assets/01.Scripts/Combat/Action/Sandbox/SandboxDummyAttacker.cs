@@ -1,4 +1,5 @@
 using Mirror;
+using MySecondWorld.Combat.Monster;
 using UnityEngine;
 
 namespace MySecondWorld.Combat.Sandbox
@@ -8,7 +9,7 @@ namespace MySecondWorld.Combat.Sandbox
     // 플레이어 쪽의 피격 반응·무적(구르기)·안 끊김 구간을 시험하려고 둔다. 5단계에서 진짜 AI로 대체.
     // ※ 허수아비 스킬의 효과 클립은 '판정 기준 = AimPoint'로 둘 것 (CasterFront는 아직 Monster 레이어만 찾는다)
     [RequireComponent(typeof(ActionRunner))]
-    public class SandboxDummyAttacker : NetworkBehaviour
+    public class SandboxDummyAttacker : NetworkBehaviour, IAttackTokenHolder
     {
         [Tooltip("공격 간격(초)")]
         [Min(0.2f)] [SerializeField] private float _interval = 2.5f;
@@ -31,9 +32,20 @@ namespace MySecondWorld.Combat.Sandbox
         private ActionRunner _runner;
         private float _nextAttackAt;
         private int _attackCount;
+        private Health _health;
+        private Transform _target; // 지금 순번표 자리를 쓰는 상대
 
-        // 실행기를 찾아 둔다
-        private void Awake() => _runner = GetComponent<ActionRunner>();
+        // 실행기·체력을 찾아 둔다
+        private void Awake()
+        {
+            _runner = GetComponent<ActionRunner>();
+            _health = GetComponent<Health>();
+        }
+
+        // 순번표 회수 판단: 살아 있고, 멈추지 않았고, 그 상대가 아직 사거리 근처에 있는가 (여유 1m = 판정은 몸 가장자리, 여기는 중심 거리)
+        public bool IsEngaging(Transform target) =>
+            isActiveAndEnabled && !Paused && !_health.IsDead && _target == target &&
+            Vector3.Distance(transform.position, target.position) <= _range + 1f;
 
         // [서버] 간격마다 가까운 대상에게 공격을 시도한다
         [ServerCallback]
@@ -51,7 +63,16 @@ namespace MySecondWorld.Combat.Sandbox
                 float d = (comp.transform.position - transform.position).sqrMagnitude;
                 if (d < best) { best = d; nearest = comp.transform; }
             }
-            if (nearest == null) return;
+            if (nearest == null || _health.IsDead) return;
+
+            // 몬스터들과 같은 순번표를 쓴다: 자리가 없으면 이번 차례는 건너뛴다 (2026-12-12)
+            if (_target != nearest)
+            {
+                if (_target != null && _target.TryGetComponent(out AttackTokenPool old)) old.Release(this);
+                _target = nearest;
+            }
+            if (!nearest.TryGetComponent(out AttackTokenPool pool)) pool = nearest.gameObject.AddComponent<AttackTokenPool>();
+            if (!pool.TryAcquire(this)) return;
             _attackCount++;
 
             var flat = nearest.position - transform.position;
