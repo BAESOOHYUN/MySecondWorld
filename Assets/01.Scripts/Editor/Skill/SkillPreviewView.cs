@@ -436,6 +436,10 @@ namespace MySecondWorld.Combat.EditorTools
             if (elapsed > 0f) animator.Update(elapsed);
         }
 
+        // 층의 상태 전부 (검·마법 같은 묶음 안에 든 것까지)
+        internal static IEnumerable<ChildAnimatorState> AllStates(AnimatorStateMachine machine)
+            => machine.states.Concat(machine.stateMachines.SelectMany(child => AllStates(child.stateMachine)));
+
         // trigger로 들어가는 애니메이터 상태(층·이름 해시)를 찾는다 (아무 상태에서·다른 상태에서 들어가는 전이 모두)
         private bool FindState(Animator animator, string trigger, out (int layer, int hash, float offset) state)
         {
@@ -449,7 +453,7 @@ namespace MySecondWorld.Combat.EditorTools
                 {
                     var machine = controller.layers[layer].stateMachine;
                     var transitions = machine.anyStateTransitions.Cast<AnimatorTransitionBase>()
-                        .Concat(machine.states.SelectMany(s => s.state.transitions));
+                        .Concat(AllStates(machine).SelectMany(s => s.state.transitions));
                     foreach (var tr in transitions)
                     {
                         if (tr.destinationState == null || !tr.conditions.Any(c => c.parameter == trigger)) continue;

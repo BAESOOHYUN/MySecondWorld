@@ -124,7 +124,7 @@ namespace MySecondWorld.Combat.EditorTools
             {
                 var machine = layer.stateMachine;
                 var transitions = machine.anyStateTransitions.Cast<AnimatorTransitionBase>()
-                    .Concat(machine.states.SelectMany(s => s.state.transitions));
+                    .Concat(SkillPreviewView.AllStates(machine).SelectMany(s => s.state.transitions));
                 foreach (var tr in transitions)
                     if (tr.destinationState != null && tr.conditions.Any(c => c.parameter == trigger))
                         return tr.destinationState.name;
