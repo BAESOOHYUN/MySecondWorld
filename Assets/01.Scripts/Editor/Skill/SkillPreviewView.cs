@@ -712,6 +712,8 @@ namespace MySecondWorld.Combat.EditorTools
                     ps.Simulate(local, false, true, true);
                 foreach (var crack in instance.GetComponentsInChildren<GroundCrackEffect>())
                     crack.PreviewAt(local);
+                foreach (var beam in instance.GetComponentsInChildren<LightBeamEffect>())
+                    beam.PreviewAt(local);
             }
         }
 

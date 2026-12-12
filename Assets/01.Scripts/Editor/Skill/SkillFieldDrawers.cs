@@ -57,6 +57,8 @@ namespace MySecondWorld.Combat.EditorTools
             { "ChargeHoldTrigger", "기 모으기 (자세 유지)" },
             { "HeavySlamTrigger", "강하게 내려찍기" },
             { "LeapSlamTrigger", "도약 내려찍기" },
+            { "SkillRaiseTrigger", "무기 치켜들기 (자세 유지)" },
+            { "SkillSlamTrigger", "치켜든 무기 내려치기" },
             { "DodgeTrigger", "구르기" },
             { "HitTrigger", "맞음 (움찔)" },
             { "DeathTrigger", "죽음 (쓰러지는 동작)" },
