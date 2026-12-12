@@ -59,7 +59,7 @@ namespace MySecondWorld.Combat
             {
                 float end = 0f;
                 foreach (var clip in _timeline)
-                    if (clip != null && clip is not VfxClip) end = Mathf.Max(end, clip.StartTime + clip.Duration);
+                    if (clip != null && clip is not VfxClip && clip is not CameraPullClip) end = Mathf.Max(end, clip.StartTime + clip.Duration);
                 return end;
             }
         }

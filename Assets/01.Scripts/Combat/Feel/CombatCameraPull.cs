@@ -1,0 +1,87 @@
+using System.Threading;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace MySecondWorld.Combat.Feel
+{
+    // 내 화면 카메라를 잠깐 뒤로 뺐다가 되돌린다 (2026-12-13 8단계, 애월의 심판).
+    // 흔들림(CombatCameraShake)과 같은 방식: 그릴 때만 위치를 뒤로 밀고 바로 되돌려서, 카메라 추적 코드(시네머신·시험 씬)와 부딪히지 않는다.
+    public class CombatCameraPull : MonoBehaviour
+    {
+        private Camera _camera;
+        private float _distance;            // 가장 많이 빠졌을 때(m)
+        private float _inTime, _holdTime, _outTime;
+        private float _startedAt = float.NegativeInfinity;
+        private CancellationToken _cancel;  // 기술이 끊기면 바로 돌아오기 시작한다
+        private Vector3 _applied;           // 이번 프레임 그릴 때 밀어 둔 만큼
+
+        // 지금 뒤로 빠진 거리(m) — 0이면 평소 시점 (시험·디버그용)
+        public float CurrentOffset => Evaluate(Time.time - _startedAt);
+
+        // 뒤로 뺀다. 이미 진행 중이면 새 값으로 바꾼다
+        public static void Play(float distance, float inTime, float holdTime, float outTime, CancellationToken cancel)
+        {
+            var cam = Camera.main;
+            if (cam == null || distance <= 0f) return;
+            if (!cam.TryGetComponent(out CombatCameraPull pull)) pull = cam.gameObject.AddComponent<CombatCameraPull>();
+            pull._distance = distance;
+            pull._inTime = Mathf.Max(0.01f, inTime);
+            pull._holdTime = Mathf.Max(0f, holdTime);
+            pull._outTime = Mathf.Max(0.01f, outTime);
+            pull._startedAt = Time.time;
+            pull._cancel = cancel;
+        }
+
+        private void OnEnable()
+        {
+            _camera = GetComponent<Camera>();
+            RenderPipelineManager.beginCameraRendering += OnBeginRender;
+            RenderPipelineManager.endCameraRendering += OnEndRender;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginRender;
+            RenderPipelineManager.endCameraRendering -= OnEndRender;
+        }
+
+        // 끊겼으면 지금 위치에서 돌아오는 구간으로 건너뛴다
+        private void Update()
+        {
+            if (!_cancel.IsCancellationRequested) return;
+            float elapsed = Time.time - _startedAt;
+            if (elapsed < _inTime + _holdTime)
+            {
+                _distance = Evaluate(elapsed);
+                _startedAt = Time.time - _inTime - _holdTime;
+            }
+            _cancel = default;
+        }
+
+        // 시작 후 t초의 거리: 부드럽게 빠짐 → 머묾 → 부드럽게 돌아옴
+        private float Evaluate(float t)
+        {
+            if (t < 0f) return 0f;
+            if (t < _inTime) return _distance * Mathf.SmoothStep(0f, 1f, t / _inTime);
+            if (t < _inTime + _holdTime) return _distance;
+            float back = (t - _inTime - _holdTime) / _outTime;
+            return back >= 1f ? 0f : _distance * Mathf.SmoothStep(1f, 0f, back);
+        }
+
+        // 그리기 직전: 보는 방향의 반대로 민다
+        private void OnBeginRender(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam != _camera) return;
+            _applied = transform.forward * -CurrentOffset;
+            transform.position += _applied;
+        }
+
+        // 그린 직후 되돌린다
+        private void OnEndRender(ScriptableRenderContext context, Camera cam)
+        {
+            if (cam != _camera || _applied == Vector3.zero) return;
+            transform.position -= _applied;
+            _applied = Vector3.zero;
+        }
+    }
+}
