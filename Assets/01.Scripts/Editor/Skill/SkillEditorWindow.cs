@@ -66,6 +66,11 @@ namespace MySecondWorld.Combat.EditorTools
             toolbar.Add(new UnityEditor.UIElements.ToolbarButton(RefreshAll) { text = "새로고침" });
             pane.Add(toolbar);
 
+            var csvBar = new UnityEditor.UIElements.Toolbar();
+            csvBar.Add(new UnityEditor.UIElements.ToolbarButton(ExportCsv) { text = "CSV 내보내기" });
+            csvBar.Add(new UnityEditor.UIElements.ToolbarButton(ImportCsv) { text = "CSV 가져오기" });
+            pane.Add(csvBar);
+
             _list = new ListView
             {
                 itemsSource = _skills,
@@ -84,6 +89,58 @@ namespace MySecondWorld.Combat.EditorTools
             _list.selectionChanged += OnSelectionChanged;
             pane.Add(_list);
             return pane;
+        }
+
+        // ── 수치 CSV (7단계) ─────────────────────────────────────
+
+        // CSV를 두는 기본 폴더: 프로젝트 루트의 SkillData (Assets 밖이라 Unity가 읽어 들이지 않는다)
+        private static string CsvFolder => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "../SkillData"));
+
+        // 고른 폴더에 skills·hits·characters CSV를 쓰고 그 폴더를 연다
+        private void ExportCsv()
+        {
+            System.IO.Directory.CreateDirectory(CsvFolder);
+            var folder = EditorUtility.OpenFolderPanel("CSV를 저장할 폴더", CsvFolder, "");
+            if (string.IsNullOrEmpty(folder)) return;
+            try
+            {
+                var summary = SkillCsvExchange.Export(folder);
+                EditorUtility.RevealInFinder(System.IO.Path.Combine(folder, SkillCsvExchange.SkillsFile));
+                ShowNotification(new GUIContent(summary));
+            }
+            catch (System.IO.IOException e) // 엑셀이 파일을 열고 있으면 못 쓴다
+            {
+                EditorUtility.DisplayDialog("CSV 내보내기 실패", e.Message + "\n\n엑셀에서 파일을 닫고 다시 해 주세요.", "확인");
+            }
+        }
+
+        // 바뀔 값을 먼저 보여주고, [적용]을 눌러야 에셋에 쓴다
+        private void ImportCsv()
+        {
+            var folder = EditorUtility.OpenFolderPanel("CSV가 있는 폴더", CsvFolder, "");
+            if (string.IsNullOrEmpty(folder)) return;
+            try
+            {
+                var preview = SkillCsvExchange.Import(folder, false);
+                var message = new System.Text.StringBuilder($"바뀌는 값 {preview.Changes.Count}개\n");
+                foreach (var line in preview.Changes.Take(20)) message.Append(line).Append('\n');
+                if (preview.Changes.Count > 20) message.Append($"… 외 {preview.Changes.Count - 20}개 (전체는 Console)\n");
+                if (preview.Problems.Count > 0)
+                {
+                    message.Append($"\n건너뛰는 것 {preview.Problems.Count}개\n");
+                    foreach (var line in preview.Problems.Take(10)) message.Append(line).Append('\n');
+                }
+                Debug.Log($"[CSV 가져오기] 바뀌는 값\n{string.Join("\n", preview.Changes)}\n건너뛰는 것\n{string.Join("\n", preview.Problems)}");
+
+                if (preview.Changes.Count == 0) { EditorUtility.DisplayDialog("CSV 가져오기", message.ToString(), "확인"); return; }
+                if (!EditorUtility.DisplayDialog("CSV 가져오기", message.ToString(), "적용", "취소")) return;
+                SkillCsvExchange.Import(folder, true);
+                RefreshAll();
+            }
+            catch (System.IO.IOException e)
+            {
+                EditorUtility.DisplayDialog("CSV 가져오기 실패", e.Message + "\n\n엑셀에서 파일을 닫고 다시 해 주세요.", "확인");
+            }
         }
 
         private void RefreshAll()
