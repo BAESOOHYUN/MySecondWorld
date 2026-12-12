@@ -32,6 +32,8 @@ namespace MySecondWorld.Combat
         [FieldLabel("어디에")] [SerializeField] private VfxAnchor _anchor;
         [FieldLabel("위치 옮기기")] [SerializeField] private Vector3 _offset;
         [FieldLabel("보이는 시간(초)")] [SerializeField] private float _lifetime = 2f;
+        [FieldLabel("모으기가 끝날 때까지 남기")] [Tooltip("모으는 자세에서 씁니다. 켜면 '보이는 시간'과 상관없이 남아 있다가, 손을 떼거나 끊기면 바로 사라집니다")]
+        [SerializeField] private bool _keepUntilCancel;
         [FieldLabel("크기(몇 배)")] [Tooltip("1이 원래 크기입니다")]
         [Min(0.01f)] [SerializeField] private float _scale = 1f;
         [FieldLabel("색 바꾸기")] [Tooltip("흰색이면 원래 색 그대로입니다. 다른 색을 고르면 그 색으로 바꿉니다 (예: 나뭇잎을 분홍으로 하면 꽃잎)")]
@@ -51,6 +53,8 @@ namespace MySecondWorld.Combat
         [FieldLabel("다 컸을 때 크기(몇 배)")] [Min(0.01f)] [SerializeField] private float _endScale = 1.6f;
         [FieldLabel("다 커지는 시간(초)")] [Tooltip("힘을 끝까지 모으는 시간과 맞추면 자연스럽습니다")]
         [Min(0.01f)] [SerializeField] private float _growTime = 1.2f;
+
+        private const float KeepLimit = 600f; // '끝날 때까지 남기'의 안전 상한(초)
 
         // 타임라인 블록의 길이. 돌면서 커지는 것은 다 커지는 데까지만 (최대 유지 시간은 길게 잡아 두므로)
         public override float Duration => _motion == VfxMotion.Orbit && _grow ? _growTime : _lifetime;
@@ -81,7 +85,15 @@ namespace MySecondWorld.Combat
 
             if (orbit) { Circle(instance, ctx).Forget(); return; }
             if (_grow) Grow(instance).Forget();
-            Object.Destroy(instance, _lifetime);
+            if (_keepUntilCancel && Application.isPlaying) RemoveOnCancel(instance, ctx.Cancellation);
+            else Object.Destroy(instance, _lifetime);
+        }
+
+        // 행동(모으기)이 끝나는 순간 치운다. 끝 신호가 없는 곳에 잘못 켜도 남지 않게 아주 긴 시간 뒤에는 치운다
+        private static void RemoveOnCancel(GameObject instance, System.Threading.CancellationToken token)
+        {
+            Object.Destroy(instance, KeepLimit);
+            token.Register(() => { if (instance != null) Object.Destroy(instance); });
         }
 
         // 다 커질 때까지 크기를 키운다
@@ -103,7 +115,8 @@ namespace MySecondWorld.Combat
             float elapsed = 0f;
             try
             {
-                while (instance != null && caster != null && !token.IsCancellationRequested && elapsed < _lifetime)
+                float limit = _keepUntilCancel ? KeepLimit : _lifetime;
+                while (instance != null && caster != null && !token.IsCancellationRequested && elapsed < limit)
                 {
                     instance.transform.position = OrbitPosition(caster.transform.position, caster.transform.eulerAngles.y, elapsed);
                     instance.transform.localScale = ScaleAt(elapsed);

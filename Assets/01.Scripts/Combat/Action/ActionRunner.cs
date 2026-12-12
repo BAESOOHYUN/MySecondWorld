@@ -67,6 +67,7 @@ namespace MySecondWorld.Combat
         // 모으기: 화면용(주인은 예측, 남의 화면은 Rpc로)과 서버용(뗐을 때 단계 검증)
         private readonly Charging _localCharge = new();
         private int _serverChargeIndex = -1;       // [서버] 모으고 있는 행동 번호 (-1 = 안 모음)
+        private static readonly int ChargeEndedParam = Animator.StringToHash("ChargeEnded");
         private float _serverChargeStartedAt;      // [서버] 모으기 요청을 받은 Time.time
 
         // [주인 클라] 선입력: 행동 중에 누른 버튼 하나를 잠깐 기억
@@ -527,6 +528,8 @@ namespace MySecondWorld.Combat
             // ③ 안 끊김 구간이 버틸 수 있는 단계면 흔들림으로 낮춘다
             if (result > HitLevel.Flinch && TryGetSuperArmor(_server, now, out var resist) && result <= resist)
                 result = HitLevel.Flinch;
+            if (result > HitLevel.Flinch && TryGetChargeArmor(now, out var chargeResist) && result <= chargeResist)
+                result = HitLevel.Flinch;
 
             LastHitResult = result;
             ApplyServerReaction(result);
@@ -623,6 +626,7 @@ namespace MySecondWorld.Combat
         private void RpcFlinch()
         {
             Flinched?.Invoke();
+            if (_localCharge.Active) return; // 흔들림 애니가 모으는 자세를 풀어 버린다 — 모으는 중엔 자세를 지킨다
             var flinch = _profile != null ? _profile.Flinch : null;
             if (flinch != null)
                 PlaySafe(flinch, BuildCosmeticContext(transform.position), ClipFilter.CosmeticOnly, destroyCancellationToken).Forget();
@@ -654,6 +658,7 @@ namespace MySecondWorld.Combat
             _localCharge.StartedAt = Time.time;
             _localCharge.Seq = seq;
             _localCharge.Level = 0;
+            SetChargingAnimation(true);
             if (entry.ChargeHold != null)
             {
                 _localCharge.Cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
@@ -667,8 +672,18 @@ namespace MySecondWorld.Combat
         {
             if (!_localCharge.Active) return;
             _localCharge.Active = false;
+            SetChargingAnimation(false);
             StopChargeCts();
             ChargeLevelChanged?.Invoke(-1);
+        }
+
+        // [애니 권한자] '모으기 끝남' 값을 애니메이터에 알린다. 이 값을 보는 자세(무기 치켜들기)는 값이 켜지면 평소 자세로 돌아온다.
+        // 값이 없는 애니메이터(몬스터 등)는 아무것도 안 한다
+        private void SetChargingAnimation(bool charging)
+        {
+            if (_animator == null || (_networkAnimator != null && !(_networkAnimator.clientAuthority && isOwned))) return;
+            foreach (var p in _animator.parameters)
+                if (p.nameHash == ChargeEndedParam) { _animator.SetBool(ChargeEndedParam, !charging); return; }
         }
 
         // 모으는 연출을 멈춘다
@@ -1036,6 +1051,25 @@ namespace MySecondWorld.Combat
             foreach (var clip in r.Skill.Timeline)
                 if (clip is T window && window.Contains(t)) return true;
             return false;
+        }
+
+        // [서버] 모으는 중이고 모으는 자세에 '안 끊김'이 있으면 그 버틸 단계를 돌려준다.
+        // 모으기는 뗄 때까지 끝이 없어서 길이는 보지 않고 시작 시각부터 계속 버틴다
+        private bool TryGetChargeArmor(float now, out HitLevel resist)
+        {
+            resist = HitLevel.None;
+            if (_serverChargeIndex < 0 || !_profile.TryGetAction(_serverChargeIndex, out var entry) || entry.ChargeHold == null) return false;
+            float t = now - _serverChargeStartedAt;
+            bool found = false;
+            foreach (var clip in entry.ChargeHold.Timeline)
+            {
+                if (clip is SuperArmorClip armor && t >= armor.StartTime)
+                {
+                    found = true;
+                    if (armor.ResistUpTo > resist) resist = armor.ResistUpTo;
+                }
+            }
+            return found;
         }
 
         // 지금 안 끊김 구간이면, 겹친 구간 중 가장 센 버틸 단계를 돌려준다

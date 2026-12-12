@@ -14,6 +14,8 @@ namespace MySecondWorld.Combat
         [FieldLabel("빠지는 시간(초)")] [Min(0.01f)] [SerializeField] private float _inTime = 0.8f;
         [FieldLabel("머무는 시간(초)")] [Min(0f)] [SerializeField] private float _holdTime = 2f;
         [FieldLabel("돌아오는 시간(초)")] [Min(0.01f)] [SerializeField] private float _outTime = 0.6f;
+        [FieldLabel("모으기가 끝날 때까지 머물기")] [Tooltip("모으는 자세에서 씁니다. 켜면 '머무는 시간'과 상관없이 손을 떼거나 끊길 때까지 빠진 채로 있습니다")]
+        [SerializeField] private bool _keepUntilCancel;
 
         // 타임라인 블록의 길이
         public override float Duration => _inTime + _holdTime + _outTime;
@@ -25,7 +27,7 @@ namespace MySecondWorld.Combat
         {
             if (!Application.isPlaying || ctx.Caster == null) return;
             if (!ctx.Caster.TryGetComponent(out NetworkIdentity identity) || !identity.isLocalPlayer) return;
-            Feel.CombatCameraPull.Play(_distance, _inTime, _holdTime, _outTime, ctx.Cancellation);
+            Feel.CombatCameraPull.Play(_distance, _inTime, _keepUntilCancel ? 600f : _holdTime, _outTime, ctx.Cancellation);
         }
     }
 }

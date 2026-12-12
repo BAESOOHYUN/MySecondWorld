@@ -2,14 +2,16 @@ using MySecondWorld.Combat;
 using MySecondWorld.Combat.Player;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace MySecondWorld.UI
 {
     // 스킬 슬롯 1칸: 아이콘 + 원형 쿨다운 오버레이 + 키 번호. 누르면(터치/클릭) 해당 슬롯을 시전한다.
+    // 모으기 스킬은 누르고 있는 동안 모으고, 손을 떼면 나간다.
     // 씬에서는 Button이 붙은 오브젝트 아래에 Image들을 두고 이 컴포넌트에 연결한다.
     [RequireComponent(typeof(Button))]
-    public class SkillSlotButton : MonoBehaviour
+    public class SkillSlotButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         [SerializeField] private Image _icon;
         [Tooltip("Image Type을 Filled / Radial 360으로 설정. 쿨다운 동안 차오르며 줄어든다.")]
@@ -23,6 +25,7 @@ namespace MySecondWorld.UI
         private float _cooldownTotal;   // 이번 쿨타임의 전체 길이(오버레이 비율 계산용)
         private float _lastRemaining;
         private Button _button;
+        private bool _holding;          // 모으기 스킬을 누르고 있었다 (뗄 때 오는 '누름' 신호는 무시한다)
 
         private void Awake()
         {
@@ -54,10 +57,23 @@ namespace MySecondWorld.UI
         // 연결을 푼다
         public void Unbind() => _input = null;
 
-        // 칸을 누르면 그 스킬을 타겟에게 바로 쓴다
+        // 칸을 누르면 그 스킬을 타겟에게 바로 쓴다 (모으기 스킬은 누르고 떼는 쪽에서 처리)
         private void OnClick()
         {
-            if (_input != null) _input.CastSlot(_slotIndex);
+            if (_input != null && !_holding) _input.CastSlot(_slotIndex);
+        }
+
+        // 모으기 스킬 칸을 누르기 시작했다
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            _holding = _input != null && _input.IsHoldSlot(_slotIndex);
+            if (_holding) _input.PressSlot(_slotIndex);
+        }
+
+        // 손을 뗐다 → 모은 만큼 나간다
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (_holding && _input != null) _input.ReleaseSlot(_slotIndex);
         }
 
         // 무기가 바뀌면 그림을 바꾸고, 남은 쿨타임을 그린다

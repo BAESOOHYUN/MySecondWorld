@@ -218,7 +218,10 @@ namespace MySecondWorld.Combat
                 if (identity != null) netId = identity.netId;
             }
             // 조준 스킬을 톡 쳐서 자동으로 쓸 때도 사거리 규칙은 같다 (땅: 사거리 끝까지 / 방향: 그쪽으로 사거리 끝까지)
-            if (IsAimed(entry)) aim = SkillAim.Clamp(entry.GetStep(0), _transform.position, aim, _transform.forward);
+            // 모으기 스킬도 조준 방식이 있으면 같다 (사거리 밖 타겟에게 떼면 서버가 거부해 버린다)
+            var first = entry.GetStep(0);
+            if (IsAimed(entry) || (entry.IsCharge && first != null && first.AimShape != SkillAimShape.None))
+                aim = SkillAim.Clamp(first, _transform.position, aim, _transform.forward);
             return true;
         }
 

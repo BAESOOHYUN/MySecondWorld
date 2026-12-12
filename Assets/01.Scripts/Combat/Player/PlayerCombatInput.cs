@@ -63,6 +63,11 @@ namespace MySecondWorld.Combat.Player
             LocalReady = null;
         }
 
+        private static readonly Key[] SlotKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
+        private readonly bool[] _slotPressed = new bool[SlotCount];  // 화면 칸: 이번에 누르기 시작
+        private readonly bool[] _slotHeld = new bool[SlotCount];     // 화면 칸: 누르고 있음
+        private readonly bool[] _slotReleased = new bool[SlotCount]; // 화면 칸: 이번에 뗌
+
         private ActionRunner _runner;
         private CombatTargeting _targeting;
         private CombatKeyActions _keys;
@@ -126,7 +131,7 @@ namespace MySecondWorld.Combat.Player
             if (isServer && _runner.IsBusyServer) _lastCombatAt = Time.time; // 컴패니언(서버)이 주인이 싸우는 중인지 본다
             if (!isLocalPlayer) return;
 
-            if (IsBlocked) _keys.Cancel();
+            if (IsBlocked) { ClearSlots(); _keys.Cancel(); }
             else HandleInput();
             UpdateMovement();
         }
@@ -155,14 +160,14 @@ namespace MySecondWorld.Combat.Player
         {
             if (_attackAction != null) _keys.Handle(BasicIndex, ButtonState.From(_attackAction.action));
 
+            HandleSlots();
+
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
             if (keyboard.qKey.wasPressedThisFrame) DrinkPotion(keyboard.ctrlKey.isPressed);
             if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
             _keys.Handle(HeavyIndex, ButtonState.From(keyboard.rKey));
-            Key[] digits = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
-            for (int i = 0; i < SlotCount; i++) _keys.Handle(SkillStartIndex + i, ButtonState.From(keyboard[digits[i]]));
 
             if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
                 _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
@@ -173,6 +178,49 @@ namespace MySecondWorld.Combat.Player
         {
             if (forCompanion) _companionPotion?.RequestUsePotion();
             else _inventoryActions?.UseHealItem();
+        }
+
+        // 숫자키 1~5와 화면의 스킬 칸(누르고 있기)을 합쳐 한 버튼으로 처리한다.
+        // 따로 처리하면 안 누른 키보드 쪽이 '뗐다'로 읽혀 화면에서 모으던 힘이 바로 나간다
+        private void HandleSlots()
+        {
+            var keyboard = Keyboard.current;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                var key = keyboard != null ? ButtonState.From(keyboard[SlotKeys[i]]) : default;
+                bool pressed = key.Pressed || _slotPressed[i];
+                bool held = key.Held || _slotHeld[i];
+                bool released = (key.Released || _slotReleased[i]) && !held;
+                _slotPressed[i] = _slotReleased[i] = false;
+                _keys.Handle(SkillStartIndex + i, new ButtonState(pressed, held, released));
+            }
+        }
+
+        // 화면의 스킬 칸(0~4)이 누르고 있어야 하는 칸(모으기 스킬)인가
+        public bool IsHoldSlot(int slot) =>
+            _runner.Profile != null && _runner.Profile.TryGetAction(SkillStartIndex + slot, out var entry) && entry.IsCharge;
+
+        // 화면의 스킬 칸(0~4)을 누르기 시작했다
+        public void PressSlot(int slot)
+        {
+            if (!isLocalPlayer || slot < 0 || slot >= SlotCount || IsBlocked) return;
+            _slotPressed[slot] = _slotHeld[slot] = true;
+        }
+
+        // 화면의 스킬 칸(0~4)에서 손을 뗐다
+        public void ReleaseSlot(int slot)
+        {
+            if (slot < 0 || slot >= SlotCount || !_slotHeld[slot]) return;
+            _slotHeld[slot] = false;
+            _slotReleased[slot] = true;
+        }
+
+        // 입력을 못 받게 되면 누르던 화면 칸도 잊는다
+        private void ClearSlots()
+        {
+            Array.Clear(_slotPressed, 0, SlotCount);
+            Array.Clear(_slotHeld, 0, SlotCount);
+            Array.Clear(_slotReleased, 0, SlotCount);
         }
 
         // 화면의 스킬 칸(0~4)을 눌렀다

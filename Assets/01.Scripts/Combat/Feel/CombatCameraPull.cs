@@ -10,6 +10,7 @@ namespace MySecondWorld.Combat.Feel
     {
         private Camera _camera;
         private float _distance;            // 가장 많이 빠졌을 때(m)
+        private float _from;                // 빠지기 시작할 때 거리(m)
         private float _inTime, _holdTime, _outTime;
         private float _startedAt = float.NegativeInfinity;
         private CancellationToken _cancel;  // 기술이 끊기면 바로 돌아오기 시작한다
@@ -24,6 +25,7 @@ namespace MySecondWorld.Combat.Feel
             var cam = Camera.main;
             if (cam == null || distance <= 0f) return;
             if (!cam.TryGetComponent(out CombatCameraPull pull)) pull = cam.gameObject.AddComponent<CombatCameraPull>();
+            pull._from = pull.CurrentOffset; // 이미 빠져 있으면 거기서 이어 간다 (모으기 → 내려치기에서 화면이 튀지 않게)
             pull._distance = distance;
             pull._inTime = Mathf.Max(0.01f, inTime);
             pull._holdTime = Mathf.Max(0f, holdTime);
@@ -62,7 +64,7 @@ namespace MySecondWorld.Combat.Feel
         private float Evaluate(float t)
         {
             if (t < 0f) return 0f;
-            if (t < _inTime) return _distance * Mathf.SmoothStep(0f, 1f, t / _inTime);
+            if (t < _inTime) return Mathf.Lerp(_from, _distance, Mathf.SmoothStep(0f, 1f, t / _inTime));
             if (t < _inTime + _holdTime) return _distance;
             float back = (t - _inTime - _holdTime) / _outTime;
             return back >= 1f ? 0f : _distance * Mathf.SmoothStep(1f, 0f, back);

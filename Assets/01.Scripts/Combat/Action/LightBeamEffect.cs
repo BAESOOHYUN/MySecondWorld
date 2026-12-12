@@ -17,6 +17,7 @@ namespace MySecondWorld.Combat
         [Tooltip("내려친 뒤 바닥에 눕는 빛의 길이(m)")] [Min(1f)] [SerializeField] private float _slamLength = 12f;
         [Tooltip("내려치면서 손 위치가 내려가는 높이(m)")] [Min(0f)] [SerializeField] private float _handDrop = 1f;
         [Tooltip("이 빛이 생기는 높이(m). 내려친 끝이 바닥에 닿게 하는 데 씁니다")] [Min(0f)] [SerializeField] private float _spawnHeight = 2f;
+        [Tooltip("보는 쪽 앞으로 옮기는 거리(m). 치켜든 칼 위치에 맞춥니다")] [SerializeField] private float _forwardOffset;
         [SerializeField] private float _outerWidth = 0.9f;
         [SerializeField] private float _innerWidth = 0.3f;
         [SerializeField] private Color _outerColor = new(1f, 0.55f, 0.1f, 0.55f);
@@ -72,9 +73,9 @@ namespace MySecondWorld.Combat
         {
             float swing = _swingAt < 0f ? 0f : Mathf.Clamp01((_age - _swingAt) / _swingTime);
             swing *= swing;
-            from = transform.position + Vector3.down * (_handDrop * swing);
             var forward = transform.forward;
             forward.y = 0f;
+            from = transform.position + forward.normalized * _forwardOffset + Vector3.down * (_handDrop * swing);
             var down = forward.normalized * _slamLength + Vector3.down * Mathf.Max(0f, _spawnHeight - _handDrop - 0.15f);
             var direction = Vector3.Slerp(Vector3.up, down.normalized, swing);
             to = from + direction * Mathf.Lerp(_height * rise, down.magnitude, swing);
