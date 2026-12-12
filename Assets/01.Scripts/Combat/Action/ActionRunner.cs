@@ -717,7 +717,8 @@ namespace MySecondWorld.Combat
             _local.AllowMove = allowMove;
             var ctx = BuildCosmeticContext(aim, target, SkillAim.HitRadius(skill, _profile != null ? _profile.CastRadius : 0f));
             ctx.Seed = seed >= 0 ? seed : seq;
-            PlaySafe(skill, ctx, ClipFilter.CosmeticOnly, ct).Forget();
+            if (!TryGetComponent(out ILocalVisibility visibility) || visibility.IsVisibleHere)
+                PlaySafe(skill, ctx, ClipFilter.CosmeticOnly, ct).Forget();
             LocalActionStarted?.Invoke(skill, kind);
         }
 

@@ -12,7 +12,7 @@ namespace MySecondWorld.Combat.Companion
 {
     [RequireComponent(typeof(NetworkIdentity))]
     [RequireComponent(typeof(NetworkMatch))]
-    public class CompanionHealth : NetworkActorHealth, ICompanion, IHealable, IRevivable
+    public class CompanionHealth : NetworkActorHealth, ICompanion, IHealable, IRevivable, ILocalVisibility
     {
         #region 필드·프로퍼티·이벤트
 
@@ -48,6 +48,8 @@ namespace MySecondWorld.Combat.Companion
         public bool IsDown => !IsAlive;
         public bool IsInCombat => _isInCombat;
         public bool IsPresent => _isPresent;
+        // 이 화면에 보이는가: 클라는 소환 중인 내 컴패니언만
+        public bool IsVisibleHere => !isClient || (_isPresent && IsMine);
 
         // 내 컴패니언인가
         private bool IsMine => _ownerNetId != 0 && NetworkClient.localPlayer != null
@@ -115,7 +117,7 @@ namespace MySecondWorld.Combat.Companion
         public void DebugKill() => GetComponent<Health>().TakeDamage(99999f);
 
         // [서버] HP 0이 된 순간 모든 화면에 사망 이펙트 + 죽음 확정 (몬스터·플레이어와 같은 시점)
-        // 쓰러지는 모션은 CompanionAI가 따로 튼다. 모션이 끝난 뒤 할 일은 없다
+        // 쓰러지는 모션은 CompanionAI가 따로 튼다. 쓰러진 동안의 판단 정지는 CombatAIBrain이 HP를 보고 한다
         protected override void OnServerDied()
         {
             PlayDeathVfxForAll();
@@ -160,21 +162,9 @@ namespace MySecondWorld.Combat.Companion
 
         #region SyncVar 훅
 
-        // [서버] 생사가 바뀌면 AI·공격 판정을 켜고 끈다
-        // (쓰러지는 모션은 CompanionAI, 누운 자세는 RestoreHP(HP 0일 때), 일어서기는 Revive가 맞춘다)
-        protected override void OnAliveStateChanged(bool isAlive)
-        {
-            if (!isServer) return;
-            var ai = GetComponent<CompanionAI>();
-            var hitbox = GetComponent<CompanionHitbox>();
-            bool activeState = isAlive && IsPresent;
-            if (ai != null) ai.enabled = activeState;
-            if (hitbox != null) hitbox.enabled = activeState;
-        }
-
         private void OnCombatChanged(bool oldValue, bool newValue) => CombatChanged?.Invoke(newValue);
 
-        // 소환 상태가 바뀌면 표시·충돌을 맞추고, 서버에서는 AI·히트박스도 켜고 끈다.
+        // 소환 상태가 바뀌면 표시·충돌을 맞추고, 서버에서는 구독자에게 알린다.
         // 지금은 _isPresent를 false로 바꾸는 코드가 없어서 이 훅은 불리지 않는다.
         // 해제는 오브젝트를 Destroy하고, HP·생사는 서버 세션이 기억했다가 재소환 때 되돌린다.
         private void OnPresentChanged(bool oldValue, bool newValue)
@@ -183,14 +173,7 @@ namespace MySecondWorld.Combat.Companion
 
             if (!isServer) return;
 
-            // AI 판단은 서버 전용
-            var ai = GetComponent<CompanionAI>();
-            var hitbox = GetComponent<CompanionHitbox>();
-            bool activeState = newValue && IsAlive;
-            if (ai != null) ai.enabled = activeState;
-            if (hitbox != null) hitbox.enabled = activeState;
-
-            PresenceChanged?.Invoke(activeState);
+            PresenceChanged?.Invoke(newValue && IsAlive);
         }
 
         private void OnOwnerChanged(uint oldValue, uint newValue) => TryMarkLocal();
@@ -222,8 +205,7 @@ namespace MySecondWorld.Combat.Companion
         public void ToggleFollowPaused()
         {
             var ai = GetComponent<CompanionAI>();
-            if (ai.IsFollowPaused) ai.ResumeFollow();
-            else ai.PauseFollow();
+            ai.SetWaitOrder(!ai.IsFollowPaused);
         }
 
         // 포탈/낙하 구조 시 서버 AI 이동 + 네트워크 텔레포트 + 클라이언트 스냅 동기화

@@ -23,6 +23,12 @@ namespace MySecondWorld.Combat
         bool BlocksDamage(GameObject attacker);
     }
 
+    // [각 화면] 이 화면에 안 보이는 캐릭터(남의 컴패니언)는 행동 연출(장판·이펙트)도 그리지 않는다
+    public interface ILocalVisibility
+    {
+        bool IsVisibleHere { get; }
+    }
+
     // [서버] 행동 실행기가 스킬 공격력을 물어보는 곳. 무기·몬스터 스탯 쪽이 구현한다(2단계·5단계에서 연결).
     public interface IActionPowerSource
     {
