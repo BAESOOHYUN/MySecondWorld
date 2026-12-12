@@ -11,7 +11,7 @@ namespace MySecondWorld.Combat.Monster
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
     [DisallowMultipleComponent]
-    public class MonsterHealth : NetworkActorHealth
+    public class MonsterHealth : NetworkActorHealth, AI.IServerHealthRestore
     {
         #region 필드·프로퍼티·이벤트
 
@@ -35,7 +35,7 @@ namespace MySecondWorld.Combat.Monster
             ClientDespawned = null;
         }
 
-        // 몸통 캡슐 치수. 클라 사본엔 MonsterAI도 MonsterStatsSO도 없어서
+        // 몸통 캡슐 치수. 클라 사본엔 MonsterStatsSO가 없어서
         // 자기 몸 크기를 알 방법이 이것뿐이다 — 탭 판정 캡슐을 이 값으로 만든다.
         // 스폰 메시지에 실려 오므로 OnStartClient 시점엔 이미 채워져 있다.
         [SyncVar] private Vector3 _bodyCenter;
@@ -73,7 +73,7 @@ namespace MySecondWorld.Combat.Monster
             base.OnStartServer();
             if (ServerHealth == null) return;
 
-            // MonsterAI의 RequireComponent가 스폰 전에 붙여주므로 지금 경로에선 항상 있다.
+            // 몬스터 프리팹에 미리 붙어 있으므로 지금 경로에선 항상 있다.
             // 다른 경로로 스폰하게 되면 조용히 폴백 크기로 떨어지므로 알려준다.
             if (TryGetComponent(out CapsuleCollider body))
             {
@@ -118,6 +118,14 @@ namespace MySecondWorld.Combat.Monster
         #endregion
 
         #region 생사: 사망
+
+        // [서버] 쫓기를 포기하고 제자리로 돌아온 몬스터의 체력을 가득 채운다 (CombatAIBrain이 부른다)
+        [Server]
+        public void ServerRestoreFull()
+        {
+            if (ServerHealth == null || ServerHealth.IsDead) return;
+            RestoreHPCore(ServerHealth.MaxHP);
+        }
 
         // [서버] HP가 0이 된 순간: 죽음 확정 + 모든 화면에 사망 이펙트
         protected override void OnServerDied()

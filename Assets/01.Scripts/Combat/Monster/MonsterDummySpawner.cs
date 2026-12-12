@@ -68,10 +68,9 @@ namespace MySecondWorld.Combat.Monster
                     Debug.Log($"[MonsterDummySpawner] 🏷️ 샌드백 NetworkMatch 설정 완료: matchId={matchId}");
                 }
 
-                var monsterAI = instance.GetComponent<MonsterAI>();
-                if (monsterAI != null)
+                if (instance.TryGetComponent(out MonsterLifecycle life))
                 {
-                    monsterAI.PrepareForSpawn(position, rotation);
+                    life.PrepareForSpawn(position, rotation);
                 }
 
                 uint netId = instance.TryGetComponent<NetworkIdentity>(out var nid) ? nid.netId : 0;

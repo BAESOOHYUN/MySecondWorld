@@ -11,7 +11,7 @@ namespace MySecondWorld.Combat.Player
     /// <summary>
     /// 플레이어 HP·생사를 클라이언트로 동기화한다. PlayerBase 프리팹에 부착.
     /// 공통 동기화는 부모 NetworkActorHealth, 연출은 ActorCombatVisual이 맡고
-    /// 여기서는 플레이어만의 일(피격 경직·사망 화면·부활)을 한다.
+    /// 여기서는 플레이어만의 일(사망 화면·부활)을 한다. 맞았을 때의 흔들림·비틀거림은 ActionRunner가 맡는다.
     /// </summary>
     [RequireComponent(typeof(Health))]
     [DisallowMultipleComponent]
@@ -20,7 +20,6 @@ namespace MySecondWorld.Combat.Player
         #region 필드·프로퍼티·이벤트
 
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
-        private const float HitCooldown = 2.0f; // 피격 모션·경직은 2초에 한 번까지
         public static PlayerHealth Local { get; private set; }
         public static event Action<NetworkConnectionToClient, bool> ServerRespawnRequested;
         public static event Action<NetworkConnectionToClient> ServerTeleportToNpcRequested;
@@ -48,11 +47,9 @@ namespace MySecondWorld.Combat.Player
 
         [Header("사망 처리")]
         [SerializeField] private MovementController _movement;
-        [SerializeField] private Animator _animator; // 피격 시 '공격 중인가' 검사용 (모션 재생은 Visual이 한다)
         [SerializeField] private Collider _playerCollider;
 
         private UniTaskCompletionSource _deathAnimationTcs;
-        private float _lastHitTime = -999f;
         private bool _isStunned;
         private bool _isDying; // 서버: 사망 모션이 끝나기 전 (이 동안 부활 요청을 막는다)
         private System.Threading.CancellationTokenSource _stunCts; // 경직 타이머 (새 경직이 오면 이전 것을 취소)
@@ -81,7 +78,6 @@ namespace MySecondWorld.Combat.Player
         {
             base.Awake();
             if (_movement == null) _movement = GetComponent<MovementController>();
-            if (_animator == null) _animator = GetComponentInChildren<Animator>();
             if (_playerCollider == null) _playerCollider = GetComponent<Collider>();
             if (_stats != null)
                 GetComponent<Health>().Initialize(_stats.MaxHP);
@@ -119,45 +115,6 @@ namespace MySecondWorld.Combat.Player
             LockDeadBody();
             TargetShowDeadPose();      // 쓰러지는 모션 없이 바로 누운 자세
             TargetShowDeathScreen();   // 기다릴 모션이 없으니 사망 화면도 바로
-        }
-
-        // [서버] 살아 있는 채로 맞았을 때 (HP 복사·피격 이펙트는 부모가 이미 했다)
-        protected override void OnServerDamaged()
-        {
-            // 피격 모션·경직은 2초에 한 번만
-            if (Time.time - _lastHitTime < HitCooldown) return;
-            _lastHitTime = Time.time;
-            // 주인 클라에게 시킨다(플레이어 애니메이터 권한자 = 주인 클라)
-            TargetPlayHitAnimation(connectionToClient);
-        }
-
-        [TargetRpc]
-        private void TargetPlayHitAnimation(NetworkConnection target)
-        {
-            bool wasCharging = false;
-            // 조준 중이었다면 피격으로 인해 조준 강제 취소 (슈퍼아머 취소)
-            if (TryGetComponent(out PlayerAttackController attackController))
-            {
-                wasCharging = attackController.IsCharging;
-                attackController.CancelAimCharge();
-            }
-
-            // [슈퍼아머] 조준 중이 아니었고, 실제 타격 공격(근접 공격 또는 화살 발사 프레임) 중일 때만 피격 캔슬 방지
-            if (!wasCharging)
-            {
-                if (TryGetComponent(out ICombatant combatant) && combatant.IsAttacking)
-                    return;
-                if (_animator != null && (
-                    _animator.GetCurrentAnimatorStateInfo(0).IsTag("Attack") ||
-                    (_animator.layerCount > 1 && _animator.GetCurrentAnimatorStateInfo(1).IsTag("Attack"))
-                ))
-                    return;
-            }
-
-            Visual.PlayHitAnimation(); // 주인 클라 = 권한자 → NetworkAnimator가 모든 화면에 퍼뜨림
-
-            // [피격 경직] 0.35초 동안 플레이어 조작/이동 잠금 (조작 탈출감 개선)
-            ApplyHitStun().Forget();
         }
 
         #endregion

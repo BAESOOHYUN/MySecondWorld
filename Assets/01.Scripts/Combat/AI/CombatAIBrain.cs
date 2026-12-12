@@ -175,8 +175,21 @@ namespace MySecondWorld.Combat.AI
             _agent.enabled = true;
             SetSpeed(_active.MoveSpeed);
             _agent.Warp(_home);
+            ClearPreviousLife();
             _health.OnDamagedWithAttacker += HandleDamaged;
             BuildStateMachine();
+        }
+
+        // [서버] 풀에서 다시 나온 몬스터는 지난 생애의 대상·쉬는 시간·걸음 상태를 지우고 시작한다
+        private void ClearPreviousLife()
+        {
+            _target = null;
+            _targetHealth = null;
+            _waiting = false;
+            _backingOff = false;
+            _wasBusy = false;
+            _nextAttackAt = 0f;
+            _nextThinkAt = 0f;
         }
 
         // [서버] 디스폰: 구독 해제·토큰 반납
@@ -611,7 +624,7 @@ namespace MySecondWorld.Combat.AI
             float bestScore = float.MaxValue;
             foreach (var c in candidates)
             {
-                if (c is not Component comp) continue;
+                if (c is not Component comp || !SameRoom(comp)) continue;
                 var health = comp.GetComponentInParent<Health>();
                 if (!IsLiveEnemy(health)) continue;
                 float score = (comp.transform.position - _owner.position).sqrMagnitude;
@@ -659,7 +672,7 @@ namespace MySecondWorld.Combat.AI
             Health best = null;
             foreach (var c in candidates)
             {
-                if (c is not Component comp) continue;
+                if (c is not Component comp || !SameRoom(comp)) continue;
                 var health = comp.GetComponentInParent<Health>();
                 if (!IsLiveEnemy(health) || health.LastAttacker == null || health.LastAttacker.transform.root != _owner.root) continue;
                 if (Time.time - health.LastDamagedAt > OwnerHitFreshSeconds) continue;
@@ -716,6 +729,9 @@ namespace MySecondWorld.Combat.AI
             return FlatDistance(transform.position, Owned ? _owner.position : _home) > _active.LeashRange;
         }
 
+        // 같은 방에 있는가 — 던전은 방마다 같은 좌표에 겹쳐 있어, 안 거르면 남의 방 사람을 쫓는다
+        private bool SameRoom(Component other) => MySecondWorld.Network.MatchScope.Same(gameObject, other.gameObject);
+
         // [서버] 감지 거리 안 가장 가까운 적 (진영·레이어는 행동 설정의 대상 레이어로 거른다)
         private Transform FindNearestEnemy(float range)
         {
@@ -725,7 +741,7 @@ namespace MySecondWorld.Combat.AI
             float best = float.MaxValue;
             foreach (var c in candidates)
             {
-                if (c is not Component comp) continue;
+                if (c is not Component comp || !SameRoom(comp)) continue;
                 float d = (comp.transform.position - transform.position).sqrMagnitude;
                 if (d < best) { best = d; nearest = comp.transform; }
             }

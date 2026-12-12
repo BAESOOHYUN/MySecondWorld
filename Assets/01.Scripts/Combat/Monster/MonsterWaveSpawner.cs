@@ -158,7 +158,7 @@ namespace MySecondWorld.Combat.Monster
                 if (!go.activeSelf) continue;
 
                 // 순서 주의: UnSpawn을 SetActive(false)보다 먼저 —
-                // MonsterAI.PlayDeathSequence와 같은 규칙이다(클라 사본을 먼저 정리).
+                // MonsterLifecycle.ReturnAfterDeath와 같은 규칙이다(클라 사본을 먼저 정리).
                 if (NetworkServer.active)
                     NetworkServer.UnSpawn(go);
 
@@ -195,20 +195,20 @@ namespace MySecondWorld.Combat.Monster
                 // 반경 내 유효한 NavMesh 랜덤 좌표 및 랜덤 회전 계산
                 Vector3 spawnPos = GetRandomNavMeshPosition(centerPos, _spawnRadius);
                 Quaternion spawnRot = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-                var monsterAI = instance.GetComponent<MonsterAI>();
-                monsterAI.PrepareForSpawn(spawnPos, spawnRot);
+                var life = instance.GetComponent<MonsterLifecycle>();
+                life.PrepareForSpawn(spawnPos, spawnRot);
                 var health = instance.GetComponent<Health>();
                 room.Alive.Add(health);
                 // 사망 후 반납 시 -> N초 후 해당 중심 반경 내 랜덤 위치로 다시 리스폰
                 Action onReturned = null;
                 onReturned = () =>
                 {
-                    monsterAI.OnReturnedToPool -= onReturned;
+                    life.OnReturnedToPool -= onReturned;
                     room.Alive.Remove(health);
                     if (room.Stopped) return; // 방이 닫혔으면 리스폰하지 않는다
                     RespawnSingleAsync(entry, centerPos, room, destroyCancellationToken).Forget();
                 };
-                monsterAI.OnReturnedToPool += onReturned;
+                life.OnReturnedToPool += onReturned;
             }
             catch (Exception e)
             {
@@ -262,14 +262,14 @@ namespace MySecondWorld.Combat.Monster
                         match.matchId = room.MatchId;
                     Vector3 spawnPos = GetRandomNavMeshPosition(centerPos, _spawnRadius);
                     Quaternion spawnRot = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f);
-                    var monsterAI = instance.GetComponent<MonsterAI>();
-                    monsterAI.PrepareForSpawn(spawnPos, spawnRot);
+                    var life = instance.GetComponent<MonsterLifecycle>();
+                    life.PrepareForSpawn(spawnPos, spawnRot);
                     var health = instance.GetComponent<Health>();
                     room.Alive.Add(health);
                     Action onReturned = null;
                     onReturned = () =>
                     {
-                        monsterAI.OnReturnedToPool -= onReturned;
+                        life.OnReturnedToPool -= onReturned;
                         room.Alive.Remove(health);
                         if (room.Stopped) return; // 방이 닫혔으면 다음 웨이브로 넘어가지 않는다
                         if (room.Alive.Count == 0)
@@ -277,7 +277,7 @@ namespace MySecondWorld.Combat.Monster
                             DelayedNextWaveAsync(room, destroyCancellationToken).Forget();
                         }
                     };
-                    monsterAI.OnReturnedToPool += onReturned;
+                    life.OnReturnedToPool += onReturned;
                 }
                 catch (Exception e)
                 {
@@ -344,7 +344,7 @@ namespace MySecondWorld.Combat.Monster
                 return hit.position;
 
             // 전부 실패. 예전에는 center를 그대로 돌려줬는데, 스폰 지점이 지면보다 높으면
-            // MonsterAI가 중력을 꺼둔 탓에(NavMeshAgent가 이동 담당) 몬스터가 공중에 영구히 떠 있었다.
+            // 중력 없이 NavMeshAgent가 이동을 맡아 몬스터가 공중에 영구히 떠 있었다.
             // 최소한 지면에는 붙여서 눈에 띄는 이상 상태를 줄인다.
             return SnapToGround(center);
         }
