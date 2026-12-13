@@ -10,6 +10,7 @@ using MySecondWorld.AI.Voice;
 using MySecondWorld.CameraSystem;
 using System.Threading;
 using UnityEngine.EventSystems;
+using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
 
 namespace MySecondWorld.UI
@@ -83,7 +84,7 @@ namespace MySecondWorld.UI
         private bool _llmResponseCompleted;
 
         private IShopUI _shopUI;                 // 구매는 ShopUI의 확인 팝업 흐름을 재사용
-        private EquipmentItem _recommendItem;
+        private RootItem _recommendItem;
         private uint _recommendShopNetId;
         #endregion
 
@@ -475,7 +476,7 @@ namespace MySecondWorld.UI
         #region 추천 카드 (IItemRecommendUI)
 
         // 이 NPC가 추천한 상품을 대화창 위에 카드로 띄운다. [구매]는 ShopUI의 확인 팝업 흐름을 재사용한다
-        public void ShowRecommend(EquipmentItem item, uint shopNetId)
+        public void ShowRecommend(RootItem item, uint shopNetId)
         {
             if (item == null || _recommendCard == null) return;
 

@@ -10,6 +10,7 @@ using MessagePipe;
 using VContainer;
 using MySecondWorld.Network;
 using MySecondWorld.Save;
+using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Customization;
 
@@ -58,7 +59,7 @@ namespace MySecondWorld.AI
         #region 상태 필드
         // 추천 가능한 상품 목록 (이 NPC 카탈로그 중 플레이어 성별에 맞는 것). 번호 N은 이 목록의 N번째(1부터)
         // 프롬프트를 만들 때 채우고, 응답에서 추천 번호를 해석할 때 읽는다
-        private readonly List<EquipmentItem> _recommendable = new();
+        private readonly List<RootItem> _recommendable = new();
 
         #endregion
 
@@ -212,10 +213,10 @@ namespace MySecondWorld.AI
             var catalog = _interactable != null ? _interactable.ShopCatalog : null;
             if (catalog == null) return "";
 
-            // 상점에는 포션(소모품)이 보이지만 AI NPC는 장비만 추천한다.
+            // 상점에 보이는 것은 모두 추천할 수 있다. 장비만 손님 성별에 맞는 것으로 거른다
             foreach (var item in catalog)
-                if (item is EquipmentItem equipment && (_appearance == null || _appearance.IsItemMatchingGender(equipment)))
-                    _recommendable.Add(equipment);
+                if (item != null && (item is not EquipmentItem equipment || _appearance == null || _appearance.IsItemMatchingGender(equipment)))
+                    _recommendable.Add(item);
             if (_recommendable.Count == 0) return "";
 
             using var sb = ZString.CreateStringBuilder();
@@ -223,12 +224,16 @@ namespace MySecondWorld.AI
             sb.AppendLine("당신이 파는 물건 목록 (이 목록에 있는 것만 추천할 수 있다):");
             for (int i = 0; i < _recommendable.Count; i++)
             {
-                var e = _recommendable[i];
-                string part = e.Restriction != null ? e.Restriction.Title : e.Category.ToString();
+                var item = _recommendable[i];
+                var equipment = item as EquipmentItem;
+                string part = equipment == null ? "먹거리·물약·깃털"
+                    : equipment.Restriction != null ? equipment.Restriction.Title : equipment.Category.ToString();
                 if (!parts.Contains(part)) parts.Add(part);
-                sb.Append(i + 1); sb.Append(". "); sb.Append(e.Title);
+                sb.Append(i + 1); sb.Append(". "); sb.Append(item.Title);
                 sb.Append(" / 부위: "); sb.Append(part);
-                foreach (var s in e.Stats) { sb.Append(" / "); sb.Append(s.Type.ToString()); sb.Append(' '); sb.Append(s.Value); }
+                if (equipment != null)
+                    foreach (var s in equipment.Stats) { sb.Append(" / "); sb.Append(s.Type.ToString()); sb.Append(' '); sb.Append(s.Value); }
+                else if (!string.IsNullOrEmpty(item.Description)) { sb.Append(" / "); sb.Append(item.Description); }
                 sb.AppendLine();
             }
             sb.Append("이 상점이 파는 부위: "); sb.AppendLine(string.Join(", ", parts));
@@ -332,7 +337,7 @@ namespace MySecondWorld.AI
 
         // 태그가 없어도 응답에 판매 목록의 상품 이름이 들어 있으면 그 상품을 추천한 것으로 본다.
         // 여러 개가 나오면 응답에서 가장 먼저 나온 것, 같은 위치면 이름이 더 긴 것(짧은 이름이 긴 이름에 먹히지 않게)
-        private static int FindMentionedItem(string text, List<EquipmentItem> list)
+        private static int FindMentionedItem(string text, List<RootItem> list)
         {
             int best = -1, bestIdx = int.MaxValue, bestLen = 0;
             for (int i = 0; i < list.Count; i++)
@@ -353,7 +358,7 @@ namespace MySecondWorld.AI
 
         // LLM 스트리밍 응답 생성(문장 단위 TTS 발행 포함) 및 추천 상품 판별 — 팩트 추출은 호출부에서 별도 비동기 실행
         // sessionKey: TTS 이벤트 라우팅용(SessionKey). 영구 저장은 이 메서드 내에서도 항상 UniqueId를 쓴다.
-        private async UniTask<(string text, EquipmentItem recommended, string historyText)> GenerateResponseAsync(
+        private async UniTask<(string text, RootItem recommended, string historyText)> GenerateResponseAsync(
             string userInput, string sessionKey, CancellationToken ct = default)
         {
             if (_llmService == null || !_llmService.IsReady)
@@ -431,7 +436,7 @@ namespace MySecondWorld.AI
             //     token[16..] = " 무엇을 도와드릴까요?" → TTS 발행
             //     lastSentEnd = 30
 
-            var listAtRequest = new List<EquipmentItem>(_recommendable);   // 이 요청의 프롬프트가 쓴 목록을 고정해 둔다
+            var listAtRequest = new List<RootItem>(_recommendable);   // 이 요청의 프롬프트가 쓴 목록을 고정해 둔다
             string response = await _llmService.ChatAsync(userInput, BuildLlmHistory(), onToken, ct);
             Debug.Log($"[Latency] LLM 응답 수신까지 {Time.realtimeSinceStartup - t0:F2}s"); // 진단용(t0는 GenerateResponseAsync 시작 시각)
 
