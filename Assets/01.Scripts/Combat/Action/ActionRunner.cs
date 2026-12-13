@@ -509,7 +509,7 @@ namespace MySecondWorld.Combat
             LastHitResult = HitLevel.None;
             if (!isServer || _profile == null || !IsAliveServer) return;
             float now = Time.time;
-            if (IsInWindow<InvincibleClip>(_server, now)) return;
+            if (IsInWindow<InvincibleClip>(_server, now) || IsChargeInvincible(now)) return;
 
             // ① 버티는 힘을 깎는다. 바닥나면 한 단계 세게 반응하고 다시 채운다
             RegenPoise(now);
@@ -589,7 +589,7 @@ namespace MySecondWorld.Combat
 
         // [서버] Health가 피해를 깎기 전에 묻는다: 무적 구간이면 막는다
         bool IDamageFilter.BlocksDamage(GameObject attacker) =>
-            isServer && IsInWindow<InvincibleClip>(_server, Time.time);
+            isServer && (IsInWindow<InvincibleClip>(_server, Time.time) || IsChargeInvincible(Time.time));
 
         #endregion
 
@@ -1051,6 +1051,17 @@ namespace MySecondWorld.Combat
             float t = now - r.StartedAt;
             foreach (var clip in r.Skill.Timeline)
                 if (clip is T window && window.Contains(t)) return true;
+            return false;
+        }
+
+        // [서버] 모으는 중이고 모으는 자세에 '무적'이 있으면 true.
+        // 안 끊김처럼 길이는 보지 않는다 — 누르고 있는 동안 계속 무적이다
+        private bool IsChargeInvincible(float now)
+        {
+            if (_serverChargeIndex < 0 || _profile == null || !_profile.TryGetAction(_serverChargeIndex, out var entry) || entry.ChargeHold == null) return false;
+            float t = now - _serverChargeStartedAt;
+            foreach (var clip in entry.ChargeHold.Timeline)
+                if (clip is InvincibleClip invincible && t >= invincible.StartTime) return true;
             return false;
         }
 
