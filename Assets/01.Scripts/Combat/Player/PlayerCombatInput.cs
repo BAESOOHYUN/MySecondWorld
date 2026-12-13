@@ -245,6 +245,12 @@ namespace MySecondWorld.Combat.Player
             if (kind == ActionButtonKind.Heavy) ReleaseScreen(ScreenHeavy);
         }
 
+        // 화면의 무기 교체 버튼: ` 키와 같이 가방의 다음 종류 무기로 바꿔 든다
+        public void SwapWeapon()
+        {
+            if (isLocalPlayer && !IsBlocked) _weaponEquip?.EquipNextWeapon();
+        }
+
         // 화면의 평타·강공·회피 버튼에 지금 들어 있는 스킬. 없으면 null
         public SlotSkill GetActionSkill(ActionButtonKind kind) =>
             _runner.Profile != null && _runner.Profile.TryGetAction(ActionIndex(kind), out var entry) ? entry.CooldownKey : null;
