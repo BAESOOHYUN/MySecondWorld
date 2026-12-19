@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using MySecondWorld.Combat.Feel;
 using UnityEngine;
 
 namespace MySecondWorld.Combat.Vfx
@@ -9,8 +11,11 @@ namespace MySecondWorld.Combat.Vfx
     {
         [SerializeField] private GameObject _hitVfxPrefab;
         [SerializeField] private GameObject _deathVfxPrefab;
+        [Tooltip("스킬이 쓰는 '이 공격만의 맞는 이펙트' 전부")]
+        [SerializeField] private HitFxSO[] _hitFxList;
 
         public GameObject HitVfxPrefab => _hitVfxPrefab;
         public GameObject DeathVfxPrefab => _deathVfxPrefab;
+        public IReadOnlyList<HitFxSO> HitFxList => _hitFxList;
     }
 }

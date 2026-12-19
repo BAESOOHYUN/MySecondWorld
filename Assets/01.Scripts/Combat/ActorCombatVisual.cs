@@ -32,6 +32,7 @@ namespace MySecondWorld.Combat
         {
             if (_animator == null) _animator = GetComponentInChildren<Animator>();
             if (_networkAnimator == null) _networkAnimator = GetComponent<NetworkAnimator>();
+            if (_vfxDefaults != null) Feel.HitFxSO.Register(_vfxDefaults.HitFxList);
         }
 
         #region VFX 재생 메서드 2개

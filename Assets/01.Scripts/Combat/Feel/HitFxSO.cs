@@ -4,8 +4,8 @@ using UnityEngine;
 namespace MySecondWorld.Combat.Feel
 {
     // 스킬 전용 피격 이펙트 하나 (2026-12-12 6단계 '스킬별 피격 이펙트').
-    // 반드시 Assets/Resources/HitFx/ 안에 둔다 — 서버가 이름의 해시만 보내고, 각 화면이 거기서 찾아 띄운다
-    // (프리팹을 네트워크로 보낼 수 없으므로).
+    // 서버는 이름의 해시만 보내고(프리팹은 네트워크로 못 보냄), 각 화면이 등록된 목록에서 찾아 띄운다.
+    // 새로 만들면 CombatVfxDefaultsSO의 'Hit Fx List'에 넣어야 게임에서 보인다.
     [CreateAssetMenu(fileName = "HitFx", menuName = "Combat/Hit Fx")]
     public class HitFxSO : ScriptableObject
     {
@@ -16,22 +16,22 @@ namespace MySecondWorld.Combat.Feel
         // 네트워크로 보내는 번호 (이름이 같으면 같은 번호)
         public int Hash => Animator.StringToHash(name);
 
-        private static Dictionary<int, HitFxSO> _byHash;
+        private static readonly Dictionary<int, HitFxSO> ByHash = new();
 
-        // 번호로 이펙트를 찾는다 (처음 한 번 Resources/HitFx 를 읽어 둔다). 없으면 null
-        public static HitFxSO Find(int hash)
+        // 목록을 번호표에 올린다 (전투하는 몸이 생길 때 부른다)
+        public static void Register(IReadOnlyList<HitFxSO> list)
         {
-            if (hash == 0) return null;
-            if (_byHash == null)
-            {
-                _byHash = new Dictionary<int, HitFxSO>();
-                foreach (var fx in Resources.LoadAll<HitFxSO>("HitFx")) _byHash[fx.Hash] = fx;
-            }
-            return _byHash.TryGetValue(hash, out var found) ? found : null;
+            if (list == null) return;
+            foreach (var fx in list)
+                if (fx != null) ByHash[fx.Hash] = fx;
         }
 
-        // Domain Reload를 꺼 둔 에디터에서 플레이를 다시 시작해도 새로 읽도록 비운다
+        // 번호로 이펙트를 찾는다. 없으면 null
+        public static HitFxSO Find(int hash) =>
+            ByHash.TryGetValue(hash, out var found) ? found : null;
+
+        // Domain Reload를 꺼 둔 에디터에서 플레이를 다시 시작해도 새로 채우도록 비운다
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetCache() => _byHash = null;
+        private static void ResetCache() => ByHash.Clear();
     }
 }

@@ -13,7 +13,8 @@ namespace MySecondWorld.Combat.Monster
         private static GameObject _cachedPrefab;
         private static MonsterStatsSO _cachedStats;
 
-        public static void SpawnDummy(Vector3 position, Quaternion rotation, Guid matchId, Scene scene)
+
+        public static void SpawnDummy(GameObject prefab, MonsterStatsSO stats, Vector3 position, Quaternion rotation, Guid matchId, Scene scene)
         {
             Debug.Log($"[MonsterDummySpawner] 📥 SpawnDummy 호출됨: pos={position}, matchId={matchId}, scene={scene.name}, isServer={NetworkServer.active}");
 
@@ -23,11 +24,8 @@ namespace MySecondWorld.Combat.Monster
                 return;
             }
 
-            if (_cachedStats == null)
-                _cachedStats = Resources.Load<MonsterStatsSO>("Monster/MonsterDummySO");
-
-            if (_cachedPrefab == null)
-                _cachedPrefab = Resources.Load<GameObject>("Monster/MonsterDummyPrefab");
+            _cachedStats = stats;
+            _cachedPrefab = prefab;
 
             Debug.Log($"[MonsterDummySpawner] 📦 에셋 로드 확인: Stats={(_cachedStats != null ? _cachedStats.name : "NULL")}, Prefab={(_cachedPrefab != null ? _cachedPrefab.name : "NULL")}");
 

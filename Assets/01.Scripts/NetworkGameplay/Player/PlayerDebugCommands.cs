@@ -14,6 +14,10 @@ namespace MySecondWorld.Network.Player
     {
         private static GameNetworkManager Manager => (GameNetworkManager)NetworkManager.singleton;
 
+        [Header("F8 샌드백")]
+        [SerializeField] private GameObject _dummyPrefab;
+        [SerializeField] private MonsterStatsSO _dummyStats;
+
         #region 버튼 진입점 (DebugButtonRelay가 호출)
 
         public void RequestStartingGold() { if (isOwned) CmdGrantStartingGold(); }
@@ -106,7 +110,7 @@ namespace MySecondWorld.Network.Player
             }
 
             Guid matchId = TryGetComponent(out NetworkMatch m) ? m.matchId : Guid.Empty;
-            MonsterDummySpawner.SpawnDummy(spawnPos, spawnRot, matchId, gameObject.scene);
+            MonsterDummySpawner.SpawnDummy(_dummyPrefab, _dummyStats, spawnPos, spawnRot, matchId, gameObject.scene);
         }
         #endregion
     }

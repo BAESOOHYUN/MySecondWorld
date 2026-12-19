@@ -18,7 +18,7 @@ namespace MySecondWorld.Combat.Feel
 
         [FieldLabel("피해 숫자 띄우기")] [SerializeField] private bool _damageNumber = true;
 
-        [FieldLabel("이 공격만의 맞는 이펙트")] [Tooltip("비워 두면 맞은 쪽의 기본 이펙트가 나옵니다. Resources/HitFx 폴더에 있는 것만 쓸 수 있습니다")]
+        [FieldLabel("이 공격만의 맞는 이펙트")] [Tooltip("비워 두면 맞은 쪽의 기본 이펙트가 나옵니다. CombatVfxDefaultsSO의 'Hit Fx List'에 있는 것만 게임에서 보입니다")]
         [SerializeField] private HitFxSO _hitFx;
 
         public float HitStopScale => _hitStopScale;
