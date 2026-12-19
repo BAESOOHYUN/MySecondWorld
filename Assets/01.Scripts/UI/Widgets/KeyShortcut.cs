@@ -77,10 +77,11 @@ namespace MySecondWorld.UI
             _action.Dispose();
         }
 
-        // 단축키를 눌렀다: 글자 입력 중이면 무시. 누른 모양 + (설정했으면) 버튼 누르기·추가 일
+        // 단축키를 눌렀다: NPC 대화·메뉴·상점 중이거나 글자 입력 중이면 무시 (이동·공격이 막히는 조건과 같다, 2026-12-19).
+        // 누른 모양 + (설정했으면) 버튼 누르기·추가 일
         private void OnKeyDown(InputAction.CallbackContext _)
         {
-            if (IsTyping()) return;
+            if (OnUIChecker.IsGameplayBlockedByUI) return;
             SetPressed(true);
             if (!_fireOnRelease) Fire();
         }
@@ -125,13 +126,6 @@ namespace MySecondWorld.UI
                 transform.localScale = _baseScale;
                 if (rt != null && _pressedScale != 1f) rt.anchoredPosition = _basePosition;
             }
-        }
-
-        // 채팅 같은 글자 입력칸에 커서가 있는가 (그때 누른 I·U·C는 글자다)
-        private static bool IsTyping()
-        {
-            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
-            return selected != null && selected.TryGetComponent(out TMP_InputField field) && field.isFocused;
         }
     }
 }
