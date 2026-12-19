@@ -62,7 +62,7 @@ namespace MySecondWorld.Combat
         public void Handle(int index, ButtonState button)
         {
             if (_runner.Profile == null || !_runner.Profile.TryGetAction(index, out var entry)) return;
-            if (entry.IsCharge) { HandleCharge(index, button); return; }
+            if (entry.IsCharge) { HandleCharge(index, button, entry.GetStep(0)); return; }
             if (IsAimed(entry)) { HandleAim(index, button, entry.GetStep(0)); return; }
             if (button.Pressed) { Request(index); return; }
             // 누르고 있고 '누르는 동안 반복'이면 매 프레임 요청 (실행기가 선입력으로 다음 차례에 낸다)
@@ -94,33 +94,58 @@ namespace MySecondWorld.Combat
         // 모으기 버튼: 누르면 모으기 시작(행동 중이라 못 하면 누르고 있는 동안 계속 시도), 떼면 모은 단계로 발동.
         // 끝내 모으기를 시작 못 하고 뗐으면(짧게 톡) 보통 요청으로 — 실행기가 선입력으로 기억했다가 안 모은 단계로 낸다.
         // 모으다가 구르기·피격으로 끊겼으면 떼도 아무것도 안 나간다
-        private void HandleCharge(int index, ButtonState button)
+        private void HandleCharge(int index, ButtonState button, SkillDefinition first)
         {
             if (button.Pressed && _chargeIndex < 0)
             {
                 _chargeIndex = index;
                 _chargeBegan = false;
+                _aimPressedAt = Time.time;
+                _aimCancelled = false;
             }
             if (_chargeIndex != index) return;
 
+            // 조준 방식이 있는 모으기 스킬(활 1·2번)은 누르는 동안 장판을 보여 주고, 떼면 마우스 쪽으로 쏜다
+            bool aiming = first != null && first.AimShape != SkillAimShape.None && Time.time - _aimPressedAt >= AimTapTime;
+
             if (button.Held)
             {
+                if (_aimCancelled) return;
                 if (!_chargeBegan && !_runner.IsChargingLocal)
                 {
                     ResolveAim(index, default, out _, out _); // 모으기 전에 타겟 쪽으로 돌아선다
                     _chargeBegan = _runner.TryBeginCharge(index);
                 }
+                if (!aiming) return;
+
+                var mouse = Mouse.current;
+                if (mouse != null && mouse.rightButton.wasPressedThisFrame)
+                {
+                    _aimCancelled = true;
+                    HideAim();
+                    _runner.CancelCharge();
+                }
+                else if (_chargeBegan && !_runner.IsChargingLocal) HideAim(); // 구르기·피격으로 끊김
+                else if (_aimIndicator != null) _aimIndicator.Show(first, MouseAim(first), _runner.LocalCooldownRemaining(index));
                 return;
             }
 
             // 뗐다
             _chargeIndex = -1;
-            if (_chargeBegan)
+            HideAim();
+            if (_aimCancelled) return;
+            if (!_chargeBegan) { if (!aiming) Request(index); return; }
+            if (_runner.ChargingIndexLocal != index) return;
+
+            if (aiming)
             {
-                if (_runner.ChargingIndexLocal == index && ResolveAim(index, default, out var aim, out var netId))
-                    _runner.ReleaseCharge(aim, netId);
+                var aim = MouseAim(first);
+                var flat = aim - _transform.position;
+                flat.y = 0f;
+                if (flat.sqrMagnitude > 0.01f) _transform.rotation = Quaternion.LookRotation(flat);
+                _runner.ReleaseCharge(aim, 0); // 직접 조준한 곳으로 — 타겟 유도 없음
             }
-            else Request(index);
+            else if (ResolveAim(index, default, out var autoAim, out var netId)) _runner.ReleaseCharge(autoAim, netId);
         }
 
         // 조준 스킬인가 (콤보·모으기가 아니고 첫 단계 스킬에 조준 방식이 있다)
