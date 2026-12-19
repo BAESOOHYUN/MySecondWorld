@@ -171,12 +171,6 @@ namespace MySecondWorld.UI
         }
 
         // 매 프레임: 창이 열려 있을 때 ESC를 누르면 닫는다
-        private void Update()
-        {
-            if (gameObject.activeSelf && Input.GetKeyDown(KeyCode.Escape))
-                Close();
-        }
-
         // 오브젝트가 파괴될 때: 걸어 둔 모든 구독(인벤토리·무기·외형·성별 필터·페이퍼돌)을 해제해 누수를 막는다
         private void OnDestroy()
         {
@@ -225,6 +219,7 @@ namespace MySecondWorld.UI
 
             _openRequested = true;          // Start()가 아직 안 돌았어도 "열려고 한 것"을 기억
             gameObject.SetActive(true);
+            EscapeStack.Push(Close);        // ESC로 닫기 (2026-12-19, 예전엔 매 프레임 확인)
             SetBackdropActive(true);
 
             if (_currentTab == InventoryCategoryTab.All && (_tabAllButton == null || !_tabAllButton.gameObject.activeInHierarchy))
@@ -272,6 +267,7 @@ namespace MySecondWorld.UI
         public void Close()
         {
             if (!gameObject.activeSelf) return;
+            EscapeStack.Remove(Close);
 
             if (_inventoryProvider != null)
                 _inventoryProvider.OnProvided -= HandleProvided;   // 닫혀 있는 동안은 신호를 받지 않는다

@@ -306,11 +306,6 @@ namespace MySecondWorld.UI
             _scopeSubs?.Dispose();
         }
 
-        private void Update()
-        {
-            if ((_canvas != null && _canvas.activeSelf || gameObject.activeSelf) && Input.GetKeyDown(KeyCode.Escape))
-                Close();
-        }
         #endregion
 
         #region 열기 / 닫기
@@ -331,6 +326,7 @@ namespace MySecondWorld.UI
                 _currentMemory.OnMemoryChanged += OnMemoryStateChanged;
 
             gameObject.SetActive(true);
+            EscapeStack.Push(Close); // ESC로 닫기 (2026-12-19, 예전엔 매 프레임 확인)
             // 시네마틱 카메라 연동: 카메라가 NPC를 완전히 비출 때까지 UI 숨김 유지
             if (_canvas != null)
                 _canvas.SetActive(false);
@@ -381,6 +377,7 @@ namespace MySecondWorld.UI
 
         public void Close()
         {
+            EscapeStack.Remove(Close);
             HideRecommend();   // 이전 대화의 카드가 남지 않게
 
             if (_currentMemory != null)

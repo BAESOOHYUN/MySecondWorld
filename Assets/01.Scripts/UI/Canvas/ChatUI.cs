@@ -6,7 +6,7 @@ using UnityEngine.UI;
 using TMPro;
 using Mirror;
 using UnityEngine.EventSystems;
-using UnityEngine.InputSystem;
+using MySecondWorld.UI;
 
 namespace MySecondWorld.Network.Chat
 {
@@ -22,20 +22,13 @@ namespace MySecondWorld.Network.Chat
         [SerializeField] private TMP_Text _messageTextPrefab;
         [SerializeField] private Button _exitButton;
 
-        // ESC로 대화창 닫기 (2026-12-19). 키 알림으로 받는다 — 매 프레임 확인하지 않는다
-        private InputAction _closeKey;
-
         private void Start()
         {
             _messageInput.interactable = false;
             _scrollView.SetActive(false);
             _exitButton.onClick.AddListener(CloseChatScrollView);
-            _onSelectHandler = _ => _scrollView.SetActive(true);
+            _onSelectHandler = _ => OpenChat();
             _messageInput.onSelect.AddListener(_onSelectHandler);
-
-            _closeKey = new InputAction("ChatClose", InputActionType.Button, "<Keyboard>/escape");
-            _closeKey.started += OnCloseKey;
-            _closeKey.Enable();
 
             ChatPlayer.LocalReady += OnLocalPlayerReady;
             ChatPlayer.LocalStopped += OnLocalPlayerStopped;
@@ -48,11 +41,7 @@ namespace MySecondWorld.Network.Chat
 
         private void OnDestroy()
         {
-            if (_closeKey != null)
-            {
-                _closeKey.started -= OnCloseKey;
-                _closeKey.Dispose();
-            }
+            EscapeStack.Remove(CloseChat);
 
             ChatPlayer.LocalReady -= OnLocalPlayerReady;
             ChatPlayer.LocalStopped -= OnLocalPlayerStopped;
@@ -133,20 +122,29 @@ namespace MySecondWorld.Network.Chat
             _messageInput.ActivateInputField();
         }
 
-        // ESC: 대화창이 열려 있거나 입력 중이면 입력을 끝내고 대화창을 닫는다 (캐릭터가 다시 움직일 수 있게)
-        private void OnCloseKey(InputAction.CallbackContext _)
+        // 대화창을 연다 (입력칸을 고르면). ESC 줄에 올린다
+        private void OpenChat()
         {
+            _scrollView.SetActive(true);
+            EscapeStack.Push(CloseChat);
+        }
+
+        // ESC: 입력을 끝내고 대화창을 닫는다 (캐릭터가 다시 움직일 수 있게, 2026-12-19)
+        private void CloseChat()
+        {
+            EscapeStack.Remove(CloseChat);
             if (_scrollView == null || _messageInput == null) return;
-            if (!_scrollView.activeSelf && !_messageInput.isFocused) return;
             _messageInput.DeactivateInputField();
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == _messageInput.gameObject)
                 EventSystem.current.SetSelectedGameObject(null);
             _scrollView.SetActive(false);
         }
 
+        // 닫기 버튼: 대화창을 열고 닫는다
         public void CloseChatScrollView()
         {
-            _scrollView.SetActive(!_scrollView.activeSelf);
+            if (_scrollView.activeSelf) CloseChat();
+            else OpenChat();
         }
 
     }

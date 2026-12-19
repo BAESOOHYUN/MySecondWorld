@@ -116,14 +116,6 @@ namespace MySecondWorld.UI
             _canvas.enabled = false;
         }
 
-        private void Update()
-        {
-            if (_canvas == null || !_canvas.enabled || !Input.GetKeyDown(KeyCode.Escape)) return;
-            if (_confirmPanel != null && _confirmPanel.IsOpen) return; // ConfirmPanelUI가 자체적으로 Escape 처리
-
-            Close();
-        }
-
 
         private void OnDestroy()
         {
@@ -142,6 +134,7 @@ namespace MySecondWorld.UI
         {
             _openedFrame = Time.frameCount;
             _canvas.enabled = true;
+            EscapeStack.Push(Close); // ESC로 닫기 — 확인 팝업·인벤토리가 위에 있으면 그것부터 닫힌다 (2026-12-19)
             _lastCatalog = catalog;
             _shopNetId = shopNetId;
 
@@ -173,6 +166,7 @@ namespace MySecondWorld.UI
 
             if (_canvas != null)
                 _canvas.enabled = false;
+            EscapeStack.Remove(Close);
 
             if (_inventoryUI != null)
             {

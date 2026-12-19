@@ -163,16 +163,17 @@ namespace MySecondWorld.UI
 #endif
         }
 
-        private void Update()
+        // ESC: 색 고르기가 열려 있으면 그것만 닫고, 아니면 창을 닫는다 (첫 설정 중엔 Close가 막는다)
+        private void HandleEscape()
         {
-            if (gameObject.activeSelf && Input.GetKeyDown(KeyCode.Escape))
-            {
-                if (_colorPicker != null && _colorPicker.gameObject.activeSelf)
-                    _colorPicker.gameObject.SetActive(false);
-                else
-                    Close();
-            }
+            if (_colorPicker != null && _colorPicker.gameObject.activeSelf)
+                _colorPicker.gameObject.SetActive(false);
+            else
+                Close();
         }
+
+        // 어떤 길로 꺼지든 ESC 줄에서 뺀다
+        private void OnDisable() => EscapeStack.Remove(HandleEscape);
 
         private void OnDestroy()
         {
@@ -270,6 +271,7 @@ namespace MySecondWorld.UI
 
             _openCalled = true;             // Start()가 방금 연 창을 닫지 않게 표시
             gameObject.SetActive(true);
+            EscapeStack.Push(HandleEscape); // ESC로 닫기 (2026-12-19, 예전엔 매 프레임 확인)
             ReloadFromSave().Forget();      // 저장된 외형으로 다시 채운다
         }
 

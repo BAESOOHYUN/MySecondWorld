@@ -28,15 +28,18 @@ namespace MySecondWorld.UI
                 _backdropButton.onClick.AddListener(Close);
         }
 
-        private void Update()
+        // 열면 ESC로 닫을 수 있게 줄에 올린다 (2026-12-19, 예전엔 매 프레임 ESC 확인)
+        public void Open()
         {
-            if (_canvas != null && _canvas.enabled && Input.GetKeyDown(KeyCode.Escape))
-                Close();
+            _canvas.enabled = true;
+            EscapeStack.Push(Close);
         }
 
-        public void Open() => _canvas.enabled = true;
-
-        public void Close() => _canvas.enabled = false;
+        public void Close()
+        {
+            _canvas.enabled = false;
+            EscapeStack.Remove(Close);
+        }
 
     }
 }

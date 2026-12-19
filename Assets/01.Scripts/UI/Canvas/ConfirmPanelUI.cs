@@ -37,12 +37,6 @@ namespace MySecondWorld.UI
                 _canvas.enabled = false;
         }
 
-        private void Update()
-        {
-            if (IsOpen && Input.GetKeyDown(KeyCode.Escape))
-                Hide();
-        }
-
         // 기존 호출(ShopUI)은 그대로 쓰도록 유지 — 제목은 반드시 "구매 확인"으로 되돌린다
         public void Show(string message, string confirmButtonLabel, Action onConfirm)
             => Show("구매 확인", message, confirmButtonLabel, onConfirm);
@@ -63,6 +57,7 @@ namespace MySecondWorld.UI
 
             _onConfirm = onConfirm;
             _canvas.enabled = true;
+            EscapeStack.Push(Hide); // ESC로 닫기 (2026-12-19, 예전엔 매 프레임 확인)
         }
 
         public void Hide()
@@ -70,6 +65,7 @@ namespace MySecondWorld.UI
             if (_canvas != null)
                 _canvas.enabled = false;
             _onConfirm = null;
+            EscapeStack.Remove(Hide);
         }
 
         private void HandleConfirm()
