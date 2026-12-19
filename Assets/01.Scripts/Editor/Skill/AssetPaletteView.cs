@@ -23,11 +23,12 @@ namespace MySecondWorld.Combat.EditorTools
             public Pack(string label, string vfx, string sfx) { Label = label; Vfx = vfx; Sfx = sfx; }
         }
 
-        // Hovl Studio의 Epic toon VFX 1~3은 URP 지원이 유료 별도 에셋이라 프로젝트에서 뺐다(2026-11-15).
+        // Hovl Studio는 팩이 여러 개라 팩마다 한 줄씩 적는다.
         private static readonly Pack[] Packs =
         {
             new("Epic Toon FX",         "Assets/Models/Epic Toon FX",                          "Assets/Models/Epic Toon FX/Sound"),
             new("Hovl · Fantastic Cartoon", "Assets/Models/Hovl Studio/Fantastic cartoon VFX", "Assets/Models/Hovl Studio/Fantastic cartoon VFX"),
+            new("Hovl · Toon Projectiles 2", "Assets/Models/Hovl Studio/Toon Projectiles 2", "Assets/Models/Hovl Studio/Toon Projectiles 2"),
             new("Inguz Media Studio",   "Assets/Models/Inguz Media Studio",                    "Assets/Models/Inguz Media Studio"),
             new("JMO Assets",           "Assets/Models/JMO Assets",                            "Assets/Models/JMO Assets"),
             new("Polygon Particle FX",  "Assets/Models/PolygonParticleFX/Prefabs",             "Assets/Models/PolygonParticleFX"),
