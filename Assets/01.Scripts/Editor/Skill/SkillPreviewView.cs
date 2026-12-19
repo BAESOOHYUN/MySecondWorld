@@ -3,8 +3,10 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
+using WeaponSet = MySecondWorld.Combat.Sandbox.SandboxCombatInput.WeaponSet;
 
 namespace MySecondWorld.Combat.EditorTools
 {
@@ -53,6 +55,14 @@ namespace MySecondWorld.Combat.EditorTools
         private bool _playing;
         private double _lastTime;
 
+        private readonly List<WeaponSet> _weapons = new(); // SB_Player의 무기 목록 (게임과 같은 것)
+        private int _weapon;
+
+        // 클립을 고를 때마다 창이 미리보기를 새로 만들어서, 보던 시각·각도·적 거리·무기는 여기에 남겨 둔다
+        private static SkillDefinition s_skill;
+        private static float s_time, s_yaw = 35f, s_pitch = 28f, s_distance = 11f, s_enemy = DefaultEnemyDistance;
+        private static int s_weapon;
+
         // 이번 시각을 만들며 모은 일들 (타격 = 판정 원, 연출 = VFX)
         private readonly struct HitEvent
         {
@@ -80,6 +90,14 @@ namespace MySecondWorld.Combat.EditorTools
         public SkillPreviewView(SkillDefinition skill)
         {
             _skill = skill;
+            LoadWeapons();
+            bool same = s_skill == skill;
+            s_skill = skill;
+            _weapon = same ? Mathf.Clamp(s_weapon, 0, Mathf.Max(0, _weapons.Count - 1)) : WeaponFor(skill);
+            _enemyDistance = s_enemy;
+            _yaw = s_yaw;
+            _pitch = s_pitch;
+            _distance = s_distance;
 
             style.marginTop = 12;
             style.paddingLeft = 8;
@@ -89,12 +107,20 @@ namespace MySecondWorld.Combat.EditorTools
             style.backgroundColor = SkillEditorWindow.PanelColor;
 
             Add(new Label("미리보기") { style = { unityFontStyleAndWeight = FontStyle.Bold, fontSize = 13 } });
-            var hint = new Label("타임라인을 캐릭터로 재생해 봅니다. 실제 피해는 없습니다. 파란 원 = 나, 빨간 원 = 적, 노란 점 = 조준한 곳. 활 스킬도 검 든 캐릭터로 보입니다. " +
+            var hint = new Label("타임라인을 캐릭터로 재생해 봅니다. 실제 피해는 없습니다. 파란 원 = 나, 빨간 원 = 적, 노란 점 = 조준한 곳. 이 스킬을 쓰는 무기가 자동으로 골라집니다. " +
                                  "때리는 순간에는 범위가 빨간 선으로 보이고, 그 안에 적이 있으면 맞는 동작을 합니다. '적 거리'로 적을 옮겨 보세요. 화면을 끌면 돌아가고, 휠로 확대합니다.");
             hint.style.fontSize = 11;
             hint.style.opacity = 0.6f;
             hint.style.whiteSpace = WhiteSpace.Normal;
             Add(hint);
+
+            if (_weapons.Count > 0)
+            {
+                var names = _weapons.Select((w, i) => string.IsNullOrEmpty(w.Name) ? $"무기 {i + 1}" : w.Name).ToList();
+                var picker = new PopupField<string>("무기", names, _weapon);
+                picker.RegisterValueChangedCallback(_ => ChangeWeapon(picker.index));
+                Add(picker);
+            }
 
             _pru = new PreviewRenderUtility();
             BuildScene();
@@ -132,8 +158,66 @@ namespace MySecondWorld.Combat.EditorTools
             _events = new Label { style = { fontSize = 11, whiteSpace = WhiteSpace.Normal, marginTop = 2 } };
             Add(_events);
 
+            if (same) _t = Mathf.Min(s_time, _end);
             Apply();
             RegisterCallback<DetachFromPanelEvent>(_ => Cleanup());
+        }
+
+        // 스킬 값이 바뀌면 창이 부른다: 만들어 둔 이펙트를 버리고 지금 값으로 다시 그린다
+        public void Refresh()
+        {
+            ClearSpawned();
+            _end = Mathf.Max(0.5f, ComputeEnd());
+            _slider.highValue = _end;
+            _t = Mathf.Min(_t, _end);
+            PlaceCamera();
+            Apply();
+        }
+
+        // ── 무기 ───────────────────────────────────────────────
+
+        private void LoadWeapons()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPrefabPath);
+            if (prefab != null && prefab.TryGetComponent(out MySecondWorld.Combat.Sandbox.SandboxCombatInput input))
+                _weapons.AddRange(input.Weapons);
+        }
+
+        // 이 스킬을 (콤보·모으기 포함) 행동 목록에 담고 있는 첫 무기. 없으면 첫 무기
+        private int WeaponFor(SkillDefinition skill)
+        {
+            var path = AssetDatabase.GetAssetPath(skill);
+            int found = _weapons.FindIndex(w => w.Profile != null &&
+                AssetDatabase.GetDependencies(AssetDatabase.GetAssetPath(w.Profile), true).Contains(path));
+            return Mathf.Max(0, found);
+        }
+
+        // 무기를 바꾸면 시전자를 다시 세운다
+        private void ChangeWeapon(int weapon)
+        {
+            _weapon = weapon;
+            _scenery.Remove(_caster);
+            Object.DestroyImmediate(_caster);
+            _stateCache.Clear();
+            _caster = SpawnCharacter(out _casterAnimator, CasterColor, _weapon);
+            Apply();
+        }
+
+        // 복사한 모델에 무기의 애니메이터를 넣고, 무기 모델 중 그것만 보이게 한다 (게임의 SandboxCombatInput과 같게)
+        private void Equip(Animator source, GameObject model, Animator animator, int weapon)
+        {
+            if (weapon >= _weapons.Count) return;
+            var set = _weapons[weapon];
+            if (set.Animator != null) animator.runtimeAnimatorController = set.Animator;
+            foreach (var other in _weapons)
+            {
+                if (other.Model == null) continue;
+                var part = model.transform.Find(AnimationUtility.CalculateTransformPath(other.Model.transform, source.transform));
+                if (part != null) part.gameObject.SetActive(false);
+            }
+            if (set.Model == null) return;
+            var held = model.transform.Find(AnimationUtility.CalculateTransformPath(set.Model.transform, source.transform));
+            if (held != null) held.gameObject.SetActive(true);
         }
 
         // ── 장면 ───────────────────────────────────────────────
@@ -158,6 +242,10 @@ namespace MySecondWorld.Combat.EditorTools
             cam.fieldOfView = 35f;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 200f;
+            // 일렁임·부드러운 입자 셰이더는 깊이·화면 텍스처가 없으면 안 보인다
+            if (!cam.TryGetComponent(out UniversalAdditionalCameraData data)) data = cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            data.requiresDepthTexture = true;
+            data.requiresColorTexture = true;
             PlaceCamera();
             _pru.lights[0].intensity = 1.2f;
             _pru.lights[0].transform.rotation = Quaternion.Euler(50f, -30f, 0f);
@@ -165,8 +253,8 @@ namespace MySecondWorld.Combat.EditorTools
             AddScenery(GameObject.CreatePrimitive(PrimitiveType.Plane), Vector3.zero, new Vector3(3f, 1f, 3f));
             _sceneRoot = AddScenery(new GameObject("[PreviewRoot]"), Vector3.zero, Vector3.one);
 
-            _caster = SpawnCharacter(out _casterAnimator, new Color(0.45f, 0.7f, 1f));
-            _enemy = SpawnCharacter(out _enemyAnimator, new Color(1f, 0.45f, 0.4f));
+            _caster = SpawnCharacter(out _casterAnimator, CasterColor, _weapon);
+            _enemy = SpawnCharacter(out _enemyAnimator, new Color(1f, 0.45f, 0.4f), 0);
 
             _disc = AddScenery(GameObject.CreatePrimitive(PrimitiveType.Cylinder), Vector3.zero, new Vector3(0.6f, 0.005f, 0.6f));
             Tint(_disc, new Color(1f, 0.85f, 0.2f));
@@ -185,7 +273,7 @@ namespace MySecondWorld.Combat.EditorTools
         }
 
         // 캐릭터 모델 하나를 장면에 세운다. 모델을 못 찾으면 색 캡슐로 대신한다
-        private GameObject SpawnCharacter(out Animator animator, Color fallbackColor)
+        private GameObject SpawnCharacter(out Animator animator, Color fallbackColor, int weapon)
         {
             animator = null;
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterPrefabPath);
@@ -200,6 +288,7 @@ namespace MySecondWorld.Combat.EditorTools
             var model = Object.Instantiate(source.gameObject);
             AddScenery(model, Vector3.zero, source.transform.lossyScale);
             animator = model.GetComponent<Animator>();
+            Equip(source, model, animator, weapon);
             animator.applyRootMotion = false; // 위치는 이동 클립이 정한다
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             animator.Rebind();
@@ -214,6 +303,7 @@ namespace MySecondWorld.Combat.EditorTools
         }
 
         private Vector3 EnemyPosition => new(0f, 0f, _enemyDistance);
+        private static readonly Color CasterColor = new(0.45f, 0.7f, 1f);
 
         // 기본 머티리얼을 복사해 색만 바꾼다
         private void Tint(GameObject go, Color color)
@@ -225,9 +315,7 @@ namespace MySecondWorld.Combat.EditorTools
         }
 
         // 카메라는 시전자와 적 사이를 중심으로 회전·확대한다
-        private float _yaw = 35f;
-        private float _pitch = 28f;
-        private float _distance = 11f;
+        private float _yaw, _pitch, _distance;
 
         // 카메라 중심: 시전자가 움직이는 범위(물러나기 포함)와 적 사이 가운데
         private void PlaceCamera()
@@ -709,11 +797,26 @@ namespace MySecondWorld.Combat.EditorTools
                 if (v.Clip.Motion == VfxMotion.Orbit) continue; // DrawOrbit이 그린다
                 if (local < 0f || local >= v.Clip.Lifetime) continue;
                 bool fresh = !_spawned.ContainsKey(v.Key);
-                var instance = Place(v.Key, v.Clip.Prefab, v.Position, v.Clip.RotationFor(CasterRotationAt(v.Start)));
+                // '나를 따라다니기'는 시전자가 옮겨 간 만큼 같이 옮긴다
+                var follow = v.Clip.Motion == VfxMotion.Follow;
+                System.Func<float, Vector3> positionAt = at =>
+                    follow ? v.Position + CasterPositionAt(v.Start + at) - CasterPositionAt(v.Start) : v.Position;
+                var instance = Place(v.Key, v.Clip.Prefab, positionAt(local), v.Clip.RotationFor(CasterRotationAt(v.Start)));
                 if (fresh) v.Clip.ApplyLook(instance);
                 if (v.Clip.Grows) instance.transform.localScale = v.Clip.ScaleAt(local);
-                foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>())
-                    ps.Simulate(local, false, true, true);
+                if (follow && positionAt(local) != v.Position)
+                {
+                    SimulateAlong(instance, positionAt, local);
+                    DrawTrails(instance, positionAt, local);
+                }
+                else
+                    foreach (var ps in TopSystems(instance)) ps.Simulate(local, true, true, true);
+                foreach (var animator in instance.GetComponentsInChildren<Animator>())
+                {
+                    if (animator.runtimeAnimatorController == null) continue;
+                    animator.Rebind();
+                    animator.Update(local);
+                }
                 foreach (var crack in instance.GetComponentsInChildren<GroundCrackEffect>())
                     crack.PreviewAt(local);
                 foreach (var beam in instance.GetComponentsInChildren<LightBeamEffect>())
@@ -787,20 +890,39 @@ namespace MySecondWorld.Combat.EditorTools
         {
             const float Step = 1f / 30f;
             const float History = 1.5f; // 꼬리는 이보다 오래 남지 않는다
-            var systems = instance.GetComponentsInChildren<ParticleSystem>();
-            if (systems.Length == 0) return;
+            var systems = TopSystems(instance);
+            if (systems.Count == 0) return;
 
             float t = Mathf.Max(0f, elapsed - History);
             instance.transform.position = positionAt(t);
-            foreach (var ps in systems) ps.Simulate(0f, false, true, false);
+            foreach (var ps in systems) ps.Simulate(0f, true, true, false);
             while (t < elapsed - 0.0001f)
             {
                 float step = Mathf.Min(Step, elapsed - t);
                 t += step;
                 instance.transform.position = positionAt(t);
-                foreach (var ps in systems) ps.Simulate(step, false, false, false);
+                foreach (var ps in systems) ps.Simulate(step, true, false, false);
             }
             instance.transform.position = positionAt(elapsed);
+        }
+
+        // 부모에 파티클이 없는 맨 위 파티클들. 여기서부터 자식까지 함께 돌려야 '터진 뒤 또 터지는' 파티클도 나온다
+        private static List<ParticleSystem> TopSystems(GameObject instance) =>
+            instance.GetComponentsInChildren<ParticleSystem>()
+                .Where(ps => ps.transform.parent == null || ps.transform.parent.GetComponentInParent<ParticleSystem>() == null)
+                .ToList();
+
+        // 꼬리(TrailRenderer)는 에디터에서 옮겨도 안 생겨서, 지나온 점을 직접 넣는다
+        private static void DrawTrails(GameObject instance, System.Func<float, Vector3> positionAt, float elapsed)
+        {
+            foreach (var trail in instance.GetComponentsInChildren<TrailRenderer>())
+            {
+                trail.Clear();
+                var fromRoot = trail.transform.position - instance.transform.position;
+                for (float at = Mathf.Max(0f, elapsed - trail.time); at < elapsed; at += 1f / 30f)
+                    trail.AddPosition(positionAt(at) + fromRoot);
+                trail.AddPosition(positionAt(elapsed) + fromRoot);
+            }
         }
 
         // ── 글자 ───────────────────────────────────────────────
@@ -860,6 +982,7 @@ namespace MySecondWorld.Combat.EditorTools
         // 창이 닫히거나 다른 스킬로 넘어가면 장면을 모두 지운다
         private void Cleanup()
         {
+            (s_time, s_yaw, s_pitch, s_distance, s_enemy, s_weapon) = (_t, _yaw, _pitch, _distance, _enemyDistance, _weapon);
             if (_playing) Stop();
             else AssetPaletteView.StopPreview();
             ClearSpawned();

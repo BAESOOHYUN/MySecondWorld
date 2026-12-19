@@ -481,8 +481,25 @@ namespace MySecondWorld.Combat.EditorTools
             if (mode == PaletteMode.Old)
                 AddSingleSlot(so, "_castTiming", "언제 터지나", "카드를 끌어다 놓으세요", CastColor, typeof(CastTimingSO));
 
-            _detail.Add(new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip));
-            _detail.Add(new SkillPreviewView((SkillDefinition)entry));
+            var timeline = new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip);
+            var preview = new SkillPreviewView((SkillDefinition)entry);
+            _detail.Add(timeline);
+            _detail.Add(preview);
+            WatchChanges(entry, timeline, preview);
+        }
+
+        // 값이 바뀔 때마다(입력 칸·되돌리기 모두) 타임라인 블록과 미리보기를 바로 다시 그린다
+        private void WatchChanges(SlotSkill entry, SkillTimelineView timeline, SkillPreviewView preview)
+        {
+            int seen = EditorUtility.GetDirtyCount(entry);
+            preview.schedule.Execute(() =>
+            {
+                int now = EditorUtility.GetDirtyCount(entry);
+                if (now == seen) return;
+                seen = now;
+                timeline.RefreshBoard();
+                preview.Refresh();
+            }).Every(100);
         }
 
         // 이름표를 붙여 칸들을 보여준다 (툴팁은 필드의 [Tooltip] 그대로)

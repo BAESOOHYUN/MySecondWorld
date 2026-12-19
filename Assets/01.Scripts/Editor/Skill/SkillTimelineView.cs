@@ -37,6 +37,7 @@ namespace MySecondWorld.Combat.EditorTools
         private readonly SerializedProperty _list;
         private readonly Action<int> _onChanged;  // 인자: 이어서 선택할 클립 번호(-1 = 선택 없음)
         private readonly int _selected;
+        private ScrollView _board;
 
         public SkillTimelineView(SerializedObject so, SkillDefinition skill, int selected, Action<int> onChanged)
         {
@@ -48,7 +49,8 @@ namespace MySecondWorld.Combat.EditorTools
 
             style.marginTop = 14;
             Add(BuildHeader());
-            Add(BuildBoard());
+            _board = BuildBoard();
+            Add(_board);
             if (_selected >= 0 && _selected < _skill.Timeline.Count) Add(BuildDetail());
         }
 
@@ -112,7 +114,7 @@ namespace MySecondWorld.Combat.EditorTools
 
         // ── 보드: 눈금 + 트랙 ────────────────────────────────────
 
-        private VisualElement BuildBoard()
+        private ScrollView BuildBoard()
         {
             float length = Mathf.Max(2f, MaxEnd() + 0.5f);
             float laneWidth = length * PxPerSecond;
@@ -127,6 +129,17 @@ namespace MySecondWorld.Combat.EditorTools
 
             scroll.Add(board);
             return scroll;
+        }
+
+        // 시작 시간·길이가 바뀌면 블록 줄만 다시 그린다 (아래 입력 칸은 그대로 둬서 입력이 안 끊긴다)
+        public void RefreshBoard()
+        {
+            var offset = _board.scrollOffset;
+            int at = IndexOf(_board);
+            _board.RemoveFromHierarchy();
+            _board = BuildBoard();
+            Insert(at, _board);
+            _board.schedule.Execute(() => _board.scrollOffset = offset);
         }
 
         private static VisualElement BuildRuler(float length, float laneWidth)

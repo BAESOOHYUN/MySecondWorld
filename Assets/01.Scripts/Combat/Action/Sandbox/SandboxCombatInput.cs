@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Mirror;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -23,13 +24,24 @@ namespace MySecondWorld.Combat.Sandbox
         [Tooltip("쏘면서 걸을 때의 걷는 빠르기 (1 = 평소)")]
         [Range(0f, 1f)] [SerializeField] private float _moveWhileActingScale = 0.6f;
 
+        // 무기 하나 = 직업 하나. 직업이 늘면 목록에 칸을 더한다
+        [System.Serializable]
+        public class WeaponSet
+        {
+            [Tooltip("스킬 툴의 '무기' 칸에 보이는 이름")]
+            public string Name;
+            [Tooltip("이 무기의 행동 목록")]
+            public ActionProfileSO Profile;
+            [Tooltip("비우면 처음 애니메이터 그대로")]
+            public RuntimeAnimatorController Animator;
+            [Tooltip("손에 드는 모델 (캐릭터 손 뼈 아래에 둔다). 비우면 맨손입니다")]
+            public GameObject Model;
+        }
+
         [Header("무기 (Q로 바꿈)")]
-        [Tooltip("무기마다의 행동 목록. 첫 칸이 처음 든 무기")]
-        [SerializeField] private ActionProfileSO[] _weaponProfiles = new ActionProfileSO[0];
-        [Tooltip("무기마다의 애니메이터 (위와 같은 순서). 비우면 처음 것 그대로")]
-        [SerializeField] private RuntimeAnimatorController[] _weaponAnimators = new RuntimeAnimatorController[0];
-        [Tooltip("무기마다 손에 드는 모델 (위와 같은 순서). 비우면 맨손입니다")]
-        [SerializeField] private GameObject[] _weaponModels = new GameObject[0];
+        [Tooltip("첫 칸이 처음 든 무기")]
+        [SerializeField] private List<WeaponSet> _weapons = new();
+        public IReadOnlyList<WeaponSet> Weapons => _weapons;
 
         [SyncVar(hook = nameof(OnWeaponChanged))] private int _weapon;
         private RuntimeAnimatorController _baseAnimator;
@@ -89,7 +101,7 @@ namespace MySecondWorld.Combat.Sandbox
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
 
-            if (keyboard.qKey.wasPressedThisFrame && _weaponProfiles.Length > 1) CmdNextWeapon();
+            if (keyboard.qKey.wasPressedThisFrame && _weapons.Count > 1) CmdNextWeapon();
             if (keyboard.pKey.wasPressedThisFrame) CmdToggleDummyAttack();
             HandleTargetInput(keyboard);
             HandleActionKeys(keyboard);
@@ -136,8 +148,8 @@ namespace MySecondWorld.Combat.Sandbox
         [Command]
         private void CmdNextWeapon()
         {
-            if (_weaponProfiles.Length == 0) return;
-            _weapon = (_weapon + 1) % _weaponProfiles.Length;
+            if (_weapons.Count == 0) return;
+            _weapon = (_weapon + 1) % _weapons.Count;
             ApplyWeapon(_weapon); // 호스트·서버는 여기서 바로 (훅이 서버에선 안 불릴 수 있음)
         }
 
@@ -147,22 +159,23 @@ namespace MySecondWorld.Combat.Sandbox
         // 행동 목록과 애니메이터를 그 무기 것으로 바꾼다 (같은 무기면 아무것도 안 함)
         private void ApplyWeapon(int weapon)
         {
-            if (weapon < 0 || weapon >= _weaponProfiles.Length || _weaponProfiles[weapon] == null) return;
-            if (_runner.Profile == _weaponProfiles[weapon]) return;
-            _runner.SetProfile(_weaponProfiles[weapon]); // 모으던 중이면 여기서 끝난다
+            if (weapon < 0 || weapon >= _weapons.Count || _weapons[weapon].Profile == null) return;
+            var set = _weapons[weapon];
+            if (_runner.Profile == set.Profile) return;
+            _runner.SetProfile(set.Profile); // 모으던 중이면 여기서 끝난다
             _keys.Cancel();
             ShowWeaponModel(weapon);
             if (_animator == null) return;
-            var controller = weapon < _weaponAnimators.Length && _weaponAnimators[weapon] != null ? _weaponAnimators[weapon] : _baseAnimator;
+            var controller = set.Animator != null ? set.Animator : _baseAnimator;
             if (_animator.runtimeAnimatorController != controller) _animator.runtimeAnimatorController = controller;
         }
 
         // 지금 무기의 손 모델만 보이게 한다 (같은 모델을 여러 무기가 쓰면 그 무기들에서 보인다)
         private void ShowWeaponModel(int weapon)
         {
-            var current = weapon < _weaponModels.Length ? _weaponModels[weapon] : null;
-            foreach (var model in _weaponModels)
-                if (model != null) model.SetActive(false);
+            var current = _weapons[weapon].Model;
+            foreach (var set in _weapons)
+                if (set.Model != null) set.Model.SetActive(false);
             if (current != null) current.SetActive(true);
         }
 
