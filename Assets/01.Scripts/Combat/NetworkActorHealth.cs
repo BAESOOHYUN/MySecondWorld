@@ -19,11 +19,17 @@ namespace MySecondWorld.Combat
         [SyncVar(hook = nameof(OnHPValueChanged))]
         private float _maxHP = 1f;
 
-        // 자연 회복: 초당 최대 체력의 몇 %를 저절로 채우는가. 플레이어·몬스터·컴패니언 모두, 싸우는 중에도 찬다 (2026-12-19 사용자 결정, 0이면 안 참)
+        // 자연 회복: 초당 최대 체력의 몇 %를 저절로 채우는가. 플레이어·몬스터·컴패니언 모두, 맞은 뒤 RegenDelayAfterHit초가 지나야 찬다 (2026-12-20 사용자 결정, 0이면 안 참)
         [SerializeField] private float _regenPercentPerSecond = 0.5f;
 
         // 자연 회복을 몇 초마다 한 번씩 넣는가 (매 프레임 아님)
         private const float RegenInterval = 1f;
+
+        // 맞은 뒤 이 시간 동안은 자연 회복을 하지 않는다 (2026-12-20 사용자 결정: 싸우는 중에 차면 보스가 안 죽는다)
+        private const float RegenDelayAfterHit = 10f;
+
+        // [서버] 마지막으로 맞은 시각
+        private float _lastDamagedAt = float.NegativeInfinity;
 
         // [서버] 자연 회복 반복이 돌고 있는가 (두 번 시작하지 않게)
         private bool _regenerating;
@@ -133,6 +139,7 @@ namespace MySecondWorld.Combat
         private void HandleServerDamaged()
         {
             SyncHPFromHealth();
+            _lastDamagedAt = Time.time;
             if (ServerHealth.IsDead) return;  // 죽는 타격은 사망 쪽(사망 이펙트)이 처리
             RpcPlayHitVfx(VfxPosition);
             OnServerDamaged();
@@ -235,7 +242,8 @@ namespace MySecondWorld.Combat
             {
                 if (await UniTask.Delay(TimeSpan.FromSeconds(RegenInterval), cancellationToken: ct).SuppressCancellationThrow()) break;
                 if (!isServer) break; // 풀로 돌아가 디스폰됐다
-                TryHealCore(ServerHealth.MaxHP * _regenPercentPerSecond / 100f * RegenInterval);
+                if (Time.time - _lastDamagedAt < RegenDelayAfterHit) continue; // 싸우는 중
+                TryHealCore(ServerHealth.MaxHP *_regenPercentPerSecond / 100f * RegenInterval);
             }
             _regenerating = false;
         }
