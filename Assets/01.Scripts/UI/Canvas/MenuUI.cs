@@ -30,7 +30,7 @@ public class MenuUI : MonoBehaviour
         if (_customizerButton != null)
             _customizerButton.onClick.AddListener(() => _characterCustomizeUI.Open());
         if (_inventoryButton != null)
-            _inventoryButton.onClick.AddListener(() => _inventoryUI.Open());
+            _inventoryButton.onClick.AddListener(ToggleInventory); // I 단축키도 이 버튼을 누른다 (2026-12-19)
 
         _confirmPanel = _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
     }
@@ -47,6 +47,13 @@ public class MenuUI : MonoBehaviour
             _customizerButton.onClick.RemoveAllListeners();
         if (_inventoryButton != null)
             _inventoryButton.onClick.RemoveAllListeners();
+    }
+
+    // 인벤토리가 열려 있으면 닫고, 닫혀 있으면 연다
+    private void ToggleInventory()
+    {
+        if (_inventoryUI.gameObject.activeSelf) _inventoryUI.Close();
+        else _inventoryUI.Open();
     }
 
     private void OnLogoutClicked()

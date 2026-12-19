@@ -30,7 +30,8 @@
         "MySecondWorld.Interaction",
         "MySecondWorld.Combat",
         "MySecondWorld.Camera",
-        "MySecondWorld.Pool"
+        "MySecondWorld.Pool",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
