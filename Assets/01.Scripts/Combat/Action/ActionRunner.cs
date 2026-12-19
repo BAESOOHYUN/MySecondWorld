@@ -31,6 +31,7 @@ namespace MySecondWorld.Combat
             public SkillDefinition Skill;   // null이면 쉬는 중
             public ActionKind Kind;
             public float StartedAt;         // 시작한 Time.time
+            public float MovedUntil;        // 이동 구간을 어디까지 처리했나 (시작 뒤 초)
             public byte Seq;                // 주인 클라가 붙인 요청 번호 (거부 응답 짝 맞추기)
             public Vector3 Direction;       // 시작할 때 정한 수평 방향 (이동 구간이 쓴다)
             public float AimDistance;       // 시작할 때 조준 지점까지의 수평 거리 (조준 지점까지 가는 이동 구간이 쓴다)
@@ -850,11 +851,11 @@ namespace MySecondWorld.Combat
             if (OwnerMovesBody) { if (!isOwned) return; r = _local; }
             else { if (!isServer) return; r = _server; }
 
-            if (!TryGetMoveClip(r, Time.time, out var move)) return;
+            if (!TryTakeMoveTime(r, Time.time, out var move, out float seconds)) return;
 
             var direction = move.Backward ? -r.Direction : r.Direction;
             if (move.FaceMoveDirection) transform.rotation = Quaternion.LookRotation(direction);
-            var delta = direction * (move.SpeedFor(r.AimDistance) * Time.deltaTime);
+            var delta = direction * (move.SpeedFor(r.AimDistance) * seconds);
             if (_characterController != null && _characterController.enabled) _characterController.Move(delta);
             else transform.position += delta;
         }
@@ -862,14 +863,24 @@ namespace MySecondWorld.Combat
         // 위치를 주인 클라가 정하는가 (NetworkTransform 방향이 주인→서버). 동기화 장치가 없으면 서버가 정한다고 본다
         private bool OwnerMovesBody => _networkTransform != null && _networkTransform.syncDirection == SyncDirection.ClientToServer;
 
-        // 지금 이동 구간 안이면 그 클립 (겹치면 앞에 있는 것)
-        private static bool TryGetMoveClip(Running r, float now, out MoveClip move)
+        // 지난번 처리한 때부터 지금까지가 이동 구간과 겹치면 그 클립과 겹친 시간(초) (겹치는 게 여럿이면 앞에 있는 것).
+        // '지금이 구간 안인가'로 보면 한 프레임이 구간보다 길 때 이동이 통째로 빠진다 (순간이동 0.12초, 2026-12-20)
+        private static bool TryTakeMoveTime(Running r, float now, out MoveClip move, out float seconds)
         {
             move = null;
-            if (!IsRunning(r, now)) return false;
-            float t = now - r.StartedAt;
+            seconds = 0f;
+            if (r.Skill == null) return false;
+            float from = r.MovedUntil, to = now - r.StartedAt;
+            r.MovedUntil = to;
             foreach (var clip in r.Skill.Timeline)
-                if (clip is MoveClip m && m.Contains(t)) { move = m; return true; }
+            {
+                if (clip is not MoveClip m) continue;
+                float overlap = Mathf.Min(to, m.StartTime + m.Duration) - Mathf.Max(from, m.StartTime);
+                if (overlap <= 0f) continue;
+                move = m;
+                seconds = overlap;
+                return true;
+            }
             return false;
         }
 
@@ -1011,6 +1022,7 @@ namespace MySecondWorld.Combat
             r.Skill = skill;
             r.Kind = kind;
             r.StartedAt = Time.time;
+            r.MovedUntil = 0f;
             r.EndsAt = Time.time + skill.ActionLength;
             r.Seq = seq;
             r.UsedKey = null;
