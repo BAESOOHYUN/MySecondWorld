@@ -10,6 +10,7 @@ namespace MySecondWorld.Combat.Monster
     public static class MonsterDummySpawner
     {
         private static IGameObjectPool _dummyPool;
+        private static Scene _poolScene;
         private static GameObject _cachedPrefab;
         private static MonsterStatsSO _cachedStats;
 
@@ -37,8 +38,10 @@ namespace MySecondWorld.Combat.Monster
 
             Scene targetScene = (scene.IsValid() && scene.isLoaded) ? scene : SceneManager.GetActiveScene();
 
-            if (_dummyPool == null)
+            // 풀은 만들 때의 씬을 기억하므로, 씬을 다시 로드하면(재접속 등) 새로 만든다
+            if (_dummyPool == null || _poolScene != targetScene)
             {
+                _poolScene = targetScene;
                 _dummyPool = new GameObjectPool(
                     () => MonsterFactory.CreatePooled(_cachedPrefab, _cachedStats, _dummyPool, targetScene),
                     defaultCapacity: 2, maxSize: 10);
