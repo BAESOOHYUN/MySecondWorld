@@ -1,4 +1,5 @@
 using System;
+using Cysharp.Threading.Tasks;
 using Mirror;
 using UnityEngine;
 using MySecondWorld.Foundation;
@@ -17,6 +18,15 @@ namespace MySecondWorld.Combat
         // 최대 HP 복사본. 0이면 UI의 나눗셈이 터져서 1로 시작한다
         [SyncVar(hook = nameof(OnHPValueChanged))]
         private float _maxHP = 1f;
+
+        // 자연 회복: 초당 최대 체력의 몇 %를 저절로 채우는가. 플레이어·몬스터·컴패니언 모두, 싸우는 중에도 찬다 (2026-12-19 사용자 결정, 0이면 안 참)
+        [SerializeField] private float _regenPercentPerSecond = 0.5f;
+
+        // 자연 회복을 몇 초마다 한 번씩 넣는가 (매 프레임 아님)
+        private const float RegenInterval = 1f;
+
+        // [서버] 자연 회복 반복이 돌고 있는가 (두 번 시작하지 않게)
+        private bool _regenerating;
 
         // 생사 상태. 서버가 바꾸면 클라에 자동 전송되고, 클라에서 OnAliveValueChanged가 불린다
         [SyncVar(hook = nameof(OnAliveValueChanged))]
@@ -126,6 +136,7 @@ namespace MySecondWorld.Combat
             if (ServerHealth.IsDead) return;  // 죽는 타격은 사망 쪽(사망 이펙트)이 처리
             RpcPlayHitVfx(VfxPosition);
             OnServerDamaged();
+            StartRegen(); // 체력이 줄었으니 저절로 차기 시작
         }
 
         // [서버] Health.OnDied 수신 → 자식의 사망 처리 실행
@@ -149,6 +160,7 @@ namespace MySecondWorld.Combat
             SyncHPFromHealth();  // Health.OnEnable이 채운 HP를 복사본에 옮긴다
             ServerHealth.OnDamaged += HandleServerDamaged;
             ServerHealth.OnDied += HandleServerDied;
+            StartRegen(); // 덜 찬 채로 나왔으면(재접속 복원 등) 저절로 차기 시작
         }
 
         // [서버] 디스폰될 때: 구독 해제 ((몬스터만)풀 재사용 시 중복 구독 방지)
@@ -191,6 +203,7 @@ namespace MySecondWorld.Combat
         {
             ServerHealth.SetCurrentHP(hp);
             SyncHPFromHealth();
+            StartRegen();
         }
 
         // (부활)
@@ -202,6 +215,29 @@ namespace MySecondWorld.Combat
             ServerHealth.ReviveFull();
             SyncHPFromHealth();
             SetAlive(true);
+        }
+
+        // (자연 회복)
+        // [서버] 체력이 덜 찼으면 자연 회복 반복을 시작한다. 이미 돌고 있으면 아무것도 안 한다
+        [Server]
+        protected void StartRegen()
+        {
+            if (_regenerating || _regenPercentPerSecond <= 0f || ServerHealth == null) return;
+            RegenLoopAsync().Forget();
+        }
+
+        // [서버] 가득 차거나 죽을 때까지 RegenInterval초마다 조금씩 채운다. 가득 차면 멈춘다 (매 프레임 도는 코드 없음)
+        private async UniTaskVoid RegenLoopAsync()
+        {
+            _regenerating = true;
+            var ct = destroyCancellationToken;
+            while (isServer && _isAlive && !ServerHealth.IsDead && ServerHealth.CurrentHP < ServerHealth.MaxHP)
+            {
+                if (await UniTask.Delay(TimeSpan.FromSeconds(RegenInterval), cancellationToken: ct).SuppressCancellationThrow()) break;
+                if (!isServer) break; // 풀로 돌아가 디스폰됐다
+                TryHealCore(ServerHealth.MaxHP * _regenPercentPerSecond / 100f * RegenInterval);
+            }
+            _regenerating = false;
         }
 
         #endregion

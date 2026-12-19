@@ -6,13 +6,6 @@ using UnityEngine.AI;
 
 namespace MySecondWorld.Combat.AI
 {
-    // 복귀했을 때 체력을 가득 채워 주는 체력 동기화 (SandboxActorHealth, 이후 몬스터 체력)
-    public interface IServerHealthRestore
-    {
-        // [서버] 살아 있으면 체력을 가득 채운다
-        void ServerRestoreFull();
-    }
-
     // 몬스터·컴패니언 AI의 두뇌 (2026-12-12 전투 개편 5단계, 결정 D8·S5-1~4).
     // [서버] 큰 흐름은 Stateless 상태머신: 대기 → 추격 → 전투 ⇄ 추격 → 복귀 → 대기, 어디서든 사망.
     // 전투 중 무엇을 쓸지는 CombatAITableSO 표가 고르고, 실제 공격은 플레이어와 같은 행동 실행기(ActionRunner.ServerTryStart)가 한다.
@@ -89,7 +82,6 @@ namespace MySecondWorld.Combat.AI
         private Animator _animator;
         private bool _hasSpeedParam;
         private bool _hasStrafeParams;
-        private IServerHealthRestore _restore;
 
         private StateMachine<State, Trigger> _sm;
         private Transform _target;
@@ -152,7 +144,6 @@ namespace MySecondWorld.Combat.AI
             _runner = GetComponent<ActionRunner>();
             _agent = GetComponent<NavMeshAgent>();
             _health = GetComponent<Health>();
-            _restore = GetComponent<IServerHealthRestore>();
             _animator = GetComponentInChildren<Animator>();
             _agent.enabled = false;
             if (_animator != null)
@@ -309,15 +300,14 @@ namespace MySecondWorld.Combat.AI
             MoveTo(_home);
         }
 
-        // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌리고 체력 가득
+        // [서버] 복귀 끝: 다시 맞을 수 있게, 속도·방향 되돌린다
         private void ExitReturn()
         {
             if (_returningToOwner) { _returningToOwner = false; SetSpeed(_active.MoveSpeed); return; } // 컴패니언은 체력·방향을 건드리지 않는다
-            ResetPhase(); // 체력을 다 채우니 첫 페이즈부터 다시 (속도도 첫 표 기준으로 바로 아래에서)
+            // 체력은 한 번에 채우지 않는다 — 자연 회복으로 천천히 찬다 (2026-12-19 사용자 결정, S5-3 바꿈). 그래서 페이즈도 되돌리지 않는다
             SetSpeed(_active.MoveSpeed);
             _health.SetTargetable(true);
             transform.rotation = _homeRotation;
-            _restore?.ServerRestoreFull();
         }
 
         // [서버] 사망: 멈추고 대상을 놓는다 (부활은 체력 쪽이 하고, 살아나면 대기로)

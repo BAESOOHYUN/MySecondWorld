@@ -11,7 +11,7 @@ namespace MySecondWorld.Combat.Monster
     /// </summary>
     [RequireComponent(typeof(NetworkIdentity))]
     [DisallowMultipleComponent]
-    public class MonsterHealth : NetworkActorHealth, AI.IServerHealthRestore
+    public class MonsterHealth : NetworkActorHealth
     {
         #region 필드·프로퍼티·이벤트
 
@@ -118,14 +118,6 @@ namespace MySecondWorld.Combat.Monster
         #endregion
 
         #region 생사: 사망
-
-        // [서버] 쫓기를 포기하고 제자리로 돌아온 몬스터의 체력을 가득 채운다 (CombatAIBrain이 부른다)
-        [Server]
-        public void ServerRestoreFull()
-        {
-            if (ServerHealth == null || ServerHealth.IsDead) return;
-            RestoreHPCore(ServerHealth.MaxHP);
-        }
 
         // [서버] HP가 0이 된 순간: 죽음 확정 + 모든 화면에 사망 이펙트
         protected override void OnServerDied()
