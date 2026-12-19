@@ -31,18 +31,40 @@ namespace MySecondWorld.Network.Player
 
         #region Unity 생명주기
 
-        // 안드로이드는 하드웨어 키보드가 없으면 Keyboard.current가 null이라 반드시 가드해야 한다.
-        private void Update()
+        // F7·F8·F11·F12 디버그 키. 내 캐릭터에서만 키 알림을 만든다 (2026-12-19: 예전엔 모든 플레이어 사본이 매 프레임 키보드를 확인했다).
+        // 키보드가 없는 폰에서는 알림이 그냥 오지 않는다
+        private InputAction[] _debugKeys;
+
+        // [내 화면] 디버그 키 알림을 켠다
+        public override void OnStartLocalPlayer()
         {
-            if (!isLocalPlayer) return;
+            _debugKeys = new[]
+            {
+                MakeKey("<Keyboard>/f7", RequestStartingGold),
+                MakeKey("<Keyboard>/f8", RequestSpawnDummy),
+                MakeKey("<Keyboard>/f11", RequestArmorTestKit),
+                MakeKey("<Keyboard>/f12", RequestWeaponTestKit),
+            };
+        }
 
-            var keyboard = Keyboard.current;
-            if (keyboard == null) return;
+        // [내 화면] 내 캐릭터가 사라지면 키 알림을 정리한다
+        public override void OnStopLocalPlayer() => DisposeKeys();
+        private void OnDestroy() => DisposeKeys();
 
-            if (keyboard.f7Key.wasPressedThisFrame) RequestStartingGold();
-            if (keyboard.f8Key.wasPressedThisFrame) RequestSpawnDummy();
-            if (keyboard.f11Key.wasPressedThisFrame) RequestArmorTestKit();
-            if (keyboard.f12Key.wasPressedThisFrame) RequestWeaponTestKit();
+        // 키 하나를 누르면 action을 부르는 알림
+        private static InputAction MakeKey(string binding, Action action)
+        {
+            var key = new InputAction(binding, InputActionType.Button, binding);
+            key.performed += _ => action();
+            key.Enable();
+            return key;
+        }
+
+        private void DisposeKeys()
+        {
+            if (_debugKeys == null) return;
+            foreach (var key in _debugKeys) key.Dispose();
+            _debugKeys = null;
         }
 
         #endregion

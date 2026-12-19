@@ -22,21 +22,20 @@ namespace MySecondWorld.UI
 
         private void Awake() => _follow = GetComponent<ScreenFollowUI>();
 
-        // 내 캐릭터가 지금 잡은 타겟(자동·고정)을 따라간다
-        private void Update()
+        // 내 캐릭터가 잡은 타겟(자동·고정)이 바뀔 때만 따라갈 대상을 바꾼다 (2026-12-19, 예전엔 매 프레임 확인)
+        private void OnEnable()
         {
+            CombatTargeting.LocalTargetChanged += SetTargetTransform;
             var targeting = CombatTargeting.Local;
-            var target = targeting != null ? targeting.Current : null;
-            if (target == null)
-            {
-                if (_currentTarget != null) Clear();
-                return;
-            }
-            SetTargetTransform(target);
+            if (targeting != null && targeting.Current != null) SetTargetTransform(targeting.Current);
         }
 
-        // 꺼지면 조준점을 걷는다
-        private void OnDisable() => Clear();
+        // 꺼지면 알림을 끊고 조준점을 걷는다
+        private void OnDisable()
+        {
+            CombatTargeting.LocalTargetChanged -= SetTargetTransform;
+            Clear();
+        }
 
         private void SetTargetTransform(Transform targetTransform)
         {

@@ -64,7 +64,10 @@ namespace MySecondWorld.Combat
 
         // Domain Reload OFF — 지난 플레이의 참조를 비운다
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Local = null;
+        private static void ResetStatics() { Local = null; LocalTargetChanged = null; }
+
+        // [주인 클라] 내 캐릭터의 대상이 바뀌었다 (null = 대상 없음). 타겟 표시 UI가 매 프레임 묻지 않고 이걸 듣는다 (2026-12-19)
+        public static event System.Action<Transform> LocalTargetChanged;
 
         private readonly List<Transform> _candidates = new();
 
@@ -116,8 +119,10 @@ namespace MySecondWorld.Combat
             if (_ring == null) return;
             var target = Current;
             if (target == _shownTarget && IsLocked == _shownLocked) return;
+            bool targetChanged = target != _shownTarget;
             _shownTarget = target;
             _shownLocked = IsLocked;
+            if (targetChanged && Local == this) LocalTargetChanged?.Invoke(target);
             if (target == null) _ring.Hide();
             else _ring.Follow(target, IsLocked, IsLocked ? _lockColor : _autoColor);
         }

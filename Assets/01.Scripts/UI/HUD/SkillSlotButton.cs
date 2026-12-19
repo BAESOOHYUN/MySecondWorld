@@ -1,3 +1,4 @@
+using Cysharp.Threading.Tasks;
 using MySecondWorld.Combat;
 using MySecondWorld.Combat.Player;
 using TMPro;
@@ -26,6 +27,7 @@ namespace MySecondWorld.UI
         private float _lastRemaining;
         private Button _button;
         private bool _holding;          // 모으기 스킬을 누르고 있었다 (뗄 때 오는 '누름' 신호는 무시한다)
+        private bool _cooling;          // 쿨타임 그리기 반복이 돌고 있다 (두 번 시작하지 않게)
 
         private void Awake()
         {
@@ -50,12 +52,59 @@ namespace MySecondWorld.UI
             if (_keyLabel != null) _keyLabel.text = (slotIndex + 1).ToString();
             _cooldownTotal = 0f;
             _lastRemaining = 0f;
-            ShowSkill(input.GetSlotSkill(slotIndex));
-            SetCooldownVisual(0f);
+            input.ActionsChanged += HandleActionsChanged;
+            input.CooldownChanged += HandleCooldownChanged;
+            HandleActionsChanged();
         }
 
         // 연결을 푼다
-        public void Unbind() => _input = null;
+        public void Unbind()
+        {
+            if (_input == null) return;
+            _input.ActionsChanged -= HandleActionsChanged;
+            _input.CooldownChanged -= HandleCooldownChanged;
+            _input = null;
+        }
+
+        // 무기가 바뀌었다: 그림을 바꾸고, 새 스킬의 쿨타임이 남아 있으면 그린다
+        private void HandleActionsChanged()
+        {
+            if (_input == null) return;
+            ShowSkill(_input.GetSlotSkill(_slotIndex));
+            _cooldownTotal = 0f;
+            _lastRemaining = 0f;
+            SetCooldownVisual(0f);
+            HandleCooldownChanged();
+        }
+
+        // 쿨타임이 걸렸다(또는 돌려받았다): 끝날 때까지만 매 프레임 그린다
+        private void HandleCooldownChanged()
+        {
+            if (_input == null) return;
+            if (_cooling) { DrawCooldown(); return; } // 이미 돌고 있으면 지금 값만 반영 (돌려받아 0이 됐을 때)
+            if (_input.GetSlotCooldown(_slotIndex) <= 0f) return;
+            CooldownLoopAsync().Forget();
+        }
+
+        // 남은 쿨타임이 0이 될 때까지 매 프레임 덮개·숫자를 그린다
+        private async UniTaskVoid CooldownLoopAsync()
+        {
+            _cooling = true;
+            var ct = destroyCancellationToken;
+            while (_input != null && DrawCooldown() > 0f)
+                if (await UniTask.NextFrame(ct).SuppressCancellationThrow()) break;
+            _cooling = false;
+        }
+
+        // 지금 남은 쿨타임을 그리고 그 값을 돌려준다
+        private float DrawCooldown()
+        {
+            float remaining = _input != null ? _input.GetSlotCooldown(_slotIndex) : 0f;
+            if (remaining > _lastRemaining + 0.05f) _cooldownTotal = remaining; // 새 쿨타임이 시작됐다
+            _lastRemaining = remaining;
+            SetCooldownVisual(remaining);
+            return remaining;
+        }
 
         // 칸을 누르면 그 스킬을 타겟에게 바로 쓴다 (모으기 스킬은 누르고 떼는 쪽에서 처리)
         private void OnClick()
@@ -74,24 +123,6 @@ namespace MySecondWorld.UI
         public void OnPointerUp(PointerEventData eventData)
         {
             if (_holding && _input != null) _input.ReleaseSlot(_slotIndex);
-        }
-
-        // 무기가 바뀌면 그림을 바꾸고, 남은 쿨타임을 그린다
-        private void Update()
-        {
-            if (_input == null) return;
-            var skill = _input.GetSlotSkill(_slotIndex);
-            if (skill != _shown)
-            {
-                ShowSkill(skill);
-                _cooldownTotal = 0f;
-                _lastRemaining = 0f;
-            }
-
-            float remaining = _input.GetSlotCooldown(_slotIndex);
-            if (remaining > _lastRemaining + 0.05f) _cooldownTotal = remaining; // 새 쿨타임이 시작됐다
-            _lastRemaining = remaining;
-            SetCooldownVisual(remaining);
         }
 
         // 스킬 그림을 그린다. 그림이 없는 스킬은 이름을 글로 보여준다

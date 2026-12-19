@@ -84,9 +84,8 @@ namespace MySecondWorld.Combat.Player
         private PlayerHealth _health;
         private ArrowNockPoint _nockPoint;
         private float _strafeUntil;
-        private float _lastCombatAt = float.NegativeInfinity;
 
-        bool ICombatant.IsInCombat => _stats != null && Time.time - _lastCombatAt < _stats.CombatStateDuration;
+        bool ICombatant.IsInCombat => _stats != null && Time.time - _runner.LastActiveAt < _stats.CombatStateDuration; // 마지막 행동 시각을 그때 물어본다 (2026-12-19, 예전엔 매 프레임 기록)
         bool ICombatant.IsAttacking => _runner != null && _runner.IsBusyLocal;
         CombatFaction ICombatant.Faction => CombatFaction.Player;
 
@@ -101,6 +100,13 @@ namespace MySecondWorld.Combat.Player
             _companionPotion = GetComponent<ICompanionPotionUser>();
             _health = GetComponent<PlayerHealth>();
             _nockPoint = GetComponent<ArrowNockPoint>();
+            _runner.ProfileSource = PickWeaponProfile; // 남의 화면·서버는 요청이 들어올 때만 무기를 확인한다
+        }
+
+        // 내 캐릭터가 아니면 Update를 끈다 — 입력·이동은 내 화면에서만 한다 (2026-12-19, 예전엔 모든 사본에서 매 프레임)
+        private void Start()
+        {
+            if (!isLocalPlayer) enabled = false;
         }
 
         // [내 화면] 공격 버튼을 켜고, 적 탭을 듣고, UI에 알린다
@@ -130,12 +136,10 @@ namespace MySecondWorld.Combat.Player
             else _targeting.ClearLock();
         }
 
-        // 매 프레임: 무기에 맞는 행동 목록 → (내 화면이면) 입력 → 이동·방향·옆걸음
+        // [내 화면] 매 프레임: 무기에 맞는 행동 목록(HUD 그림이 바로 바뀌게) → 입력 → 이동·방향·옆걸음
         private void Update()
         {
             ApplyWeaponProfile();
-            if (_runner.IsBusyLocal) _lastCombatAt = Time.time;
-            if (isServer && _runner.IsBusyServer) _lastCombatAt = Time.time; // 컴패니언(서버)이 주인이 싸우는 중인지 본다
             if (!isLocalPlayer) return;
 
             if (IsBlocked) { ClearScreenButtons(); _keys.Cancel(); }
@@ -150,16 +154,22 @@ namespace MySecondWorld.Combat.Player
         // 손에 든 무기 종류에 맞는 행동 목록으로 바꾼다 (같으면 아무것도 안 함)
         private void ApplyWeaponProfile()
         {
-            if (_weaponEquip == null) return;
-            var profile = MainHandRules.StyleOf(_weaponEquip.GetMainHandCategory()) switch
+            var profile = PickWeaponProfile();
+            if (profile == null || _runner.Profile == profile) return;
+            _keys.Cancel();
+            _runner.SetProfile(profile);
+        }
+
+        // 손에 든 무기 종류에 맞는 행동 목록 (무기 정보가 없으면 null = 그대로)
+        private ActionProfileSO PickWeaponProfile()
+        {
+            if (_weaponEquip == null) return null;
+            return MainHandRules.StyleOf(_weaponEquip.GetMainHandCategory()) switch
             {
                 WeaponStyle.Bow => _bowProfile,
                 WeaponStyle.Caster => _casterProfile,
                 _ => _meleeProfile,
             };
-            if (profile == null || _runner.Profile == profile) return;
-            _keys.Cancel();
-            _runner.SetProfile(profile);
         }
 
         // 버튼·키를 행동 요청으로
@@ -252,6 +262,18 @@ namespace MySecondWorld.Combat.Player
         }
 
         // 화면의 평타·강공·회피 버튼에 지금 들어 있는 스킬. 없으면 null
+        // [내 화면] 무기가 바뀌어 버튼 그림이 달라졌다 / 쿨타임이 걸렸다 — HUD가 이때만 다시 그린다 (2026-12-19)
+        public event Action ActionsChanged
+        {
+            add => _runner.ProfileChanged += value;
+            remove => _runner.ProfileChanged -= value;
+        }
+        public event Action CooldownChanged
+        {
+            add => _runner.LocalCooldownChanged += value;
+            remove => _runner.LocalCooldownChanged -= value;
+        }
+
         public SlotSkill GetActionSkill(ActionButtonKind kind) =>
             _runner.Profile != null && _runner.Profile.TryGetAction(ActionIndex(kind), out var entry) ? entry.CooldownKey : null;
 

@@ -30,9 +30,6 @@ namespace MySecondWorld.CameraSystem
         private const float _targetAspect = 16f / 9f;
         private const float _deltaCorrectionValue = 100f;
 
-        private float _horizontalValue;
-        private float _verticalValue;
-
         public float CameraYAngle => _cinemachineCamera.transform.eulerAngles.y;
 
         [Inject]
@@ -45,9 +42,6 @@ namespace MySecondWorld.CameraSystem
 
         private void Start()
         {
-            _horizontalValue = _orbitFollow.HorizontalAxis.Value;
-            _verticalValue = _orbitFollow.VerticalAxis.Value;
-
             if (_touchEventListener == null) return;
 
             _touchEventListener.OnPriDrag += Rotation;
@@ -62,12 +56,6 @@ namespace MySecondWorld.CameraSystem
             _touchEventListener.OnPriDrag -= Rotation;
             _touchEventListener.OnSecDrag -= Rotation;
             _touchEventListener.OnZoom -= Zoom;
-        }
-
-        private void LateUpdate()
-        {
-            _orbitFollow.HorizontalAxis.Value = _horizontalValue;
-            _orbitFollow.VerticalAxis.Value = _verticalValue;
         }
 
         public void ActiveCinemachine(bool isActitve)
@@ -105,13 +93,15 @@ namespace MySecondWorld.CameraSystem
         }
 
         // Rotation
+        // 드래그가 들어온 순간에만 시네머신 축에 바로 쓴다 (2026-12-19: 예전엔 값만 바꿔 두고 LateUpdate가 매 프레임 축에 다시 넣었다.
+        // 축을 쓰는 곳은 여기뿐이고 자동 되돌림도 꺼져 있어서, 바뀔 때 한 번만 쓰면 된다)
         private void Rotation(float dx, float dy)
         {
             float speed = _touchEventListener.deviceType == DeviceType.PC ? _pcRotSpeed : _mobileRotSpeed;
             // 해상도에 무관하게 동일한 회전감: 화면 가로/세로 픽셀 수로 정규화
-            _horizontalValue += (dx / Screen.width) * speed * _deltaCorrectionValue;
-            _verticalValue = Mathf.Clamp(
-                _verticalValue - (dy / Screen.height) * speed * _deltaCorrectionValue,
+            _orbitFollow.HorizontalAxis.Value += (dx / Screen.width) * speed * _deltaCorrectionValue;
+            _orbitFollow.VerticalAxis.Value = Mathf.Clamp(
+                _orbitFollow.VerticalAxis.Value - (dy / Screen.height) * speed * _deltaCorrectionValue,
                 _verticalMin, _verticalMax);
         }
 

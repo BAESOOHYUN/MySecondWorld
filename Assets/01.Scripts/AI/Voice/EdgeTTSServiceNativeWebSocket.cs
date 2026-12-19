@@ -29,11 +29,10 @@ namespace MySecondWorld.AI.Voice
 
         private readonly List<WebSocket> _activeConnections = new();
 
+        // 처음엔 Update를 꺼 둔다 — 음성을 받는 연결이 있을 때만 켠다 (2026-12-19, 예전엔 연결이 없어도 매 프레임)
         private void Awake()
         {
-#if UNITY_SERVER
-    enabled = false;
-#endif
+            enabled = false;
         }
 
         private void Update()
@@ -83,6 +82,7 @@ namespace MySecondWorld.AI.Voice
 
             //DispatchMessageQueue()를 Update에서 호출하기 위해 목록에 등록해 둠
             _activeConnections.Add(ws);
+            enabled = true; // 받는 동안만 Update로 메시지를 꺼낸다
 
             // 2. 수신 핸들러 등록
             var audioBytes = new List<byte>();
@@ -215,6 +215,7 @@ namespace MySecondWorld.AI.Voice
             finally
             {
                 _activeConnections.Remove(ws);
+                if (_activeConnections.Count == 0 && this != null) enabled = false; // 받을 연결이 없으면 Update를 끈다
                 if(ws.State== WebSocketState.Open)
                     _ = ws.Close();
             }

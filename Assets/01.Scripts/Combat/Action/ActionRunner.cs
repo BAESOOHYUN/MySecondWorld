@@ -37,6 +37,7 @@ namespace MySecondWorld.Combat
             public bool AllowMove;          // 이 행동 중에도 걸을 수 있는가 (ActionProfileSO.Entry.AllowMove)
             public SlotSkill UsedKey;       // [주인 클라] 이 행동으로 쿨타임을 건 열쇠 (거부되면 돌려준다)
             public CancellationTokenSource Cts; // 끊을 때 남은 클립을 멈추는 신호
+            public float EndsAt = float.NegativeInfinity; // 끝나는(끝난) Time.time — '마지막으로 싸운 시각' 계산용
         }
 
         // 콤보 진행 기록 (2026-12-11 2단계): 마지막으로 시작한 콤보 행동 번호·단계와, 다음 단계로 이어 누를 수 있는 마감 시각
@@ -143,6 +144,33 @@ namespace MySecondWorld.Combat
 
         // 행동 목록을 바꾼다 (무기 교체). 모든 화면과 서버에서 똑같이 불러야 한다 — 서버는 이 목록으로 요청을 검증한다.
         // 하던 행동·콤보·선입력은 비운다. 쿨타임은 스킬마다 따로라 그대로 둔다
+        // 지금 쓸 행동 목록을 알려 주는 곳 (플레이어: 손에 든 무기로 고른다). 요청·Rpc가 들어오는 순간에만 물어본다 —
+        // 예전엔 모든 캐릭터 사본이 매 프레임 무기를 확인했다 (2026-12-19). 비어 있으면(몬스터·컴패니언) 정해진 목록 그대로
+        public Func<ActionProfileSO> ProfileSource { get; set; }
+
+        // [각 화면·서버] 행동 목록이 바뀌었으면 맞춘다
+        private void PullProfile()
+        {
+            if (ProfileSource != null) SetProfile(ProfileSource());
+        }
+
+        // [각 화면] 행동 목록이 바뀌었다 (무기 교체) — HUD가 버튼 그림을 이때만 바꾼다 (2026-12-19)
+        public event Action ProfileChanged;
+
+        // [주인 클라] 쿨타임이 새로 걸리거나 돌려받았다 — HUD가 이때부터 쿨타임이 끝날 때까지만 그린다 (2026-12-19)
+        public event Action LocalCooldownChanged;
+
+        // 마지막으로 행동하던 시각 (지금 행동·모으기 중이면 지금). '싸우는 중' 판정용
+        public float LastActiveAt
+        {
+            get
+            {
+                float now = Time.time;
+                if (_localCharge.Active || _serverChargeIndex >= 0) return now;
+                return Mathf.Min(now, Mathf.Max(_local.EndsAt, _server.EndsAt));
+            }
+        }
+
         public void SetProfile(ActionProfileSO profile)
         {
             if (profile == null || profile == _profile) return;
@@ -154,6 +182,7 @@ namespace MySecondWorld.Combat
             _serverChargeIndex = -1;
             Stop(_local);
             Stop(_server);
+            ProfileChanged?.Invoke();
         }
 
         // 이 화면에서 진행 중인 행동의 스킬 (없으면 null)
@@ -233,6 +262,7 @@ namespace MySecondWorld.Combat
         // aimPoint: 조준 지점(범위기 중심·바라볼 곳), targetNetId: 고정한 타겟(0이면 없음)
         public bool TryRequest(int index, Vector3 aimPoint, uint targetNetId = 0)
         {
+            PullProfile();
             if (!isOwned || _profile == null || !IsAliveHere) return false;
             if (!_profile.TryGetAction(index, out var entry) || entry.Kind == ActionKind.Reaction) return false;
 
@@ -271,6 +301,7 @@ namespace MySecondWorld.Combat
         // [주인 클라] 행동 번호 index의 힘을 모으기 시작한다 (모으기 행동만). 지금 시작할 수 없으면 false — 입력 쪽이 다음 프레임에 다시 부른다
         public bool TryBeginCharge(int index)
         {
+            PullProfile();
             if (!isOwned || _profile == null || !IsAliveHere || _localCharge.Active) return false;
             if (!_profile.TryGetAction(index, out var entry) || !entry.IsCharge) return false;
             float now = Time.time;
@@ -374,6 +405,7 @@ namespace MySecondWorld.Combat
             StartLocal(skill, entry, aim, seq, FindClientTarget(targetNetId));
             _local.UsedKey = usedKey;
             CmdRequest(seq, index, (byte)step, aim, targetNetId);
+            if (usedKey != null) LocalCooldownChanged?.Invoke();
         }
 
         // [주인 클라] 서버가 거부했다 → 그 요청으로 시작한 내 화면의 행동을 끊는다 (이미 다른 행동이면 무시)
@@ -383,7 +415,7 @@ namespace MySecondWorld.Combat
             // 모으기 시작을 서버가 거부했다 → 모으기를 취소 (뗄 때 아무것도 안 나간다)
             if (_localCharge.Active && _localCharge.Seq == seq) { EndChargeLocal(); return; }
             if (_local.Skill == null || _local.Seq != seq) return;
-            if (_local.UsedKey != null) _localReadyAt.Remove(_local.UsedKey); // 서버가 안 받아 준 행동이라 쿨타임도 돌려준다
+            if (_local.UsedKey != null) { _localReadyAt.Remove(_local.UsedKey); LocalCooldownChanged?.Invoke(); } // 서버가 안 받아 준 행동이라 쿨타임도 돌려준다
             _localCombo.Reset(); // 서버와 단계가 어긋났을 수 있으니 다음 입력은 1단계부터
             Stop(_local);
             LocalActionStopped?.Invoke();
@@ -397,6 +429,7 @@ namespace MySecondWorld.Combat
         [Command]
         private void CmdRequest(byte seq, int index, byte step, Vector3 aim, uint targetNetId)
         {
+            PullProfile();
             // Command에서 예외가 나면 Mirror가 연결을 끊는다 — 이상한 값은 조용히 거부
             if (_profile == null || !_profile.TryGetAction(index, out var entry) || entry.Kind == ActionKind.Reaction)
             { Reject(seq, $"목록에 없는 행동 {index}"); return; }
@@ -437,6 +470,7 @@ namespace MySecondWorld.Combat
         [Command]
         private void CmdBeginCharge(byte seq, int index)
         {
+            PullProfile();
             if (_profile == null || !_profile.TryGetAction(index, out var entry) || !entry.IsCharge)
             { Reject(seq, $"모으기 행동이 아님 {index}"); return; }
             if (!IsAliveServer) { Reject(seq, "죽어 있음"); return; }
@@ -609,6 +643,7 @@ namespace MySecondWorld.Combat
         [ClientRpc(includeOwner = false)]
         private void RpcPlayForObservers(int index, int step, Vector3 aim, uint targetNetId, byte seed)
         {
+            PullProfile();
             if (_profile != null && _profile.TryGetAction(index, out var entry) && entry.GetStep(step) is { } skill)
                 StartLocal(skill, entry.Kind, aim, 0, FindClientTarget(targetNetId), entry.AllowMove, seed);
         }
@@ -617,6 +652,7 @@ namespace MySecondWorld.Combat
         [ClientRpc]
         private void RpcPlayForAll(int index, int step, Vector3 aim, uint targetNetId, byte seed)
         {
+            PullProfile();
             if (_profile != null && _profile.TryGetAction(index, out var entry) && entry.GetStep(step) is { } skill)
                 StartLocal(skill, entry.Kind, aim, 0, FindClientTarget(targetNetId), entry.AllowMove, seed);
         }
@@ -625,6 +661,7 @@ namespace MySecondWorld.Combat
         [ClientRpc]
         private void RpcReaction(HitLevel level)
         {
+            PullProfile();
             _bufferedIndex = -1;
             var reaction = _profile != null ? _profile.GetReaction(level) : null;
             if (reaction == null) { InterruptLocal(); return; }
@@ -654,6 +691,7 @@ namespace MySecondWorld.Combat
         [ClientRpc(includeOwner = false)]
         private void RpcChargeBegan(int index)
         {
+            PullProfile();
             if (_profile != null && _profile.TryGetAction(index, out var entry) && entry.IsCharge)
                 BeginChargeLocal(index, entry, 0);
         }
@@ -760,6 +798,7 @@ namespace MySecondWorld.Combat
         [ClientRpc]
         private void RpcShowOnHit(int index, int step, int clipIndex, Vector3 hitPoint, uint targetId, uint nextId)
         {
+            PullProfile();
             if (_profile == null || !_profile.TryGetAction(index, out var entry)) return;
             var skill = entry.GetStep(step);
             if (skill == null || clipIndex < 0 || clipIndex >= skill.Timeline.Count || skill.Timeline[clipIndex] is not ProjectileClip clip) return;
@@ -972,6 +1011,7 @@ namespace MySecondWorld.Combat
             r.Skill = skill;
             r.Kind = kind;
             r.StartedAt = Time.time;
+            r.EndsAt = Time.time + skill.ActionLength;
             r.Seq = seq;
             r.UsedKey = null;
             var flat = aim - transform.position;
@@ -992,6 +1032,7 @@ namespace MySecondWorld.Combat
                 r.Cts.Dispose();
                 r.Cts = null;
             }
+            if (r.Skill != null) r.EndsAt = Mathf.Min(r.EndsAt, Time.time); // 끊겼으면 지금 끝난 것
             r.Skill = null;
         }
 

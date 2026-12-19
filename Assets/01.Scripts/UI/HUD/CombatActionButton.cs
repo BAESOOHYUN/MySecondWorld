@@ -1,4 +1,5 @@
-﻿using MySecondWorld.Combat;
+﻿using Cysharp.Threading.Tasks;
+using MySecondWorld.Combat;
 using MySecondWorld.Combat.Player;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -19,6 +20,71 @@ namespace MySecondWorld.UI
         [SerializeField] private Image _cooldownOverlay;
 
         private bool _pressed; // 누르고 있다
+        private PlayerCombatInput _input; // 알림을 받고 있는 내 캐릭터
+        private bool _cooling;            // 쿨타임 그리기 반복이 돌고 있다
+
+        // 내 캐릭터에 연결한다 (HUD가 먼저 켜졌으면 캐릭터가 생길 때)
+        private void OnEnable()
+        {
+            PlayerCombatInput.LocalReady += Bind;
+            if (PlayerCombatInput.Local != null) Bind(PlayerCombatInput.Local);
+        }
+
+        // 무기가 바뀔 때·쿨타임이 걸릴 때만 다시 그리도록 알림을 받는다 (2026-12-19, 예전엔 매 프레임 확인)
+        private void Bind(PlayerCombatInput input)
+        {
+            Unbind();
+            _input = input;
+            _input.ActionsChanged += HandleActionsChanged;
+            _input.CooldownChanged += HandleCooldownChanged;
+            HandleActionsChanged();
+        }
+
+        // 알림을 끊는다
+        private void Unbind()
+        {
+            if (_input == null) return;
+            _input.ActionsChanged -= HandleActionsChanged;
+            _input.CooldownChanged -= HandleCooldownChanged;
+            _input = null;
+        }
+
+        // 무기가 바뀌었다: 그림을 바꾸고 쿨타임을 다시 본다
+        private void HandleActionsChanged()
+        {
+            var skill = _input != null ? _input.GetActionSkill(_kind) : null;
+            ShowArt(skill != null ? skill.Icon : null);
+            if (_cooldownOverlay != null) _cooldownOverlay.enabled = false;
+            HandleCooldownChanged();
+        }
+
+        // 쿨타임이 걸렸다: 끝날 때까지만 매 프레임 그린다
+        private void HandleCooldownChanged()
+        {
+            if (_input == null) return;
+            if (_cooling) { DrawCooldown(); return; }
+            if (_input.GetActionCooldown(_kind) <= 0f) return;
+            CooldownLoopAsync().Forget();
+        }
+
+        // 남은 쿨타임이 0이 될 때까지 매 프레임 덮개를 그린다
+        private async UniTaskVoid CooldownLoopAsync()
+        {
+            _cooling = true;
+            var ct = destroyCancellationToken;
+            while (_input != null && isActiveAndEnabled && DrawCooldown() > 0f)
+                if (await UniTask.NextFrame(ct).SuppressCancellationThrow()) break;
+            _cooling = false;
+        }
+
+        // 지금 남은 쿨타임을 그리고 그 값을 돌려준다
+        private float DrawCooldown()
+        {
+            var skill = _input != null ? _input.GetActionSkill(_kind) : null;
+            float remaining = skill != null ? _input.GetActionCooldown(_kind) : 0f;
+            ShowCooldown(skill, remaining);
+            return remaining;
+        }
 
         // 손가락이 닿았다
         public void OnPointerDown(PointerEventData eventData)
@@ -32,8 +98,13 @@ namespace MySecondWorld.UI
         // 손을 뗐다
         public void OnPointerUp(PointerEventData eventData) => Release();
 
-        // 누른 채로 화면이 닫혀도 모으기가 남지 않게
-        private void OnDisable() => Release();
+        // 누른 채로 화면이 닫혀도 모으기가 남지 않게. 알림도 끊는다
+        private void OnDisable()
+        {
+            Release();
+            PlayerCombatInput.LocalReady -= Bind;
+            Unbind();
+        }
 
         // 눌러 둔 것을 푼다
         private void Release()
@@ -42,15 +113,6 @@ namespace MySecondWorld.UI
             _pressed = false;
             var input = PlayerCombatInput.Local;
             if (input != null) input.ReleaseAction(_kind);
-        }
-
-        // 무기가 바뀌면 그림을 바꾸고, 남은 대기 시간을 그린다
-        private void Update()
-        {
-            var input = PlayerCombatInput.Local;
-            var skill = input != null ? input.GetActionSkill(_kind) : null;
-            ShowArt(skill != null ? skill.Icon : null);
-            ShowCooldown(skill, skill != null ? input.GetActionCooldown(_kind) : 0f);
         }
 
         // 그림이 있으면 그림을, 없으면 기본 기호를 보여준다
