@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using MySecondWorld.Foundation;
 using UnityEngine;
 
@@ -39,6 +40,7 @@ namespace MySecondWorld.Combat
 
         private readonly List<Stat> _stats = new();
         private readonly List<Over> _overs = new();
+        private bool _ticking; // 매 프레임 반복이 돌고 있는가 (두 번 시작하지 않게)
         private Health _health;
         private ActionRunner _runner;
 
@@ -64,6 +66,7 @@ namespace MySecondWorld.Combat
             if (found != null) found.Until = Time.time + duration;
             else _stats.Add(new Stat { Key = key, Kind = kind, Percent = percent, Until = Time.time + duration });
             Push();
+            EnsureTicking();
         }
 
         // interval초마다 amount만큼 깎거나(heal=false) 채운다. 첫 번째는 interval초 뒤
@@ -74,6 +77,7 @@ namespace MySecondWorld.Combat
             var found = _overs.Find(o => o.Key == key);
             if (found != null) { found.Left = count; return; } // 다음 차례는 그대로 (자꾸 걸어도 밀리지 않게)
             _overs.Add(new Over { Key = key, Heal = heal, Amount = amount, Interval = interval, Next = Time.time + interval, Left = count, Source = source });
+            EnsureTicking();
         }
 
         // 다 지우고 원래 값으로
@@ -85,7 +89,29 @@ namespace MySecondWorld.Combat
             Push();
         }
 
-        private void Update()
+        // 걸린 상태가 하나라도 있으면 매 프레임 도는 반복을 켠다 (2026-12-19: 예전엔 모든 캐릭터에서 Update 상시.
+        // 이 컴포넌트는 꺼지면 OnDisable에서 상태를 지우므로 enabled로 켜고 끄지 않고 UniTask 반복을 쓴다)
+        private void EnsureTicking()
+        {
+            if (_ticking) return;
+            TickLoopAsync().Forget();
+        }
+
+        // 걸린 상태가 남아 있는 동안만 매 프레임 Step을 부르고, 다 사라지면 멈춘다
+        private async UniTaskVoid TickLoopAsync()
+        {
+            _ticking = true;
+            var ct = destroyCancellationToken;
+            while (_stats.Count > 0 || _overs.Count > 0)
+            {
+                if (await UniTask.NextFrame(ct).SuppressCancellationThrow()) break;
+                if (isActiveAndEnabled) Step();
+            }
+            _ticking = false;
+        }
+
+        // 한 프레임: 만료된 능력치 변화를 지우고, 차례가 된 지속 효과를 한 번씩 낸다
+        private void Step()
         {
             if (_health != null && _health.IsDead) { Clear(); return; }
             if (_stats.RemoveAll(s => Time.time >= s.Until) > 0) Push();

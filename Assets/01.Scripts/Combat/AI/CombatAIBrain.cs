@@ -122,6 +122,8 @@ namespace MySecondWorld.Combat.AI
 
         // 지금 상태 (시험·디버그용, 서버에서만 의미 있음)
         public State Current => _sm?.State ?? State.Idle;
+        // [서버] 상태가 바뀌었다 (바뀐 뒤의 상태). 매 프레임 Current를 물어보지 않고 바뀔 때만 받으려는 쪽이 듣는다 (2026-12-19)
+        public event System.Action<State> StateChanged;
         // 지금 페이즈 번호 (0 = 기본 표). 모든 화면에서 읽을 수 있다
         public int PhaseIndex => isServer ? _phaseIndex : _syncedPhase;
         // 페이즈 경계 HP 비율들 (HP바에 눈금을 긋는 데 쓴다)
@@ -197,6 +199,12 @@ namespace MySecondWorld.Combat.AI
             _nextThinkAt = 0f;
         }
 
+        // [클라] 판단은 서버만 한다 — 순수 클라의 사본에서는 Update가 아예 불리지 않게 끈다 (2026-12-19, Host는 서버라 켜진 채)
+        public override void OnStartClient()
+        {
+            if (!isServer) enabled = false;
+        }
+
         // [서버] 디스폰: 구독 해제·토큰 반납
         public override void OnStopServer()
         {
@@ -245,6 +253,7 @@ namespace MySecondWorld.Combat.AI
             _sm.OnTransitioned(t =>
             {
                 if (_logTransitions) Debug.Log($"[CombatAIBrain] {name}: {t.Source} → {t.Destination} ({t.Trigger})");
+                StateChanged?.Invoke(t.Destination);
             });
         }
 

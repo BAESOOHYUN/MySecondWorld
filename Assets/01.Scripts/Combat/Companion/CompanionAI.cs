@@ -111,23 +111,25 @@ namespace MySecondWorld.Combat.Companion
             }
         }
 
-        // 사망 알림 구독
+        // 사망 알림·두뇌 상태 변화 구독
         private void OnEnable()
         {
             if (_health != null) _health.OnDied += HandleDied;
+            if (_brain != null) _brain.StateChanged += HandleBrainStateChanged;
         }
 
-        // 사망 알림 해제
+        // 사망 알림·두뇌 상태 변화 해제
         private void OnDisable()
         {
             if (_health != null) _health.OnDied -= HandleDied;
+            if (_brain != null) _brain.StateChanged -= HandleBrainStateChanged;
         }
 
-        // [서버] 싸우는 중인지 모든 화면에 알린다 (값이 바뀔 때만 전송된다)
-        private void Update()
+        // [서버] 두뇌 상태가 바뀔 때만: 싸우는 중인지 모든 화면에 알린다
+        // (2026-12-19 전엔 Update에서 매 프레임 물어봤다 — 상태가 바뀌는 순간만 알면 된다)
+        private void HandleBrainStateChanged(CombatAIBrain.State state)
         {
             if (_owner == null || !NetworkServer.active) return;
-            var state = _brain.Current;
             _serverState.SetInCombat(state == CombatAIBrain.State.Chase || state == CombatAIBrain.State.Combat);
         }
 
@@ -141,6 +143,7 @@ namespace MySecondWorld.Combat.Companion
             _owner = ownerTransform;
             enabled = true;
             _brain.ServerSetOwner(ownerTransform);
+            HandleBrainStateChanged(_brain.Current); // 켜지는 순간의 상태도 한 번 알린다
         }
 
         // [서버] 포탈·낙하 구조·부활 때 주인 곁 안전한 자리로 옮긴다

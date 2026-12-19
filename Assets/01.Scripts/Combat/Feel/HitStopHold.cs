@@ -31,6 +31,7 @@ namespace MySecondWorld.Combat.Feel
             }
             animator.speed = 0f;
             _until = Mathf.Max(_until, Time.unscaledTime + duration);
+            enabled = true; // 멈춰 있는 동안만 Update로 시간을 본다 (2026-12-19: 평소엔 꺼 둔다)
         }
 
         // 시간이 되면 원래 속도로 되돌린다
@@ -44,6 +45,7 @@ namespace MySecondWorld.Combat.Feel
         {
             _holding = false;
             if (_animator != null) _animator.speed = _savedSpeed;
+            enabled = false; // 다음 히트스톱까지 Update를 멈춘다
         }
 
         private void OnDisable() { if (_holding) Release(); }

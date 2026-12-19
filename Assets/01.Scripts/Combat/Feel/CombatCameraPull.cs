@@ -13,7 +13,7 @@ namespace MySecondWorld.Combat.Feel
         private float _from;                // 빠지기 시작할 때 거리(m)
         private float _inTime, _holdTime, _outTime;
         private float _startedAt = float.NegativeInfinity;
-        private CancellationToken _cancel;  // 기술이 끊기면 바로 돌아오기 시작한다
+        private CancellationTokenRegistration _cancelReg; // 기술이 끊기는 순간 불릴 콜백 등록 (2026-12-19: 매 프레임 확인하던 Update 대신)
         private Vector3 _applied;           // 이번 프레임 그릴 때 밀어 둔 만큼
 
         // 지금 뒤로 빠진 거리(m) — 0이면 평소 시점 (시험·디버그용)
@@ -31,7 +31,8 @@ namespace MySecondWorld.Combat.Feel
             pull._holdTime = Mathf.Max(0f, holdTime);
             pull._outTime = Mathf.Max(0.01f, outTime);
             pull._startedAt = Time.time;
-            pull._cancel = cancel;
+            pull._cancelReg.Dispose(); // 이전 기술의 끊김 콜백은 버린다
+            pull._cancelReg = cancel.CanBeCanceled ? cancel.Register(pull.JumpToReturn) : default;
         }
 
         private void OnEnable()
@@ -47,17 +48,19 @@ namespace MySecondWorld.Combat.Feel
             RenderPipelineManager.endCameraRendering -= OnEndRender;
         }
 
-        // 끊겼으면 지금 위치에서 돌아오는 구간으로 건너뛴다
-        private void Update()
+        // 끊김 콜백 등록을 정리한다
+        private void OnDestroy() => _cancelReg.Dispose();
+
+        // 기술이 끊기는 순간(토큰 취소) 불린다: 지금 위치에서 돌아오는 구간으로 건너뛴다
+        private void JumpToReturn()
         {
-            if (!_cancel.IsCancellationRequested) return;
+            if (this == null) return; // 카메라가 이미 사라졌으면 무시
             float elapsed = Time.time - _startedAt;
             if (elapsed < _inTime + _holdTime)
             {
                 _distance = Evaluate(elapsed);
                 _startedAt = Time.time - _inTime - _holdTime;
             }
-            _cancel = default;
         }
 
         // 시작 후 t초의 거리: 부드럽게 빠짐 → 머묾 → 부드럽게 돌아옴

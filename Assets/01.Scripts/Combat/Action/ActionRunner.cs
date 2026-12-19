@@ -255,6 +255,7 @@ namespace MySecondWorld.Combat
 
             // 새 버튼이 오면 예전 선입력은 덮어쓴다 (마지막 의도가 맞다)
             _bufferedIndex = index;
+            WakeTick(); // 선입력을 꺼낼 수 있는지 매 프레임 본다
             _bufferedAim = aimPoint;
             _bufferedNetId = targetNetId;
             _bufferedUntil = Time.time + _profile.InputBuffer;
@@ -315,12 +316,21 @@ namespace MySecondWorld.Combat
         [ClientRpc(includeOwner = false)]
         private void RpcChargeCancelled() => EndChargeLocal();
 
-        // 매 프레임: 이동 구간이면 몸을 움직이고, 모으기 단계를 올리고, 주인 클라면 선입력을 꺼낼 수 있는지 본다
+        // 행동·모으기·선입력 중 하나라도 진행 중인가 (아니면 Update를 꺼 둔다)
+        private bool NeedsTick =>
+            _localCharge.Active || _bufferedIndex >= 0 || IsRunning(_local, Time.time) || IsRunning(_server, Time.time);
+
+        // 행동·모으기·선입력이 시작될 때 부른다: 진행되는 동안만 Update를 돌린다 (2026-12-19, 예전엔 모든 캐릭터에서 상시)
+        private void WakeTick() => enabled = true;
+
+        // 진행 중인 동안 매 프레임: 이동 구간이면 몸을 움직이고, 모으기 단계를 올리고, 주인 클라면 선입력을 꺼낼 수 있는지 본다.
+        // 다 끝나면 스스로 꺼진다
         private void Update()
         {
             TickMovement();
             TickCharge();
             TickBuffer();
+            if (!NeedsTick) enabled = false;
         }
 
         // [각 화면] 모은 시간이 다음 단계에 닿았으면 단계를 올리고 알린다 (번쩍임 연출이 듣는다)
@@ -654,6 +664,7 @@ namespace MySecondWorld.Combat
             EndChargeLocal();
             Stop(_local);
             _localCharge.Active = true;
+            WakeTick(); // 모으기 단계를 매 프레임 올린다
             _localCharge.Index = index;
             _localCharge.StartedAt = Time.time;
             _localCharge.Seq = seq;
@@ -968,6 +979,7 @@ namespace MySecondWorld.Combat
             r.Direction = flat.sqrMagnitude > 0.0001f ? flat.normalized : FlatForward();
             r.AimDistance = flat.magnitude;
             r.Cts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            WakeTick(); // 행동 중 이동 구간을 매 프레임 처리한다
             return r.Cts.Token;
         }
 

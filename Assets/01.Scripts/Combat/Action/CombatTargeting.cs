@@ -1,6 +1,9 @@
 using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using Mirror;
 using UnityEngine;
+using UnityEngine.Animations;
 
 namespace MySecondWorld.Combat
 {
@@ -11,6 +14,8 @@ namespace MySecondWorld.Combat
     //   표시: 자동 대상은 발밑 원 하나, 고정 대상은 원 두 개
     //   잔상: 탭·Tab으로 대상을 바꾸면 공격은 새 대상에 바로 가고, 바뀌기 전 대상의 원은 잠깐 남았다가 흐려지며 사라진다 (2026-12-11 사용자 요청)
     // 입력(마우스·터치·키)은 모른다 — 입력 쪽이 LockOn·CycleNext를 부른다.
+    // 매 프레임 도는 코드 없음 (2026-12-19 사용자 결정: "매 프레임 모든 캐릭터가 할 일이 아닌데 Update를 쓰고 있다"):
+    //   판단(고정 유효성·자동 선택)은 내 캐릭터에서만 _autoInterval마다 한 번, 원이 대상을 따라가는 일은 PositionConstraint(엔진)가 한다.
     [RequireComponent(typeof(ActionRunner))]
     public class CombatTargeting : NetworkBehaviour
     {
@@ -30,12 +35,11 @@ namespace MySecondWorld.Combat
         private ActionRunner _runner;
         private Transform _locked;
         private Transform _auto;
-        private float _nextAutoAt;
         private TargetRing _ring;
         private TargetRing _previousRing;
-        private Transform _previous;
-        private bool _previousWasLocked;
-        private float _previousUntil;
+        private Transform _shownTarget;           // 원이 지금 붙어 있는 대상 (바뀔 때만 원을 다시 붙이려고 기억)
+        private bool _shownLocked;                // 그때의 고정 여부
+        private CancellationTokenSource _fadeCts; // 흐려지는 연출을 새로 시작할 때 이전 연출을 멈추는 손잡이
         private readonly List<Transform> _cycleBuffer = new();
 
         // 지금 공격할 대상 (고정 우선, 없으면 자동). 없으면 null
@@ -73,55 +77,76 @@ namespace MySecondWorld.Combat
             Local = this;
             _ring = new TargetRing(_ringMaterial);
             _previousRing = new TargetRing(_ringMaterial);
+            TickLoopAsync(destroyCancellationToken).Forget(); // 내 캐릭터일 때만 판단 반복을 시작한다 (남의 캐릭터에서는 아무것도 안 돈다)
         }
 
         // 사라질 때 발밑 원도 지운다
         private void OnDestroy()
         {
             if (Local == this) Local = null;
+            _fadeCts?.Cancel();
+            _fadeCts?.Dispose();
             _ring?.Dispose();
             _previousRing?.Dispose();
         }
 
-        // [주인 클라] 매 프레임: 고정이 아직 유효한지 보고, 자동 대상을 고르고, 원을 옮긴다
-        private void Update()
+        // 캐릭터가 사라질 때까지 _autoInterval초마다 Tick을 부른다
+        private async UniTaskVoid TickLoopAsync(CancellationToken ct)
         {
-            if (!isLocalPlayer || _runner.Profile == null) return;
-
-            if (_locked != null && !IsValid(_locked, _runner.Profile.LockBreakRange)) _locked = null;
-
-            if (Time.time >= _nextAutoAt)
+            while (true)
             {
-                _nextAutoAt = Time.time + _autoInterval;
-                _auto = _locked != null ? null : PickAuto();
+                Tick();
+                if (await UniTask.Delay(System.TimeSpan.FromSeconds(_autoInterval), cancellationToken: ct)
+                        .SuppressCancellationThrow()) return;
             }
-            else if (_auto != null && !IsValid(_auto, KeepRange)) _auto = null;
-
-            _ring?.Show(Current, IsLocked, IsLocked ? _lockColor : _autoColor);
-            ShowPreviousRing();
         }
 
-        // 바뀌기 전 대상의 원을 남은 시간만큼 흐리게 그린다. 시간이 지났거나 지금 대상과 같아지면 숨긴다
-        private void ShowPreviousRing()
+        // 고정이 아직 유효한지 보고, 자동 대상을 고르고, 원을 맞춘다 (예전 Update가 매 프레임 하던 판단)
+        private void Tick()
         {
-            if (_previousRing == null) return;
-            bool visible = _previous != null && _previous != Current && Time.time < _previousUntil
-                           && _previous.gameObject.activeInHierarchy;
-            if (!visible) { _previousRing.Show(null, false, default); return; }
-
-            var color = _previousWasLocked ? _lockColor : _autoColor;
-            color.a *= Mathf.Clamp01((_previousUntil - Time.time) / _previousRingLinger);
-            _previousRing.Show(_previous, _previousWasLocked, color);
+            if (_runner.Profile == null) return;
+            if (_locked != null && !IsValid(_locked, _runner.Profile.LockBreakRange)) _locked = null;
+            _auto = _locked != null ? null : PickAuto();
+            RefreshRing();
         }
 
-        // 직접 대상을 바꾸기 직전에 부른다: 지금 대상을 '바뀌기 전 대상'으로 기억해 원을 잠깐 남긴다
+        // 원을 지금 대상에 맞춘다. 대상과 고정 여부가 그대로면 아무것도 안 한다
+        private void RefreshRing()
+        {
+            if (_ring == null) return;
+            var target = Current;
+            if (target == _shownTarget && IsLocked == _shownLocked) return;
+            _shownTarget = target;
+            _shownLocked = IsLocked;
+            if (target == null) _ring.Hide();
+            else _ring.Follow(target, IsLocked, IsLocked ? _lockColor : _autoColor);
+        }
+
+        // 직접 대상을 바꾸기 직전에 부른다: 지금 대상의 원을 '바뀌기 전 원'으로 넘겨 잠깐 흐리게 남긴다
         private void RememberPrevious(Transform next)
         {
             var current = Current;
-            if (current == null || current == next || _previousRingLinger <= 0f) return;
-            _previous = current;
-            _previousWasLocked = IsLocked;
-            _previousUntil = Time.time + _previousRingLinger;
+            if (_previousRing == null || current == null || current == next || _previousRingLinger <= 0f) return;
+            _fadeCts?.Cancel();
+            _fadeCts?.Dispose();
+            _fadeCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            FadePreviousAsync(current, IsLocked, _fadeCts.Token).Forget();
+        }
+
+        // 바뀌기 전 대상의 원을 _previousRingLinger초 동안 흐리게 하다가 숨긴다. 이 짧은 동안만 프레임마다 돈다
+        private async UniTaskVoid FadePreviousAsync(Transform previous, bool wasLocked, CancellationToken ct)
+        {
+            var baseColor = wasLocked ? _lockColor : _autoColor;
+            _previousRing.Follow(previous, wasLocked, baseColor);
+            for (float t = 0f; t < _previousRingLinger; t += Time.deltaTime)
+            {
+                if (previous == null || !previous.gameObject.activeInHierarchy || previous == Current) break;
+                var c = baseColor;
+                c.a *= 1f - t / _previousRingLinger;
+                _previousRing.SetColor(c);
+                if (await UniTask.NextFrame(ct).SuppressCancellationThrow()) return;
+            }
+            _previousRing.Hide();
         }
 
         // [주인 클라] 적을 탭했다: 고정한 그 적이면 풀어서 자동 선택으로, 아니면 그 적으로 고정(다른 적이면 바꾸기). 적이 아니면 무시
@@ -136,7 +161,7 @@ namespace MySecondWorld.Combat
                 RememberPrevious(target);
                 _locked = target;
             }
-            _nextAutoAt = 0f;
+            Tick(); // 다음 반복을 기다리지 않고 바로 원을 바꾼다
         }
 
         // [주인 클라] 범위 안 적을 가까운 순서로 돌아가며 고정한다 (지금 대상의 다음, 끝이면 처음)
@@ -154,13 +179,18 @@ namespace MySecondWorld.Combat
             var next = _cycleBuffer[(i + 1) % _cycleBuffer.Count];
             RememberPrevious(next);
             _locked = next;
+            Tick(); // 다음 반복을 기다리지 않고 바로 원을 바꾼다
         }
 
         // 이미 잡은 대상(자동·고정 모두)을 놓는 거리 = 고정 해제 거리. 2026-12-11 사용자: "이미 잡은 적은 10m까지"
         private float KeepRange => Mathf.Max(_runner.Profile.AutoTargetRange, _runner.Profile.LockBreakRange);
 
         // 고정을 푼다 (자동 선택으로 돌아감)
-        public void ClearLock() => _locked = null;
+        public void ClearLock()
+        {
+            _locked = null;
+            Tick(); // 자동 선택으로 바로 돌아가 원도 바꾼다
+        }
 
         // 범위 안 적 중 점수가 가장 좋은 것: 거리 - 정면 가산점 × (바라보는 방향과의 각도 코사인)
         // 깜빡임 방지 (2026-12-11 손 시험: 6m 경계에서 원이 반짝임):
@@ -236,35 +266,63 @@ namespace MySecondWorld.Combat
         }
 
         // 발밑 원 표시: 선(LineRenderer) 두 개. 자동이면 하나만, 고정이면 둘 다 켠다.
-        // 대상의 자식으로 붙이지 않는다 — 대상이 풀로 돌아가거나 사라져도 원이 같이 끌려가지 않게.
+        // 대상의 자식으로 붙이지 않는다 — 대상이 풀로 돌아가거나 사라져도 원이 같이 끌려가거나 파괴되지 않게.
+        // 대신 PositionConstraint(Unity 내장 부품)가 대상 위치를 따라간다 — 스크립트의 매 프레임 코드 없이 엔진이 처리.
+        // DontDestroyOnLoad: 원을 만든 씬이 포탈 이동으로 내려가도 원이 파괴되지 않게 (2026-12-19 MissingReferenceException 999+ 수정)
         private sealed class TargetRing : System.IDisposable
         {
             private const int Segments = 48;
             private readonly GameObject _root;
             private readonly LineRenderer _inner;
             private readonly LineRenderer _outer;
+            private readonly PositionConstraint _follow; // 대상 위치를 엔진이 대신 따라가게 하는 부품
+            private float _radius;                       // 지금 대상에 맞춘 원 반지름 (색만 바꿀 때 다시 씀)
+            private bool _locked;                        // 지금 바깥 원(고정 표시)을 켰는지
 
-            // 원 두 개를 미리 만들어 둔다
+            // 원 두 개와 따라가기 부품을 미리 만들어 둔다
             public TargetRing(Material material)
             {
                 _root = new GameObject("[TargetRing]");
+                Object.DontDestroyOnLoad(_root);
                 var mat = material != null ? material : new Material(Shader.Find("Sprites/Default"));
                 _inner = MakeCircle("Inner", mat, 0.06f);
                 _outer = MakeCircle("Outer", mat, 0.04f);
+                _follow = _root.AddComponent<PositionConstraint>();
+                _follow.AddSource(new ConstraintSource { weight = 1f }); // 따라갈 대상 칸 하나 (나중엔 대상만 갈아 끼움)
+                _follow.translationOffset = Vector3.up * 0.05f;          // 발밑보다 살짝 위 (땅에 묻히지 않게)
+                _follow.locked = true;                                   // 위 오프셋을 그대로 쓰게 고정
                 _root.SetActive(false);
             }
 
-            // 대상 발밑에 원을 그린다. target이 없으면 숨긴다
-            public void Show(Transform target, bool locked, Color color)
+            // 대상 발밑에 원을 붙인다. 대상이나 고정 여부가 바뀔 때만 부른다 (매 프레임 아님)
+            public void Follow(Transform target, bool locked, Color color)
             {
-                if (target == null) { _root.SetActive(false); return; }
+                if (_root == null) return;
+                _follow.SetSource(0, new ConstraintSource { sourceTransform = target, weight = 1f });
+                _follow.constraintActive = true;
+                _root.transform.position = target.position + _follow.translationOffset; // 첫 프레임에 옛 자리에서 번쩍이지 않게 바로 옮긴다
+                _radius = RadiusOf(target);
+                _locked = locked;
+                SetColor(color);
                 _root.SetActive(true);
-                _root.transform.position = target.position + Vector3.up * 0.05f;
+            }
 
-                float r = RadiusOf(target);
-                SetCircle(_inner, r, color);
-                _outer.gameObject.SetActive(locked);
-                if (locked) SetCircle(_outer, r + 0.2f, color);
+            // 원을 숨기고 따라가기를 멈춘다
+            public void Hide()
+            {
+                if (_root == null) return;
+                _follow.constraintActive = false;
+                _follow.SetSource(0, new ConstraintSource { weight = 1f }); // 지난 대상 참조를 비운다
+                _root.SetActive(false);
+            }
+
+            // 색만 바꿔 다시 그린다 (흐려지는 연출에 쓴다)
+            public void SetColor(Color color)
+            {
+                if (_root == null) return;
+                SetCircle(_inner, _radius, color);
+                _outer.gameObject.SetActive(_locked);
+                if (_locked) SetCircle(_outer, _radius + 0.2f, color);
             }
 
             // 원을 지운다
