@@ -26,12 +26,20 @@ namespace MySecondWorld.Combat.EditorTools
         // Hovl Studio는 팩이 여러 개라 팩마다 한 줄씩 적는다.
         private static readonly Pack[] Packs =
         {
-            new("Epic Toon FX",         "Assets/Models/Epic Toon FX",                          "Assets/Models/Epic Toon FX/Sound"),
-            new("Hovl · Fantastic Cartoon", "Assets/Models/Hovl Studio/Fantastic cartoon VFX", "Assets/Models/Hovl Studio/Fantastic cartoon VFX"),
-            new("Hovl · Toon Projectiles 2", "Assets/Models/Hovl Studio/Toon Projectiles 2", "Assets/Models/Hovl Studio/Toon Projectiles 2"),
-            new("Inguz Media Studio",   "Assets/Models/Inguz Media Studio",                    "Assets/Models/Inguz Media Studio"),
-            new("JMO Assets",           "Assets/Models/JMO Assets",                            "Assets/Models/JMO Assets"),
-            new("Polygon Particle FX",  "Assets/Models/PolygonParticleFX/Prefabs",             "Assets/Models/PolygonParticleFX"),
+            new("All In 1 Vfx Toolkit",      "Assets/Models/All In 1 Vfx Toolkit",                      "Assets/Models/All In 1 Vfx Toolkit"),
+            new("Epic LootBox Effects",      "Assets/Models/Epic LootBox Effects",                      "Assets/Models/Epic LootBox Effects"),
+            new("Epic Toon FX",              "Assets/Models/Epic Toon FX",                              "Assets/Models/Epic Toon FX/Sound"),
+            new("Hovl · Epic Toon VFX",      "Assets/Models/Hovl Studio/Epic toon VFX",                 "Assets/Models/Hovl Studio/Epic toon VFX"),
+            new("Hovl · Epic Toon VFX 2",    "Assets/Models/Hovl Studio/Epic toon VFX 2",               "Assets/Models/Hovl Studio/Epic toon VFX 2"),
+            new("Hovl · Epic Toon VFX 3",    "Assets/Models/Hovl Studio/Epic toon VFX 3",               "Assets/Models/Hovl Studio/Epic toon VFX 3"),
+            new("Hovl · Fantastic Cartoon",  "Assets/Models/Hovl Studio/Fantastic cartoon VFX",         "Assets/Models/Hovl Studio/Fantastic cartoon VFX"),
+            new("Hovl · Toon Projectiles 2", "Assets/Models/Hovl Studio/Toon Projectiles 2",            "Assets/Models/Hovl Studio/Toon Projectiles 2"),
+            new("Inguz Media Studio",        "Assets/Models/Inguz Media Studio",                        "Assets/Models/Inguz Media Studio"),
+            new("JMO Assets",                "Assets/Models/JMO Assets",                                "Assets/Models/JMO Assets"),
+            new("Magic Effects Pack 1",      "Assets/Models/KriptoFX/Magic Effects Pack v1",            "Assets/Models/KriptoFX/Magic Effects Pack v1"),
+            new("Polygon Arsenal",           "Assets/Models/Polygon Arsenal",                           "Assets/Models/Polygon Arsenal"),
+            new("Polygon Particle FX",       "Assets/Models/PolygonParticleFX/Prefabs",                 "Assets/Models/PolygonParticleFX"),
+            new("Stylized Element Splash 2", "Assets/Models/Stylized Element Splash Package vol.2",     "Assets/Models/Stylized Element Splash Package vol.2"),
         };
 
         private const int MaxShownPerPack = 30; // 한 그룹에서 한 번에 그리는 카드 수. 썸네일 생성 비용을 묶어 둔다
