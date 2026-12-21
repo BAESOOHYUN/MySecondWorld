@@ -373,7 +373,15 @@ namespace MySecondWorld.Network
         [Command]
         public void CmdSetAppearance(CharacterAppearanceData data, int seq)
         {
-            _hasServerAppearance = true;
+            // 원칙: 검증을 끝내지 못하면 거절한다. 검증표가 없으면 범위·소유를 확인할 수 없다.
+            var t = _avatarPartKeyTable;
+            if (t == null)
+            {
+                Debug.LogError("[NetAppearance] [Server] 검증표(_avatarPartKeyTable)가 없어 외형 요청을 거절합니다.");
+                TargetConfirmAppearance(seq, _serverAppearance);
+                return;
+            }
+
             try
             {
                 // 1. 성별 enum 유효성 검증
@@ -381,29 +389,20 @@ namespace MySecondWorld.Network
                 if (!System.Enum.IsDefined(typeof(Gender), data.Gender))
                     data.Gender = _serverAppearance.Gender;
 
-                var t = _avatarPartKeyTable;
+                // 2. 범위 검사만 서버가 직접 한다 (번호가 후보 개수를 넘지 않게)
+                foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
+                    data[part] = Clamp(data[part], t.GetCount(part, data.Gender));
 
-                // [핵심 방어] _avatarPartKeyTable이 유효할 때만 인덱스 범위 및 아이템 소유 검증 수행
-                if (t != null)
-                {
-                    // 1) 범위 검사만 서버가 직접 한다 (번호가 후보 개수를 넘지 않게)
-                    foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
-                        data[part] = Clamp(data[part], t.GetCount(part, data.Gender));
+                // 3. 소유 검증 + 투구 장식 규칙은 클라와 같은 함수로.
+                //    미소유 파츠는 직전 서버값으로, 성별이 바뀌었으면 맨몸으로 되돌린다.
+                //    item => ... 한 줄이 서버 쪽 "갖고 있나?"이다.
+                //    클라는 Provider.IsOwned를 넘기고, 서버는 _inventory.Contains를 넘긴다.
+                data = PartOwnership.ValidateOwnership(
+                    t, data, item => _inventory?.Contains(item, 1) ?? false, _serverAppearance);
 
-                    // 2) 소유 검증 + 투구 장식 규칙은 클라와 같은 함수로.
-                    //    미소유 파츠는 직전 서버값으로, 성별이 바뀌었으면 맨몸으로 되돌린다.
-                    //    item => ... 한 줄이 서버 쪽 "갖고 있나?"이다.
-                    //    클라는 Provider.IsOwned를 넘기고, 서버는 _inventory.Contains를 넘긴다.
-                    data = PartOwnership.ValidateOwnership(
-                        t, data, item => _inventory?.Contains(item, 1) ?? false, _serverAppearance);
-                }
-                else
-                {
-                    Debug.LogWarning("[NetAppearance] [Server] _avatarPartKeyTable이 null이므로 파츠 유효성 검증을 건너뜁니다.");
-                }
-
-                // 2. 어떤 예외가 있더라도 서버의 SyncVar에 확실하게 대입!
+                // 검증을 모두 통과한 값만 SyncVar에 대입한다. '외형 있음'도 이때 처음 켠다.
                 _serverAppearance = data;
+                _hasServerAppearance = true;
                 Debug.Log($"[NetAppearance] [Server] _serverAppearance 동기화 성공! Gender={data.Gender}, Head={data.Head}, Torso={data.Torso}");
 
                 // 외형이 바뀌었으니, 이미 기억하던 칸 번호가 아직 맞는지 다시 확인한다.
@@ -413,10 +412,8 @@ namespace MySecondWorld.Network
             }
             catch (System.Exception ex)
             {
-                Debug.LogError($"[NetAppearance] [Server] CmdSetAppearance 처리 중 예외 발생: {ex}");
-                // 예외가 발생해도 데이터는 대입한다. (검증을 끝내지 못한 값일 수 있다)
-                // 값이 바뀌면 Mirror가 전송하고, 클라에서 OnAppearanceChanged가 실행된다
-                _serverAppearance = data;
+                // 검증을 끝내지 못한 값은 버리고 직전 확정값을 유지한다 (아래 TargetConfirmAppearance가 그 값을 답한다)
+                Debug.LogError($"[NetAppearance] [Server] 외형 요청 처리 실패, 직전 값을 유지합니다: {ex}");
             }
 
             // 값이 그대로면(거절 등) SyncVar는 전송되지 않으므로, 요청한 본인에게는 확정값을 항상 따로 답한다
