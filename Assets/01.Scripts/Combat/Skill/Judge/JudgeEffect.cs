@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat
 {
-    // 판정의 '무엇을' (2026-12-12 스킬 구조 개편 R1). 판정 클립 안에 여러 개 넣고, 각자 자기 수치를 갖는다
-    // (옛 효과 부품은 SO 에셋을 함께 써서 스킬마다 다른 숫자를 줄 수 없었다).
-    // 새 효과는 이 클래스를 상속해 하나씩 늘린다. 회복·버프·지속 효과는 R3 (2026-12-12).
+    // 판정의 '무엇을'. 판정 클립 안에 여러 개 넣고, 각자 자기 수치를 갖는다
+    // (효과를 SO 에셋으로 함께 쓰면 스킬마다 다른 숫자를 줄 수 없어 여기에 담는다).
+    // 새 효과는 이 클래스를 상속해 하나씩 늘린다.
     [Serializable]
     public abstract class JudgeEffect
     {
@@ -20,15 +20,18 @@ namespace MySecondWorld.Combat
         protected static bool CanAfflict(IDamageable target, SkillContext ctx)
         {
             if (target is not Component body) return false;
-            if (ctx.Caster == null || ctx.Caster.TryGetComponent(out IDamageable self) && self.Faction == target.Faction) return true;
+            if (ctx.Caster == null || ctx.Caster.TryGetComponent(out IDamageable self)
+                && self.Faction == target.Faction)
+                return true;
             return !(body.TryGetComponent(out IDamageFilter filter) && filter.BlocksDamage(ctx.Caster));
         }
 
         // 같은 스킬의 같은 효과를 알아보는 이름 (다시 걸면 시간만 새로)
-        protected static string KeyOf(SkillContext ctx, string effect) => $"{(ctx.Skill != null ? ctx.Skill.name : "?")}:{effect}";
+        protected static string KeyOf(SkillContext ctx, string effect) =>
+            $"{(ctx.Skill != null ? ctx.Skill.name : "?")}:{effect}";
     }
 
-    // 회복: 시전자 공격력 × 배율 (사용자 결정 2026-12-12)
+    // 회복: 시전자 공격력 × 배율
     [Serializable]
     public class JudgeHeal : JudgeEffect
     {
@@ -48,15 +51,18 @@ namespace MySecondWorld.Combat
     public class JudgeBuff : JudgeEffect
     {
         [FieldLabel("무엇을 바꾸나")] [SerializeField] private StatusStat _stat = StatusStat.Attack;
+
         [FieldLabel("몇 % 바꾸나")] [Tooltip("+는 올리고 -는 내립니다. '받는 피해'는 -가 좋은 효과, +가 나쁜 효과입니다")]
         [SerializeField] private float _percent = 30f;
+
         [FieldLabel("지속(초)")] [Min(0.1f)] [SerializeField] private float _duration = 8f;
 
         public override void Apply(IDamageable target, SkillContext ctx, Vector3 center, float radius)
         {
             if (target.IsDead || !CanAfflict(target, ctx)) return;
             var body = (Component)target;
-            CombatStatus.Of(body.gameObject).ApplyStat(KeyOf(ctx, $"{_stat}{(_percent < 0f ? "-" : "+")}"), _stat, _percent, _duration);
+            CombatStatus.Of(body.gameObject).ApplyStat(KeyOf(ctx, $"{_stat}{(_percent < 0f ? "-" : "+")}"),
+                _stat, _percent, _duration);
         }
     }
 
@@ -66,9 +72,12 @@ namespace MySecondWorld.Combat
     {
         [FieldLabel("회복으로 쓰기")] [Tooltip("끄면 계속 피해를 주고, 켜면 계속 회복합니다")]
         [SerializeField] private bool _heal;
+
         [FieldLabel("한 번에(공격력의 몇 배)")] [Tooltip("한 번마다 내 공격력의 몇 배인지. 스킬의 '위력'도 곱해집니다")]
         [Min(0f)] [SerializeField] private float _multiplier = 0.2f;
+
         [FieldLabel("몇 초마다")] [Min(0.1f)] [SerializeField] private float _interval = 1f;
+
         [FieldLabel("지속(초)")] [Min(0.1f)] [SerializeField] private float _duration = 5f;
 
         public override void Apply(IDamageable target, SkillContext ctx, Vector3 center, float radius)
@@ -85,6 +94,7 @@ namespace MySecondWorld.Combat
     {
         [FieldLabel("피해량(공격력의 몇 배)")] [Tooltip("1이면 내 공격력만큼입니다. 스킬의 '위력'도 곱해집니다")]
         [Min(0f)] [SerializeField] private float _multiplier = 1f;
+
         [FieldLabel("멀수록 약하게")] [Tooltip("켜면 가운데는 그대로, 끝으로 갈수록 약해져 맨 끝에서는 0이 됩니다")]
         [SerializeField] private bool _falloff;
 
@@ -107,7 +117,10 @@ namespace MySecondWorld.Combat
     public class JudgeStagger : JudgeEffect
     {
         [FieldLabel("맞는 반응")] [SerializeField] private HitLevel _level = HitLevel.Flinch;
-        [FieldLabel("버티는 힘 깎기")] [Tooltip("상대의 버티는 힘을 이만큼 깎습니다. 다 깎이면 한 단계 더 세게 휘청입니다")] [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
+
+        [FieldLabel("버티는 힘 깎기")]
+        [Tooltip("상대의 버티는 힘을 이만큼 깎습니다. 다 깎이면 한 단계 더 세게 휘청입니다")]
+        [Min(0f)] [SerializeField] private float _poiseDamage = 20f;
 
         public override int Order => 10;
 

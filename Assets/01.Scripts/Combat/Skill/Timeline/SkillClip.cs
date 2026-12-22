@@ -17,7 +17,7 @@ namespace MySecondWorld.Combat
         public virtual bool IsCosmetic => false;
 
         // true면 서버(판정)와 각 화면(연출) 양쪽에서 실행된다. 클립이 SkillContext.IsJudge로 할 일을 나눈다.
-        // 예: 소환 클립 — 서버는 보이지 않게 날려 맞았는지 판정하고, 각 화면은 같은 화살을 보여주기만 한다 (2026-12-11 결정 S2-1)
+        // 예: 소환 클립 — 서버는 보이지 않게 날려 맞았는지 판정하고, 각 화면은 같은 화살을 보여주기만 한다
         public virtual bool RunsOnBothSides => false;
 
         public abstract void Execute(SkillContext ctx);

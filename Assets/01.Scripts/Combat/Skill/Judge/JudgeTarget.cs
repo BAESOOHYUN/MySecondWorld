@@ -4,8 +4,8 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat
 {
-    // 판정의 '누구에게' (2026-12-12 스킬 구조 개편 R1). 중심 + 모양 + 크기 + 몇 명을 여기 한 곳에서 정한다.
-    // 편(적·아군·나)은 R3 (2026-12-12).
+    // 판정의 '누구에게'. 중심 + 모양 + 크기 + 몇 명을 여기 한 곳에서 정한다.
+    // 편(적·아군·나)도 여기서 정한다.
     public enum JudgeSide
     {
         [InspectorName("적")] Enemy,               // 시전자가 때릴 수 있는 레이어
@@ -37,18 +37,38 @@ namespace MySecondWorld.Combat
     [Serializable]
     public class JudgeTarget
     {
-        [FieldLabel("누구 편")] [Tooltip("적에게 줄지, 아군(나 포함)에게 줄지, 나에게만 줄지")] [SerializeField] private JudgeSide _side = JudgeSide.Enemy;
-        [FieldLabel("범위의 가운데")] [Tooltip("원이나 부채꼴이 어디에서 시작하는지")] [SerializeField] private JudgeCenter _center = JudgeCenter.Caster;
-        [FieldLabel("앞으로 옮기기(m)")] [Tooltip("가운데를 이만큼 앞으로 옮깁니다. 음수면 뒤로 옮깁니다")] [SerializeField] private float _forward;
-        [FieldLabel("모양")] [Tooltip("원, 부채꼴, 직선 중에 고릅니다. 부채꼴과 직선은 바라보는 쪽으로 뻗습니다")] [SerializeField] private JudgeShape _shape = JudgeShape.Circle;
+        [FieldLabel("누구 편")]
+        [Tooltip("적에게 줄지, 아군(나 포함)에게 줄지, 나에게만 줄지")]
+        [SerializeField] private JudgeSide _side = JudgeSide.Enemy;
+
+        [FieldLabel("범위의 가운데")]
+        [Tooltip("원이나 부채꼴이 어디에서 시작하는지")]
+        [SerializeField] private JudgeCenter _center = JudgeCenter.Caster;
+
+        [FieldLabel("앞으로 옮기기(m)")]
+        [Tooltip("가운데를 이만큼 앞으로 옮깁니다. 음수면 뒤로 옮깁니다")]
+        [SerializeField] private float _forward;
+
+        [FieldLabel("모양")]
+        [Tooltip("원, 부채꼴, 직선 중에 고릅니다. 부채꼴과 직선은 바라보는 쪽으로 뻗습니다")]
+        [SerializeField] private JudgeShape _shape = JudgeShape.Circle;
+
         [FieldLabel("조준 표시 크기 그대로")] [Tooltip("켜면 조준할 때 바닥에 보이는 표시만큼 맞습니다")]
         [SerializeField] private bool _useAimSize;
+
         [FieldLabel("반지름·길이(m)")] [Min(0.1f)] [SerializeField] private float _radius = 2f;
+
         [FieldLabel("길이를 조준한 곳까지")] [Tooltip("직선 모양일 때 켜면, 위의 길이 대신 조준한 곳까지만 맞습니다. 방향도 조준한 쪽입니다")]
         [SerializeField] private bool _lengthToAim;
+
         [FieldLabel("부채꼴 각도")] [Range(5f, 360f)] [SerializeField] private float _angle = 90f;
+
         [FieldLabel("직선 폭(m)")] [Min(0.1f)] [SerializeField] private float _width = 1.5f;
-        [FieldLabel("몇 명")] [Tooltip("'한 명'은 고른 타겟을 먼저, 없으면 가까운 적이나 가장 많이 다친 아군을 고릅니다")] [SerializeField] private JudgeCount _count = JudgeCount.All;
+
+        [FieldLabel("몇 명")]
+        [Tooltip("'한 명'은 고른 타겟을 먼저, 없으면 가까운 적이나 가장 많이 다친 아군을 고릅니다")]
+        [SerializeField] private JudgeCount _count = JudgeCount.All;
+
         [FieldLabel("한 번 맞은 적은 빼기")] [Tooltip("이 스킬에 이미 맞은 적은 다시 맞지 않습니다. 퍼져 나가는 공격에 씁니다")]
         [SerializeField] private bool _excludeAlreadyHit;
 
@@ -117,14 +137,18 @@ namespace MySecondWorld.Combat
             var queryRadius = _shape == JudgeShape.Line ? (radius + width) * 0.5f : radius;
             var found = _side == JudgeSide.Ally
                 ? QueryAllies(ctx.Caster, queryCenter, queryRadius)
-                : SphereAttackResolver.QueryCandidates(ctx.Caster, queryCenter, queryRadius, ctx.TargetLayers, ctx.Target);
+                : SphereAttackResolver.QueryCandidates(ctx.Caster, queryCenter, queryRadius, ctx.TargetLayers,
+                    ctx.Target);
             foreach (var target in found)
             {
-                if (target is not Component body || !MySecondWorld.Network.MatchScope.Same(ctx.Caster, body.gameObject)) continue;
+                if (target is not Component body
+                    || !MySecondWorld.Network.MatchScope.Same(ctx.Caster, body.gameObject))
+                    continue;
                 var position = body.transform.position;
                 float bodyRadius = BodyRadius(body);
                 if (_shape == JudgeShape.Fan && !InFan(center, direction, angle, position, bodyRadius)) continue;
-                if (_shape == JudgeShape.Line && !InLine(center, direction, radius, width, position, bodyRadius)) continue;
+                if (_shape == JudgeShape.Line && !InLine(center, direction, radius, width, position, bodyRadius))
+                    continue;
                 if (_excludeAlreadyHit && ctx.SequenceHits.Contains(target)) continue;
                 result.Add(target);
             }
@@ -143,7 +167,8 @@ namespace MySecondWorld.Combat
             foreach (var collider in Physics.OverlapSphere(point, radius, ~0, QueryTriggerInteraction.Ignore))
             {
                 var found = collider.GetComponentInParent<IDamageable>();
-                if (found != null && !found.IsDead && found.IsTargetable && found.Faction == self.Faction && !allies.Contains(found))
+                if (found != null && !found.IsDead && found.IsTargetable && found.Faction == self.Faction
+                    && !allies.Contains(found))
                     allies.Add(found);
             }
             return allies;
@@ -164,9 +189,11 @@ namespace MySecondWorld.Combat
             foreach (var target in targets)
             {
                 var t = ((Component)target).transform;
-                if (preferred != null && (t == preferred || t.IsChildOf(preferred) || preferred.IsChildOf(t))) { chosen = target; break; }
+                if (preferred != null && (t == preferred || t.IsChildOf(preferred)
+                    || preferred.IsChildOf(t))) { chosen = target; break; }
                 if (_count == JudgeCount.DirectOnly) continue;
-                float score = _side == JudgeSide.Ally ? HealthRatio((Component)target) : Flat(t.position - center).sqrMagnitude;
+                float score = _side == JudgeSide.Ally
+                    ? HealthRatio((Component)target) : Flat(t.position - center).sqrMagnitude;
                 if (score < best) { best = score; chosen = target; }
             }
             targets.Clear();
@@ -184,7 +211,8 @@ namespace MySecondWorld.Combat
         }
 
         // 직선 안인가: start에서 direction으로 length, 폭 width. 몸이 걸치면 안으로 본다
-        public static bool InLine(Vector3 start, Vector3 direction, float length, float width, Vector3 point, float bodyRadius)
+        public static bool InLine(Vector3 start, Vector3 direction, float length, float width, Vector3 point,
+            float bodyRadius)
         {
             var to = Flat(point - start);
             var along = Flat(direction).normalized;

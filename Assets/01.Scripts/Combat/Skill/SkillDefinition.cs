@@ -12,7 +12,8 @@ namespace MySecondWorld.Combat
         // 이름·아이콘·쿨다운 필드는 부모(SlotSkill)에 있다.
         [Header("구성")]
         [SerializeField] private CastTimingSO _castTiming; // 축1
-        [SerializeReference] private System.Collections.Generic.List<SkillClip> _timeline = new(); // 시퀀스: 스킬 안의 시간 배치
+        // 시퀀스: 스킬 안의 시간 배치
+        [SerializeReference] private System.Collections.Generic.List<SkillClip> _timeline = new();
 
         [Header("세기")]
         [Tooltip("이 스킬의 모든 피해와 회복에 곱합니다. 2면 두 배입니다")]
@@ -52,14 +53,15 @@ namespace MySecondWorld.Combat
         }
 
         // 행동이 캐릭터를 붙잡는 시간(초): 이펙트가 화면에 남는 시간은 뺀다. 새 전투의 행동 실행기가 쓴다
-        // (TotalDuration으로 재면 2~3초짜리 이펙트가 남은 동안 다음 행동을 못 했다, 2026-12-12).
+        // (TotalDuration으로 재면 2~3초짜리 이펙트가 남은 동안 다음 행동을 못 했다).
         public float ActionLength
         {
             get
             {
                 float end = 0f;
                 foreach (var clip in _timeline)
-                    if (clip != null && clip is not VfxClip && clip is not CameraPullClip) end = Mathf.Max(end, clip.StartTime + clip.Duration);
+                    if (clip != null && clip is not VfxClip && clip is not CameraPullClip)
+                        end = Mathf.Max(end, clip.StartTime + clip.Duration);
                 return end;
             }
         }
@@ -72,7 +74,7 @@ namespace MySecondWorld.Combat
             return this;
         }
 
-        // 타임라인에 이펙트·사운드·애니 클립이 하나라도 있는가(평타가 옛 이펙트 맵과 중복되지 않게 확인용).
+        // 타임라인에 이펙트·사운드·애니 클립이 하나라도 있는가(평타 이펙트가 중복되지 않게 확인용).
         public bool HasCosmeticClips
         {
             get
@@ -86,7 +88,8 @@ namespace MySecondWorld.Combat
 
         // 서버는 GameplayOnly, 각 클라이언트는 CosmeticOnly로 같은 타임라인을 나눠 실행한다.
         // ct: 행동 실행기가 이 스킬을 중간에 끊을 때 쓰는 신호(끊기면 OperationCanceledException). 기본값이면 끝까지.
-        public async UniTask Play(SkillContext ctx, ClipFilter filter, System.Threading.CancellationToken ct = default)
+        public async UniTask Play(SkillContext ctx, ClipFilter filter,
+            System.Threading.CancellationToken ct = default)
         {
             // ★ 축1이 반드시 먼저다.
             //   투사체처럼 "도착하는 순간에야 대상이 정해지는" 스킬은,

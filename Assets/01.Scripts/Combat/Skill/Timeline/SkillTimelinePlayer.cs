@@ -13,7 +13,8 @@ namespace MySecondWorld.Combat
         // 클립 목록을 시간순으로 훑으면서, 각 클립의 시각이 될 때까지 기다렸다가 실행
         // ct: 행동 실행기가 행동을 끊을 때(다음 행동·피격·사망) 남은 클립을 실행하지 않게 멈추는 신호.
         //     끊기면 OperationCanceledException이 나가므로 부르는 쪽이 잡는다. 기본값이면 끝까지 재생(예전 동작).
-        public static async UniTask Play(IReadOnlyList<SkillClip> clips, SkillContext ctx, ClipFilter filter = ClipFilter.All,
+        public static async UniTask Play(IReadOnlyList<SkillClip> clips, SkillContext ctx,
+            ClipFilter filter = ClipFilter.All,
             System.Threading.CancellationToken ct = default)
         {
             var sorted = new List<SkillClip>(clips);
@@ -44,18 +45,3 @@ namespace MySecondWorld.Combat
         }
     }
 }
-
-// StartTime
-//모션 시작: 0.0초
-//폭발 이펙트: 0.4초
-//데미지: 0.4초
-
-// "다음 클립 시각까지 남은 시간만큼 자고, 깨어나면 실행"
-
-//시간축(초)   0.0 ─────────────── 0.4 ───────────────
-//정렬된 clips[모션]              [이펙트][데미지]
-//                │                  │        │
-//elapsed       0.0                   0.4      0.4
-//wait          0.0 - 0.0 = 0         0.4-0.0  0.4-0.4
-//              = 0                   = 0.4초  = 0
-//동작          바로 실행 ▶         0.4초 잠듦 → 실행 ▶ → (잠 안 자고) 바로 실행 ▶
