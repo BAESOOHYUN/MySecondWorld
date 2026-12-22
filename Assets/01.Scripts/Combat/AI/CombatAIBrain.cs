@@ -631,7 +631,12 @@ namespace MySecondWorld.Combat.AI
             if (_holding == hold) return;
             _holding = hold;
             _nextThinkAt = 0f;
-            if (!hold) return;
+            if (!hold)
+            {
+                // 싸우던 중이면 싸움을 접고 주인에게 돌아간다
+                if (Current == State.Chase || Current == State.Combat) Fire(Trigger.GiveUp);
+                return;
+            }
             _holdSpot = transform.position;
             if (Current == State.Idle || Current == State.Return) Halt();
         }
