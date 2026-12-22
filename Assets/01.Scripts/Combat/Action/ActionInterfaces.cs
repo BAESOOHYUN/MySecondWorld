@@ -3,7 +3,7 @@ using UnityEngine;
 namespace MySecondWorld.Combat
 {
     // [서버] 공격의 피격 단계와 '끊는 힘'을 받아 반응을 정하는 쪽 (ActionRunner).
-    // EffectClip이 피해를 준 직후 부른다.
+    // 판정의 경직 효과(JudgeStagger)나 옛 타격 클립이 피해를 준 직후 부른다.
     public interface IHitReceiver
     {
         void ReceiveHit(HitLevel level, float poiseDamage, GameObject attacker);
@@ -29,7 +29,7 @@ namespace MySecondWorld.Combat
         bool IsVisibleHere { get; }
     }
 
-    // [서버] 행동 실행기가 스킬 공격력을 물어보는 곳. 무기·몬스터 스탯 쪽이 구현한다(2단계·5단계에서 연결).
+    // [서버] 행동 실행기가 스킬 공격력을 물어보는 곳. 무기·몬스터 스탯 쪽이 구현한다.
     public interface IActionPowerSource
     {
         float AttackPower { get; }

@@ -83,14 +83,11 @@ namespace MySecondWorld.Combat.EditorTools
             UnityEditor.PopupWindow.Show(anchor.worldBound, new ClipPickerPopup(groups, pick));
         }
 
-        // 추가 메뉴에 올릴 클립 종류. 옛 타격 클립은 옛 구조 스킬에서만
-        private IEnumerable<Type> AddableClips()
-        {
-            bool old = SkillEditorWindow.UsesOldParts(_skill);
-            return TypeCache.GetTypesDerivedFrom<SkillClip>()
-                .Where(t => !t.IsAbstract && (old || t != typeof(EffectClip)))
+        // 추가 메뉴에 올릴 클립 종류
+        private IEnumerable<Type> AddableClips() =>
+            TypeCache.GetTypesDerivedFrom<SkillClip>()
+                .Where(t => !t.IsAbstract)
                 .OrderBy(t => t.Name);
-        }
 
         private void AddClip(Type type)
         {
@@ -270,11 +267,6 @@ namespace MySecondWorld.Combat.EditorTools
             if (clip != null) box.Add(new Label(DescriptionOf(clip.GetType())) { style = { fontSize = 11, opacity = 0.75f, whiteSpace = WhiteSpace.Normal } });
 
             var element = _list.GetArrayElementAtIndex(_selected);
-            if (clip is EffectClip)
-            {
-                box.Add(BuildEffectClipEditor(element));
-                return box;
-            }
             if (clip is JudgeClip)
             {
                 box.Add(BuildJudgeClipEditor(element));
@@ -382,9 +374,7 @@ namespace MySecondWorld.Combat.EditorTools
                     _onChanged(_selected);
                 }) { text = "삭제" });
                 row.Add(top);
-                // 안쪽 타격 클립도 바깥과 같은 화면(축2·축3 슬롯에 끌어다 놓기)으로 (2026-12-12)
-                if (type == typeof(EffectClip)) row.Add(BuildEffectClipEditor(item));
-                else if (type == typeof(JudgeClip)) row.Add(BuildJudgeClipEditor(item));
+                if (type == typeof(JudgeClip)) row.Add(BuildJudgeClipEditor(item));
                 else if (type == typeof(MoveClip)) row.Add(BuildMoveClipEditor(item));
                 else if (type == typeof(VfxClip)) row.Add(BuildVfxClipEditor(item));
                 else
@@ -583,107 +573,6 @@ namespace MySecondWorld.Combat.EditorTools
 
             Field(root, element.FindPropertyRelative("_feel"), "때리는 느낌");
             return root;
-        }
-
-        // 효과 클립 — 시작 시간 + 축2(타겟팅) 슬롯 + 축3(효과) 슬롯. 보관함 카드를 끌어다 놓는다.
-        private VisualElement BuildEffectClipEditor(SerializedProperty element)
-        {
-            var root = new VisualElement();
-
-            var start = new PropertyField(element.FindPropertyRelative("_startTime"), "시작 시간(초)");
-            start.style.marginTop = 6;
-            start.Bind(_so);
-            root.Add(start);
-
-            // 판정 기준 — 마법은 조준 지점, 근접은 이 순간 시전자 몸 앞
-            // 피격 반응 — 행동 실행기가 붙은 대상만 (2026-12-11 전투 개편 1단계)
-            foreach (var (name, label) in new[] { ("_hitBasis", "어디를 때리나"), ("_hitForward", "몇 m 앞"), ("_hitRadius", "때리는 범위(m)"),
-                                                  ("_hitLevel", "맞는 반응"), ("_poiseDamage", "버티는 힘 깎기"), ("_feel", "때리는 느낌") })
-            {
-                var f = new PropertyField(element.FindPropertyRelative(name), label);
-                f.Bind(_so);
-                root.Add(f);
-            }
-
-            // 누구를 맞히나 (하나)
-            var targetProp = element.FindPropertyRelative("_targetSelector");
-            var targetSlot = SkillEditorWindow.BuildSlot("누구를 맞히나", "아래에 카드를 끌어다 놓으세요",
-                SkillEditorWindow.TargetColor, typeof(TargetSelectorSO), out var targetContent, dropped =>
-                {
-                    _so.Update();
-                    targetProp.objectReferenceValue = dropped;
-                    _so.ApplyModifiedProperties();
-                    _onChanged(_selected);
-                });
-            if (targetProp.objectReferenceValue is ScriptableObject target)
-            {
-                targetContent.Add(SkillEditorWindow.BuildCard(target, SkillEditorWindow.TargetColor, () =>
-                {
-                    _so.Update();
-                    targetProp.objectReferenceValue = null;
-                    _so.ApplyModifiedProperties();
-                    _onChanged(_selected);
-                }));
-            }
-            else targetContent.Add(SkillEditorWindow.EmptyHint());
-            root.Add(targetSlot);
-
-            // 맞으면 무슨 일이 (여러 개)
-            var effectsProp = element.FindPropertyRelative("_effects");
-            var effectSlot = SkillEditorWindow.BuildSlot("맞으면 무슨 일이", "카드를 여러 개 끌어다 놓아도 됩니다",
-                SkillEditorWindow.EffectColor, typeof(SkillEffectSO), out var effectContent, dropped =>
-                {
-                    _so.Update();
-                    effectsProp.arraySize++;
-                    effectsProp.GetArrayElementAtIndex(effectsProp.arraySize - 1).objectReferenceValue = dropped;
-                    _so.ApplyModifiedProperties();
-                    _onChanged(_selected);
-                });
-
-            bool any = false;
-            for (int i = 0; i < effectsProp.arraySize; i++)
-            {
-                int index = i;
-                if (effectsProp.GetArrayElementAtIndex(i).objectReferenceValue is not ScriptableObject effect) continue;
-                any = true;
-                effectContent.Add(SkillEditorWindow.BuildCard(effect, SkillEditorWindow.EffectColor, () =>
-                {
-                    _so.Update();
-                    effectsProp.GetArrayElementAtIndex(index).objectReferenceValue = null; // 참조 배열은 null로 비운 뒤 삭제해야 칸이 사라진다
-                    effectsProp.DeleteArrayElementAtIndex(index);
-                    _so.ApplyModifiedProperties();
-                    _onChanged(_selected);
-                }));
-            }
-            if (!any) effectContent.Add(SkillEditorWindow.EmptyHint());
-
-            // 같은 종류(예: 데미지)의 효과가 둘 이상이면 효과가 겹쳐 적용되므로 슬롯 맨 위에 경고를 띄운다.
-            string conflict = FindExclusiveConflict(effectsProp);
-            if (conflict != null)
-            {
-                var warning = new HelpBox($"'{conflict}' 효과가 두 개 넘게 들어 있어 겹쳐서 적용됩니다. 하나만 남기세요.", HelpBoxMessageType.Warning);
-                warning.style.marginTop = 6;
-                effectContent.Insert(0, warning);
-            }
-            root.Add(effectSlot);
-
-            return root;
-        }
-
-        // 효과 목록에서 ExclusiveGroup이 같은 부품이 두 번 나오면 그 그룹 이름을, 없으면 null을 돌려준다.
-        private static string FindExclusiveConflict(SerializedProperty effects)
-        {
-            var seen = new HashSet<string>();
-            for (int i = 0; i < effects.arraySize; i++)
-            {
-                var effect = effects.GetArrayElementAtIndex(i).objectReferenceValue;
-                if (effect == null) continue;
-
-                var attr = (SkillPartAttribute)Attribute.GetCustomAttribute(effect.GetType(), typeof(SkillPartAttribute));
-                if (attr?.ExclusiveGroup == null) continue;
-                if (!seen.Add(attr.ExclusiveGroup)) return attr.ExclusiveGroup;
-            }
-            return null;
         }
 
         // ── 도우미 ──────────────────────────────────────────────

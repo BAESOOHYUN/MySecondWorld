@@ -4,10 +4,7 @@ namespace MySecondWorld.Combat.Player
 {
     // 플레이어 공격 튜닝 수치.
     //
-    // 클라(PlayerAttackController)와 서버(PlayerAttackAuthority)가 함께 읽는다.
-    // Phase 5에서 서버가 투사체 수치를 직접 읽게 됐다 — 클라가 보낸 값을 믿으면 조작 여지가 생긴다.
-    // 따라서 두 컴포넌트는 반드시 같은 에셋을 참조해야 한다.
-    // 특히 서버 연사 제한이 AttackCooldown 기준이라, 어긋나면 정상 플레이가 서버에서 막힌다.
+    // PlayerCombatInput과 PlayerHealth가 읽는다. 옛 공격 구조에서 쓰던 값도 남아 있다.
     //
     // 클라 전용 값: MeleeFacingRange / AimHeightOffset / CombatStateDuration / AttackTimeout
     [CreateAssetMenu(fileName = "PlayerCombatStatsSO", menuName = "Combat/Player Combat Stats")]
@@ -33,11 +30,6 @@ namespace MySecondWorld.Combat.Player
         [SerializeField] private float _projectileSweepRadius = 0.15f;
         [SerializeField] private LayerMask _blockLayerMask; // 벽·지형 — 맞으면 데미지 없이 소멸
         [SerializeField] private float _shootRange = 15f;
-        [SerializeField] private float _splashRadius = 0f;
-
-        [Tooltip("게이지가 이만큼 이상 찼을 때만 화살이 터집니다 (0~1)")]
-        [SerializeField, Range(0f, 1f)] private float _splashChargeThreshold = 0.9f;
-        public float SplashChargeThreshold => _splashChargeThreshold;
 
         [SerializeField] private float _aimHeightOffset = 1.4f;
 
@@ -76,7 +68,6 @@ namespace MySecondWorld.Combat.Player
         public float ProjectileSweepRadius => _projectileSweepRadius;
         public LayerMask BlockLayerMask => _blockLayerMask;
         public float ShootRange => _shootRange;
-        public float SplashRadius => _splashRadius;
         public float AimHeightOffset => _aimHeightOffset;
         public float CombatStateDuration => _combatStateDuration;
         public float AttackTimeout => _attackTimeout;

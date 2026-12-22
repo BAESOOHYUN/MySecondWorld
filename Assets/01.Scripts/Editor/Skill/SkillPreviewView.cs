@@ -556,7 +556,7 @@ namespace MySecondWorld.Combat.EditorTools
 
         // ── 타격 ───────────────────────────────────────────────
 
-        // 이 스킬의 모든 타격(판정) 순간: 타임라인의 판정·옛 타격 클립 + 남는 효과 안 + 소환체가 맞은 뒤의 타격 시 타임라인
+        // 이 스킬의 모든 타격(판정) 순간: 타임라인의 판정 클립 + 남는 효과 안 + 소환체가 맞은 뒤의 타격 시 타임라인
         private List<HitEvent> CollectHits()
         {
             var list = new List<HitEvent>();
@@ -572,9 +572,7 @@ namespace MySecondWorld.Combat.EditorTools
         {
             foreach (var clip in clips)
             {
-                if (clip is EffectClip hit)
-                    list.Add(new HitEvent(offset + hit.StartTime, HitCenter(hit, offset + hit.StartTime, point), RadiusOf(hit), IsSequence(hit)));
-                else if (clip is JudgeClip judge)
+                if (clip is JudgeClip judge)
                     for (int i = 0; i < judge.RepeatCount; i++)
                         list.Add(JudgeHit(judge, offset + judge.StartTime + i * judge.RepeatInterval, point));
                 else if (clip is LingerClip linger)
@@ -597,7 +595,6 @@ namespace MySecondWorld.Combat.EditorTools
                 target.Side == JudgeSide.Ally, harmless);
         }
 
-        private static bool IsSequence(EffectClip hit) => hit.Basis is HitBasis.AlongAim or HitBasis.AroundCaster;
 
         // 판정마다 적이 실제로 맞는가: 원 안이어도 줄 따라·고리 판정은 이미 한 번 맞았으면 안 맞는다
         private List<(HitEvent hit, bool lands, bool already)> Resolve(List<HitEvent> hits)
@@ -613,26 +610,6 @@ namespace MySecondWorld.Combat.EditorTools
             }
             return result;
         }
-
-        // 판정 기준별 그 순간의 판정 원 중심 (epicenter = 조준 지점 또는 화살이 맞은 지점)
-        private Vector3 HitCenter(EffectClip hit, float time, Vector3 epicenter)
-        {
-            var caster = CasterPositionAt(time);
-            var toward = epicenter - caster;
-            toward.y = 0f;
-            var dir = toward.sqrMagnitude > 0.0001f ? toward.normalized : Vector3.forward;
-            return hit.Basis switch
-            {
-                HitBasis.CasterFront => caster + CasterRotationAt(time) * Vector3.forward * hit.HitForward,
-                HitBasis.AroundCaster => caster,
-                HitBasis.AlongAim => caster + dir * hit.HitForward,
-                _ => epicenter, // AimPoint·AroundEpicenter
-            };
-        }
-
-        // 판정 반경: 조준 지점 판정은 스킬의 조준 크기(있으면), 나머지는 클립의 반경
-        private float RadiusOf(EffectClip hit) =>
-            hit.Basis == HitBasis.AimPoint ? SkillAim.HitRadius(_skill, hit.HitRadius) : hit.HitRadius;
 
         // 적이 판정 영역 안인가 (몸 두께 0.4m 감안). 아군·나 판정은 적과 상관없다
         private bool EnemyInside(HitEvent h) => !h.Friendly && h.Shape switch

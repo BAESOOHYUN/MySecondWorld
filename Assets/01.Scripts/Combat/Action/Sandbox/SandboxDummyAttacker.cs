@@ -7,7 +7,7 @@ namespace MySecondWorld.Combat.Sandbox
     // 전투 시험용 씬 전용 허수아비 공격 (2026-12-11 전투 개편).
     // [서버] 일정 간격으로 사거리 안 가장 가까운 대상을 바라보고 행동 번호 _actionIndex를 쓴다.
     // 플레이어 쪽의 피격 반응·무적(구르기)·안 끊김 구간을 시험하려고 둔다. 5단계에서 진짜 AI로 대체.
-    // ※ 허수아비 스킬의 효과 클립은 '판정 기준 = AimPoint'로 둘 것 (CasterFront는 아직 Monster 레이어만 찾는다)
+    // ※ 허수아비 스킬의 타격은 판정 클립(JudgeClip)으로 둘 것
     [RequireComponent(typeof(ActionRunner))]
     public class SandboxDummyAttacker : NetworkBehaviour, IAttackTokenHolder
     {

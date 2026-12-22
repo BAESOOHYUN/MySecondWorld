@@ -3,31 +3,19 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat
 {
-    // 시전자/공격력/대상 후보를 세 축에 공통으로 전달하는 데이터 컨테이너.
+    // 시전자/공격력/조준 지점을 클립들에 전달하는 데이터 컨테이너.
     // 실행 1회당 새로 만들어지므로, 실행 중 값이 바뀌어도 다른 실행과 섞이지 않는다.
     public class SkillContext
     {
         public GameObject Caster { get; }
         public float Power { get; }
 
-        // 축2가 최종적으로 읽는 대상 후보.
-        // 탐지 단계(OverlapSphere 등)가 채운 값으로 시작하고,
-        // 축1이 "대기 중에 대상을 확정하는" 종류라면 SetCandidates로 덮어쓴다.
-        public IReadOnlyList<IDamageable> Candidates { get; private set; }
-
-        // 투사체 스킬의 발사 정보. 즉시발동(InstantCast) 스킬은 사용하지 않아 기본값 null.
-        public ProjectileRequest? Shot { get; }
         public Animator CasterAnimator { get; }
 
-        // 서버에서 실행되는 스킬이 시전자 화면의 애니메이션을 재생하게 하는 통로(없으면 CasterAnimator 직접 사용).
+        // 애니 클립이 트리거를 거는 통로. 행동 실행기가 채운다(없으면 CasterAnimator를 직접 사용).
         public System.Action<string> PlayAnimation { get; set; }
 
-        // 애니메이션 클립을 뺀 모든 클립(이펙트·사운드·타격)을 이만큼 늦춘다.
-        // = 공격 애니메이션의 타격 프레임(OnAttackHit)까지 걸리는 시간. 타임라인의 시간은 "타격 순간 기준 상대값"이 된다.
-        public float TimeOffset { get; set; }
-
-        // 스플래시 판정의 폭심지/반경. 값이 없으면(null) 스플래시가 아니므로
-        // SplashDamageEffectSO는 감쇠 없이 Power를 그대로 적용한다.
+        // 조준 지점(또는 맞은 지점)과 그 크기. 소환 클립이 날아갈 곳을 정할 때 읽는다
         public Vector3? Epicenter { get; private set; }
         public float SplashRadius { get; private set; }
 
@@ -40,7 +28,7 @@ namespace MySecondWorld.Combat
         // (2026-12-11 2단계) true = 서버의 판정용 실행, false = 화면 연출용 실행. 양쪽에서 도는 클립(RunsOnBothSides)이 할 일을 나눈다
         public bool IsJudge { get; set; }
 
-        // (2026-12-11 3단계) 이번 스킬 실행에서 '차례 판정'(줄 따라 AlongAim·퍼지는 고리 AroundCaster)에 이미 맞은 대상.
+        // (2026-12-11 3단계) 이번 스킬 실행에서 '한 번 맞은 적은 빼기'·차례 판정에 이미 맞은 대상.
         // 판정 원이 겹치거나 고리가 커지며 다시 덮어도 같은 대상은 한 번만 맞게
         public HashSet<IDamageable> SequenceHits { get; } = new();
 
@@ -52,26 +40,19 @@ namespace MySecondWorld.Combat
         public int Seed { get; set; }
 
 
-        // (2026-12-12) 지금 실행 중인 스킬. 판정 클립이 조준 표시 크기를 읽는다. 옛 호출부는 null
+        // (2026-12-12) 지금 실행 중인 스킬. 판정 클립이 조준 표시 크기를 읽는다. 연출용 실행에는 없을 수 있다
         public SkillDefinition Skill { get; set; }
 
         public SkillContext(
             GameObject caster,
-            IReadOnlyList<IDamageable> candidates,
             float power,
-            ProjectileRequest? shot = null,
             Animator casterAnimator = null
             )
         {
             Caster = caster;
-            Candidates = candidates;
             Power = power;
-            Shot = shot;
             CasterAnimator = casterAnimator;
         }
-
-        // 축1 전용 — 대기가 끝난 시점에 확정된 대상으로 후보를 교체한다.
-        public void SetCandidates(IReadOnlyList<IDamageable> candidates) => Candidates = candidates;
 
         public void SetEpicenter(Vector3 point, float radius)
         {

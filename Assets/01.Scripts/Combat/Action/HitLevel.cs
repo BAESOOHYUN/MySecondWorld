@@ -3,7 +3,7 @@ using UnityEngine;
 namespace MySecondWorld.Combat
 {
     // 맞았을 때 반응의 세기 (2026-12-11 개편 결정 D3).
-    // 공격(EffectClip)이 기본 단계를 정하고, 맞는 쪽의 버티는 힘·면역·안 끊김 구간이 최종 단계를 깎거나 올린다.
+    // 공격(JudgeStagger)이 기본 단계를 정하고, 맞는 쪽의 버티는 힘·면역·안 끊김 구간이 최종 단계를 깎거나 올린다.
     public enum HitLevel
     {
         [InspectorName("반응 없음 (피해만)")] None = 0,       // 피해 숫자·번쩍임만. 몸은 반응하지 않는다

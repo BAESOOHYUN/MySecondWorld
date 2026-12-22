@@ -10,7 +10,7 @@ namespace MySecondWorld.Combat
     public enum ProjectileLaunch
     {
         [InspectorName("앞으로 쏘기")] Forward,          // 시전자 앞에서 겨눈 쪽으로 (화살·마법탄). 맞으면 '타격 시 타임라인'
-        [InspectorName("하늘에서 떨어뜨리기")] FromSky,  // 조준 지점 원 안에 위에서 여러 개 (화살비·운석). 보여주기만 — 피해는 타격 클립이 준다
+        [InspectorName("하늘에서 떨어뜨리기")] FromSky,  // 조준 지점 원 안에 위에서 여러 개 (화살비·운석). 보여주기만 — 피해는 판정 클립이 준다
     }
 
     // 소환체 클립 — 날아가는 물체 (2026-12-11 전투 개편 2단계, 결정 D4·S2-1).
@@ -321,7 +321,7 @@ namespace MySecondWorld.Combat
         // [서버] 맞은 자리(target: 맞은 대상, 빗나가 터질 땐 null)에서 _onHit 타임라인을 돌리고, 모든 화면에 연출을 알린다
         private async UniTaskVoid RunOnHit(SkillContext ctx, IDamageable target, Vector3 hitPoint, float power, Transform next)
         {
-            var hitCtx = new SkillContext(ctx.Caster, target != null ? new[] { target } : Array.Empty<IDamageable>(), power, null, ctx.CasterAnimator)
+            var hitCtx = new SkillContext(ctx.Caster, power, ctx.CasterAnimator)
             {
                 Target = target is Component c ? c.transform : null,
                 TargetLayers = ctx.TargetLayers,

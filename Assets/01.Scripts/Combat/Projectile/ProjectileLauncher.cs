@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 
 namespace MySecondWorld.Combat
 {
-    // "투사체 한 발 쏘기"의 단일 진입점. 플레이어·몬스터·(향후) Companion이 전부 여기로 모인다.
+    // "투사체 한 발 쏘기"의 단일 진입점. 플레이어·몬스터·컴패니언의 투사체가 전부 여기로 모인다.
     public static class ProjectileLauncher
     {
         // 발사하고 그 투사체를 돌려준다.

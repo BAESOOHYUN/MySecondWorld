@@ -39,7 +39,7 @@ namespace MySecondWorld.Combat
         public override void Execute(SkillContext ctx)
         {
             if (ctx.Caster == null || _timeline.Count == 0) return;
-            var own = new SkillContext(ctx.Caster, ctx.Candidates, ctx.Power)
+            var own = new SkillContext(ctx.Caster, ctx.Power)
             {
                 Target = ctx.Target,
                 TargetLayers = ctx.TargetLayers,

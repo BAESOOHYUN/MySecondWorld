@@ -149,7 +149,7 @@ namespace MySecondWorld.Combat
         // radius: 조준 지점 원의 크기(땅 조준 스킬은 스킬의 원 — 화살비가 그 안에 떨어진다). 음수면 행동 목록 기본값
         private SkillContext BuildCosmeticContext(Vector3 aim, Transform target = null, float radius = -1f)
         {
-            var ctx = new SkillContext(gameObject, Array.Empty<IDamageable>(), 0f, null, _animator)
+            var ctx = new SkillContext(gameObject, 0f, _animator)
             {
                 Target = target,
                 TargetLayers = _profile != null ? _profile.TargetLayers : (LayerMask)0,

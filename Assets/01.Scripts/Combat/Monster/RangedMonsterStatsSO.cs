@@ -9,7 +9,6 @@ namespace MySecondWorld.Combat.Monster
         // 인스펙터만 봐서는 알 수 없고 컴파일러도 안 잡아주므로 여기 적어둔다.
         //   AttackRange    → 사격 사거리 (근접 몹은 팔 닿는 거리)
         //   AttackCooldown → 발사 쿨다운
-        //   AttackSkill    → Skill_RangedShoot (근접 몹은 Skill_MeleeAttack)
 
         [SerializeField] private float _retreatDistance = 3f; // 이 거리보다 가까워지면 후퇴
         [SerializeField] private float _projectileSpeed = 15f;

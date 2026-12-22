@@ -111,8 +111,7 @@ namespace MySecondWorld.Combat
         {
             _serverChargeIndex = -1; // 어떤 행동이든 시작하면 모으기는 끝 (발동·구르기 취소·피격 반응)
             var ct = Begin(_server, skill, kind, 0, aim);
-            bool findTargets = kind != ActionKind.Reaction; // 피격 반응은 아무도 때리지 않는다
-            var ctx = BuildServerContext(aim, preferred, findTargets, skill);
+            var ctx = BuildServerContext(aim, preferred, skill);
             ctx.Seed = seed;
             PlaySafe(skill, ctx, ClipFilter.GameplayOnly, ct).Forget();
 
@@ -137,7 +136,7 @@ namespace MySecondWorld.Combat
             RpcInterrupt();
         }
 
-        // [서버] EffectClip이 피해를 준 직후 부른다. 최종 피격 단계를 정하고 반응을 퍼뜨린다
+        // [서버] 판정의 경직 효과가 피해를 준 직후 부른다. 최종 피격 단계를 정하고 반응을 퍼뜨린다
         void IHitReceiver.ReceiveHit(HitLevel level, float poiseDamage, GameObject attacker)
         {
             LastHitResult = HitLevel.None;
@@ -235,17 +234,13 @@ namespace MySecondWorld.Combat
             return id != null ? id.netId : 0;
         }
 
-        // [서버] 판정용 컨텍스트: 조준 지점 주변 후보 + 공격력(스킬의 피해 배율을 곱한다).
-        // 땅 조준 스킬은 스킬의 원 크기로 후보를 찾는다 (표시한 원 = 맞는 범위)
-        private SkillContext BuildServerContext(Vector3 aim, Transform preferred, bool findTargets,
+        // [서버] 판정용 컨텍스트: 조준 지점 + 공격력(스킬의 피해 배율을 곱한다).
+        // 땅 조준 스킬은 스킬의 원 크기를 쓴다 (표시한 원 = 맞는 범위)
+        private SkillContext BuildServerContext(Vector3 aim, Transform preferred,
             SkillDefinition skill)
         {
             float radius = SkillAim.HitRadius(skill, _profile.CastRadius);
-            IReadOnlyList<IDamageable> candidates = findTargets
-                ? SphereAttackResolver.QueryCandidates(gameObject, aim, radius, _profile.TargetLayers, preferred)
-                : Array.Empty<IDamageable>();
-            var ctx = new SkillContext(gameObject, candidates, GetPower() * skill.PowerScale * AttackScale,
-                null, _animator)
+            var ctx = new SkillContext(gameObject, GetPower() * skill.PowerScale * AttackScale, _animator)
             {
                 Target = preferred,
                 TargetLayers = _profile.TargetLayers,
@@ -253,13 +248,13 @@ namespace MySecondWorld.Combat
                 Skill = skill,
             };
             ctx.SetEpicenter(aim, radius);
-            return ctx; // TimeOffset 0: 새 스킬은 타임라인 시간이 그대로 실제 시간이다
+            return ctx;
         }
 
         // [서버] 서버가 애니메이터 권한자일 때 애니 클립을 거는 컨텍스트
         private SkillContext BuildServerAnimationContext(Vector3 aim)
         {
-            var ctx = new SkillContext(gameObject, Array.Empty<IDamageable>(), 0f, null, _animator);
+            var ctx = new SkillContext(gameObject, 0f, _animator);
             ctx.SetEpicenter(aim, _profile.CastRadius);
             ctx.PlayAnimation = SetTriggerFresh;
             return ctx;

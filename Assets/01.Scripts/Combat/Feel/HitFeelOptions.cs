@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat.Feel
 {
-    // 타격 클립(EffectClip)마다 켜고 끄는 타격감 설정 (결정 D6, 2026-12-12 6단계).
+    // 판정 클립(JudgeClip)마다 켜고 끄는 타격감 설정 (결정 D6, 2026-12-12 6단계).
     // 세기의 기본값은 피격 단계가 정하고, 여기서는 배율로 키우거나(1 초과) 줄이거나(미만) 끈다(0).
     // 이 필드가 없던 옛 클립도 기본값(전부 켜짐, 배율 1)이 그대로 적용된다.
     [System.Serializable]

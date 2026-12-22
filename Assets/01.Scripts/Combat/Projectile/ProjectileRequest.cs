@@ -2,10 +2,8 @@ using UnityEngine;
 
 namespace MySecondWorld.Combat
 {
-    // 캐스터가 축1(ProjectileCastSO)에 넘기는 발사 정보 일체.
-    // 이 값들이 SO 필드가 아니라 여기 있는 이유가 4축 설계의 핵심 제약이다 —
-    // ProjectileCastSO 에셋 하나를 모든 몬스터와 플레이어가 공유하므로,
-    // SO가 화살·속도를 필드로 들면 캐스터끼리 서로 덮어쓴다.
+    // 투사체를 쏠 때 ProjectileLauncher에 넘기는 발사 정보 일체.
+    // 값을 SO 필드에 두지 않는 이유: 에셋 하나를 여러 캐스터가 같이 써서, 필드에 두면 서로 덮어쓴다.
     public struct ProjectileRequest
     {
         public GameObject Prefab;                   // 어떤 투사체를 쓸지 (풀을 나누는 키이기도 하다)
@@ -22,10 +20,6 @@ namespace MySecondWorld.Combat
         // 이 값이 없으면 화살이 안 보이는 남의 방 몬스터에 걸려 허공에서 사라진다.
         // 비워두면(null) 방 판정을 건너뛰고 기존과 동일하게 동작한다.
         public GameObject Owner;
-
-        // 0이면 스플래시 없음(단일 타겟 폴백). 0보다 크면 ProjectileSplashCastSO가
-        // 명중 지점을 중심으로 이 반경만큼 재-OverlapSphere 한다.
-        public float SplashRadius;
 
         // 유도(homing). Target이 null이거나 TurnRate가 0이면 유도 없이 직선 비행(게이지 0%와 동일).
         public Transform HomingTarget;

@@ -95,7 +95,7 @@ namespace MySecondWorld.Combat
 
             // 유도 — 게이지가 찬 만큼 매 프레임 대상 쪽으로 방향을 꺾는다. 아래 판정(TrySweep)과 달리 모드를 가리지 않는다:
             // 권위 화살의 궤적은 물론, 내 로컬 미리보기 화살도 같이 꺾어야 눈에 보이는 궤적이 실제 명중과 비슷해진다.
-            // 원격 피어가 보는 '남의 화살'만 / 직선으로 날다가 RpcConfirmHit로 명중 지점에 스냅되는 기존 오차 허용 방식을 그대로 쓴다.
+            // 원격 피어가 보는 '남의 화살'만 / 직선으로 날다가 서버의 명중 알림으로 그 지점에 스냅되는 기존 오차 허용 방식을 그대로 쓴다.
             if (_homingTarget != null && _homingTurnRateDegPerSec > 0f)
             {
                 Vector3 targetPos;

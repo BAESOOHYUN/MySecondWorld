@@ -43,15 +43,12 @@ namespace MySecondWorld.Combat.EditorTools
             new("aimRadius", "조준크기", "_aimRadius"),
             new("aimAngle", "부채꼴각도", "_aimAngle"),
             new("comboWindow", "콤보_다시누르는시간", "_comboWindow"),
-            new("comboInterval", "콤보_가장빠른간격", "_minStepInterval"),
         };
 
         private static readonly Column[] HitColumns =
         {
             new("start", "시작시간", "_startTime"),
             new("duration", "길이", "_duration"),
-            new("hitRadius", "옛효과_범위", "_hitRadius"),
-            new("hitForward", "옛효과_앞거리", "_hitForward"),
             new("hitLevel", "맞는반응", "_hitLevel"),
             new("poise", "버티는힘깎기", "_poiseDamage"),
             new("armor", "버티는반응", "_resistUpTo"),
@@ -230,7 +227,7 @@ namespace MySecondWorld.Combat.EditorTools
             {
                 case SerializedPropertyType.Float:
                     if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) break;
-                    if (number < 0f && column.Field is not ("_hitForward" or "_target._forward" or "_percent")) // 뒤쪽·내리기는 음수
+                    if (number < 0f && column.Field is not ("_target._forward" or "_percent")) // 뒤쪽·내리기는 음수
                     { error = $"음수는 안 됨 ({text})"; return false; }
                     // 내보낸 글자(소수 4자리)와 같으면 손대지 않은 것
                     if (Format(number) != Format(property.floatValue)) property.floatValue = number;
@@ -300,7 +297,7 @@ namespace MySecondWorld.Combat.EditorTools
             return element;
         }
 
-        // "타격(EffectClip)" — 한글은 읽기용, 괄호 안이 확인용
+        // "판정(JudgeClip)" — 한글은 읽기용, 괄호 안이 확인용
         private static string ClipLabel(SerializedProperty clip)
         {
             var type = clip.managedReferenceValue?.GetType();

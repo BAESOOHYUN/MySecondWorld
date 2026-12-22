@@ -11,7 +11,7 @@ namespace MySecondWorld.Combat.EditorTools
 {
     // 스킬 제작 툴 — [스킬 목록] | [부품 보관함] | [조합 중인 스킬]
     // 보관함의 부품 카드를 오른쪽 슬롯으로 드래그해서 스킬을 조합한다.
-    // 슬롯은 SkillDefinition의 private 필드 이름(_castTiming 등)으로 SerializedProperty를 찾으므로,
+    // 칸은 SkillDefinition·ComboDefinition의 private 필드 이름(_aimShape, _steps 등)으로 SerializedProperty를 찾으므로,
     // 필드 이름을 바꾸면 여기도 같이 고쳐야 한다.
     public class SkillEditorWindow : EditorWindow
     {
@@ -204,28 +204,14 @@ namespace MySecondWorld.Combat.EditorTools
 
         // ── 가운데: 부품 보관함 ──────────────────────────────────
 
-        // 콤보 = 스킬 카드 / 새 구조 스킬 = 대상·효과 카드 / 옛 부품을 쓰는 스킬 = 축1~3 부품
-        private enum PaletteMode { Judge, Old, Combo }
+        // 콤보 = 스킬 카드 / 스킬 = 조준·언제·누구에게·무엇을 카드
+        private enum PaletteMode { Judge, Combo }
 
         private static PaletteMode ModeOf(SlotSkill entry) => entry switch
         {
             ComboDefinition => PaletteMode.Combo,
-            SkillDefinition skill when UsesOldParts(skill) => PaletteMode.Old,
             _ => PaletteMode.Judge,
         };
-
-        // 옛 구조를 쓰는 스킬인가: 축1 발동 타이밍이 있거나, 타임라인(안쪽 목록 포함)에 옛 타격 클립이 있다.
-        // 본게임의 옛 스킬이 여기 해당한다 — 새 스킬에는 옛 칸·카드를 보이지 않는다
-        internal static bool UsesOldParts(SkillDefinition skill)
-        {
-            var timing = new SerializedObject(skill).FindProperty("_castTiming");
-            return timing.objectReferenceValue != null || HasOldClip(skill.Timeline);
-        }
-
-        private static bool HasOldClip(IEnumerable<SkillClip> clips) => clips.Any(clip =>
-            clip is EffectClip
-            || clip is ProjectileClip shot && HasOldClip(shot.OnHit)
-            || clip is LingerClip linger && HasOldClip(linger.Timeline));
 
         private void RefreshPalette(PaletteMode mode)
         {
@@ -243,9 +229,9 @@ namespace MySecondWorld.Combat.EditorTools
 
             _palette.Add(Title("재료 상자", 14));
 
-            // 탭: 부품(대상·효과 카드 또는 옛 축1~3) / VFX / SFX
+            // 탭: 부품(카드) / VFX / SFX
             var tabs = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
-            tabs.Add(MakeTab("옛 부품", PaletteTab.Parts));
+            tabs.Add(MakeTab("부품", PaletteTab.Parts));
             tabs.Add(MakeTab("이펙트", PaletteTab.Vfx));
             tabs.Add(MakeTab("소리", PaletteTab.Sfx));
             _palette.Add(tabs);
@@ -261,15 +247,7 @@ namespace MySecondWorld.Combat.EditorTools
                     _palette.Add(new AssetPaletteView(AssetPaletteView.Kind.Sfx));
                     break;
                 default:
-                    if (mode == PaletteMode.Old)
-                    {
-                        _palette.Add(Hint("예전 방식의 스킬입니다. 카드를 끌어다 오른쪽 빈칸에 놓으세요."));
-                        AddAimCards();
-                        AddPaletteSection<CastTimingSO>("언제 터지나", "카드를 끌어다 놓으세요", CastColor);
-                        AddPaletteSection<TargetSelectorSO>("누구를 맞히나", "카드를 끌어다 놓으세요", TargetColor);
-                        AddPaletteSection<SkillEffectSO>("맞으면 무슨 일이", "카드를 끌어다 놓으세요", EffectColor);
-                    }
-                    else AddJudgeCards();
+                    AddJudgeCards();
                     break;
             }
         }
@@ -354,29 +332,8 @@ namespace MySecondWorld.Combat.EditorTools
             return button;
         }
 
-        // 스킬 카드: 설명 줄 대신 길이를 보여 준다.
+        // 스킬 카드 (보관함과 콤보 순서 칸이 같이 쓴다). onRemove가 있으면 ✕ 버튼이 붙는다.
         private static VisualElement BuildSkillCard(SkillDefinition skill, Action onRemove = null)
-        {
-            var card = BuildCard(skill, ComboColor, onRemove);
-            if (card.childCount > 1 && card[1] is Label desc)
-                desc.text = $"전체 {skill.TotalDuration:0.##}초 · 쿨타임 {skill.Cooldown:0.##}초";
-            return card;
-        }
-
-        private void AddPaletteSection<T>(string title, string hint, Color accent) where T : ScriptableObject
-        {
-            var header = Title(title, 13);
-            header.style.color = accent;
-            header.style.marginTop = 12;
-            _palette.Add(header);
-            _palette.Add(Hint(hint));
-
-            foreach (var asset in FindAssets<T>())
-                _palette.Add(BuildCard(asset, accent, null));
-        }
-
-        // 보관함 카드와 슬롯 안 카드를 같은 모양으로 쓴다. onRemove가 있으면 ✕ 버튼이 붙는다.
-        internal static VisualElement BuildCard(ScriptableObject asset, Color accent, Action onRemove)
         {
             var card = new VisualElement();
             card.style.marginTop = 4;
@@ -385,31 +342,25 @@ namespace MySecondWorld.Combat.EditorTools
             card.style.paddingTop = 4;
             card.style.paddingBottom = 5;
             card.style.borderLeftWidth = 4;
-            card.style.borderLeftColor = accent;
+            card.style.borderLeftColor = ComboColor;
             card.style.backgroundColor = PanelColor;
             card.style.borderTopRightRadius = 4;
             card.style.borderBottomRightRadius = 4;
 
             var top = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
-            top.Add(new Label(asset.name) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
+            top.Add(new Label(skill.name) { style = { unityFontStyleAndWeight = FontStyle.Bold } });
             if (onRemove != null)
                 top.Add(new Button(onRemove) { text = "✕" });
             card.Add(top);
 
-            var desc = new Label(Describe(asset));
+            var desc = new Label($"전체 {skill.TotalDuration:0.##}초 · 쿨타임 {skill.Cooldown:0.##}초");
             desc.style.fontSize = 11;
             desc.style.opacity = 0.75f;
             desc.style.whiteSpace = WhiteSpace.Normal;
             card.Add(desc);
 
-            MakeDraggable(card, asset);
+            MakeDraggable(card, skill);
             return card;
-        }
-
-        private static string Describe(ScriptableObject asset)
-        {
-            var attr = (SkillPartAttribute)Attribute.GetCustomAttribute(asset.GetType(), typeof(SkillPartAttribute));
-            return attr != null ? attr.Description : "(설명이 아직 없습니다)";
         }
 
         // 클릭 = 해당 SO 선택, 끌기 = 드래그 시작.
@@ -451,7 +402,7 @@ namespace MySecondWorld.Combat.EditorTools
             _current = entry;
             _detail.Clear();
 
-            // 콤보 ↔ 새 구조 ↔ 옛 구조를 오갈 때만 보관함을 다시 그린다.
+            // 콤보 ↔ 스킬을 오갈 때만 보관함을 다시 그린다.
             var mode = ModeOf(entry);
             if (mode != _paletteMode || _palette.childCount == 0) RefreshPalette(mode);
 
@@ -476,10 +427,6 @@ namespace MySecondWorld.Combat.EditorTools
             // 수치·조준 (2026-12-11 2·3단계에 스킬에 추가된 칸 — 툴에서도 보이게)
             AddLabeledFields(so, ("_powerScale", "위력(몇 배)"));
             AddAimBox(so);
-
-            // 축1(발동 타이밍)은 옛 구조 스킬에만. 새 스킬은 '언제'가 타임라인의 시각이다
-            if (mode == PaletteMode.Old)
-                AddSingleSlot(so, "_castTiming", "언제 터지나", "카드를 끌어다 놓으세요", CastColor, typeof(CastTimingSO));
 
             var timeline = new SkillTimelineView(so, (SkillDefinition)entry, _selectedClip, SelectClip);
             var preview = new SkillPreviewView((SkillDefinition)entry);
@@ -522,7 +469,7 @@ namespace MySecondWorld.Combat.EditorTools
 
         private void ShowComboDetail(SerializedObject so, ComboDefinition combo)
         {
-            AddLabeledFields(so, ("_comboWindow", "다시 누를 수 있는 시간(초)"), ("_minStepInterval", "가장 빠른 간격(초)"));
+            AddLabeledFields(so, ("_comboWindow", "다시 누를 수 있는 시간(초)"));
 
             var previewNote = new HelpBox(
                 "연속 공격(콤보)은 미리보기가 없습니다. 왼쪽 목록에서 스킬을 하나씩 고르면 볼 수 있습니다.",
@@ -549,7 +496,7 @@ namespace MySecondWorld.Combat.EditorTools
             {
                 int index = i; // 클로저가 반복 변수가 아닌 이 값을 잡도록
                 var skill = steps.GetArrayElementAtIndex(i).objectReferenceValue as SkillDefinition;
-                if (skill != null) total += Mathf.Max(skill.TotalDuration, combo.MinStepInterval);
+                if (skill != null) total += skill.TotalDuration;
 
                 var row = new VisualElement();
                 row.style.marginTop = 4;
@@ -594,35 +541,6 @@ namespace MySecondWorld.Combat.EditorTools
             steps.MoveArrayElement(index, to);
             so.ApplyModifiedProperties();
             Redraw();
-        }
-
-        private void AddSingleSlot(SerializedObject so, string propertyName, string title, string hint, Color accent, Type accept)
-        {
-            var prop = so.FindProperty(propertyName);
-
-            var slot = BuildSlot(title, hint, accent, accept, out var content, dropped =>
-            {
-                so.Update();
-                prop.objectReferenceValue = dropped;
-                so.ApplyModifiedProperties();
-                Redraw();
-            });
-
-            if (prop.objectReferenceValue is ScriptableObject current)
-            {
-                content.Add(BuildCard(current, accent, () =>
-                {
-                    so.Update();
-                    prop.objectReferenceValue = null;
-                    so.ApplyModifiedProperties();
-                    Redraw();
-                }));
-            }
-            else
-            {
-                content.Add(EmptyHint());
-            }
-            _detail.Add(slot);
         }
 
         // 슬롯 틀 — 제목/힌트 + 드롭 영역. 맞는 타입만 받는다.

@@ -11,7 +11,6 @@ namespace MySecondWorld.Combat.Monster
         [SerializeField] private float[] _phaseHpThresholds = { 0.5f };
         [SerializeField] private float _aoeRadius = 3f;
         [SerializeField] private float _aoeCooldown = 4f;
-        [SerializeField] private SkillDefinition _aoeSkill;
         [SerializeField] private GameObject _aoeSlamVfxPrefab;
 
         [Header("페이즈가 바뀔 때 (무너졌다가 다시 뭉침)")]
@@ -45,7 +44,6 @@ namespace MySecondWorld.Combat.Monster
         public IReadOnlyList<float> PhaseHpThresholds => _phaseHpThresholds;
         public float AoERadius => _aoeRadius;
         public float AoECooldown => _aoeCooldown;
-        public SkillDefinition AoESkill => _aoeSkill;
         public GameObject AoeSlamVfxPrefab => _aoeSlamVfxPrefab;
         public float CollapseDuration => _collapseDuration;
         public float ReassembleDuration => _reassembleDuration;
