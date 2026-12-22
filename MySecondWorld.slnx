@@ -6,6 +6,7 @@
   <Project Path="Unity.Services.Core.Internal.csproj" />
   <Project Path="ZString.csproj" />
   <Project Path="Unity.ShaderGraph.Editor.csproj" />
+  <Project Path="AllIn1VfxDemoScriptAssemblies.csproj" />
   <Project Path="Unity.RenderPipelines.Core.Runtime.csproj" />
   <Project Path="Unity.ScriptableBuildPipeline.Editor.csproj" />
   <Project Path="Mirror.csproj" />
@@ -17,7 +18,7 @@
   <Project Path="UnityEngine.UI.csproj" />
   <Project Path="Unity.Addressables.Editor.csproj" />
   <Project Path="Unity.Collections.csproj" />
-  <Project Path="MySecondWorld.Combat.csproj" />
+  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Unity.Splines.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.Editor.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.2D.Runtime.csproj" />
@@ -37,9 +38,9 @@
   <Project Path="PPv2URPConverters.csproj" />
   <Project Path="Unity.XR.Interaction.Toolkit.Editor.csproj" />
   <Project Path="Unity.VisualStudio.Editor.csproj" />
-  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Unity.XR.CoreUtils.csproj" />
   <Project Path="UniTask.csproj" />
+  <Project Path="MySecondWorld.Combat.csproj" />
   <Project Path="Unity.Searcher.Editor.csproj" />
   <Project Path="Mirror.Editor.csproj" />
   <Project Path="Unity.ResourceManager.csproj" />
@@ -60,7 +61,6 @@
   <Project Path="Unity.Splines.Editor.csproj" />
   <Project Path="Unity.PerformanceTesting.csproj" />
   <Project Path="Unity.TextMeshPro.csproj" />
-  <Project Path="CFXRDemo.csproj" />
   <Project Path="UniTask.Linq.csproj" />
   <Project Path="Unity.TextMeshPro.Editor.csproj" />
   <Project Path="MySecondWorld.Inventory.csproj" />
@@ -103,6 +103,7 @@
   <Project Path="Unity.DedicatedServer.Editor.Bridge.csproj" />
   <Project Path="Unity.Services.Core.Scheduler.csproj" />
   <Project Path="Unity.AI.Navigation.csproj" />
+  <Project Path="MySecondWorld.Combat.Editor.csproj" />
   <Project Path="Unity.XR.Interaction.Toolkit.Analytics.Hooks.Editor.csproj" />
   <Project Path="Unity.Collections.CodeGen.csproj" />
   <Project Path="com.whisper.unity.csproj" />
@@ -126,9 +127,9 @@
   <Project Path="SimpleFileBrowser.Runtime.csproj" />
   <Project Path="NativeFilePicker.Editor.csproj" />
   <Project Path="Unity.Settings.Editor.csproj" />
+  <Project Path="AllIn1VfxAssmebly.csproj" />
   <Project Path="Unity.InputSystem.TestFramework.csproj" />
   <Project Path="Unity.ShaderGraph.Utilities.csproj" />
-  <Project Path="MySecondWorld.Combat.Editor.csproj" />
   <Project Path="R3.Unity.TextMeshPro.csproj" />
   <Project Path="ParrelSync.csproj" />
   <Project Path="Unity.Profiling.Core.csproj" />
@@ -162,17 +163,16 @@
   <Project Path="Unity.RenderPipelines.Universal.Shaders.csproj" />
   <Project Path="Unity.RenderPipelines.Core.Runtime.Shared.csproj" />
   <Project Path="Unity.InternalAPIEngineBridge.004.csproj" />
+  <Project Path="AllIn1VfxTexDemoAssembly.csproj" />
   <Project Path="NetworkImposter.csproj" />
   <Project Path="Unity.2D.Sprite.AIIntegration.Editor.csproj" />
   <Project Path="Unity.RenderPipelines.Core.Editor.Shared.csproj" />
   <Project Path="Unity.Services.Core.Networking.csproj" />
-  <Project Path="ToonyColorsPro.Demo.Editor.csproj" />
   <Project Path="MySecondWorld.Character.csproj" />
   <Project Path="com.IvanMurzak.Unity.MCP.Editor.Rql.Physics.csproj" />
   <Project Path="MySecondWorld.Camera.csproj" />
   <Project Path="Unity.ScriptableBuildPipeline.csproj" />
   <Project Path="Unity.PlasticSCM.Editor.Entities.csproj" />
-  <Project Path="KinoBloom.Runtime.csproj" />
   <Project Path="Mirror.Authenticators.csproj" />
   <Project Path="UniTask.Addressables.csproj" />
   <Project Path="Unity.Rendering.LightTransport.Editor.csproj" />
