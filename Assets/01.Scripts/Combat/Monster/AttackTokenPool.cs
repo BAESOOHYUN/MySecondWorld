@@ -14,14 +14,20 @@ namespace MySecondWorld.Combat.Monster
     public class AttackTokenPool : MonoBehaviour
     {
         private const int MaxTokens = 2;
+        private const float WaitingWindow = 0.5f; // 이 안에 거절된 몬스터가 있으면 '기다리는 몬스터가 있다'로 본다
         private readonly List<IAttackTokenHolder> _holders = new();
+        private float _lastRefusedAt = float.NegativeInfinity;
 
         // 토큰을 요청한다. 이미 갖고 있거나 빈자리가 있으면 true
         public bool TryAcquire(IAttackTokenHolder monster)
         {
             RemoveStale();
             if (_holders.Contains(monster)) return true;
-            if (_holders.Count >= MaxTokens) return false;
+            if (_holders.Count >= MaxTokens)
+            {
+                _lastRefusedAt = Time.time; // 기다리는 몬스터는 매 프레임 묻는다
+                return false;
+            }
 
             _holders.Add(monster);
             return true;
@@ -35,6 +41,13 @@ namespace MySecondWorld.Combat.Monster
 
             _holders.Insert(0, monster); // 맨 앞 = 밀려나지 않는 자리
             if (_holders.Count > MaxTokens) _holders.RemoveAt(_holders.Count - 1);
+        }
+
+        // 공격을 마친 몬스터의 토큰을 넘긴다. 기다리는 몬스터가 없으면 그대로 갖고 false
+        public bool TryPass(IAttackTokenHolder monster)
+        {
+            if (Time.time - _lastRefusedAt > WaitingWindow) return false;
+            return _holders.Remove(monster);
         }
 
         // 토큰을 돌려준다

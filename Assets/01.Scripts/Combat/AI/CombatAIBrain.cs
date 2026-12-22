@@ -93,6 +93,9 @@ namespace MySecondWorld.Combat.AI
         private float _nextAttackAt;
         private bool _wasBusy;
         private bool _waiting;          // 순번표를 못 받아 맴도는 중
+        private bool _attacked;         // 방금 시작한 행동이 표에서 고른 공격인가 (끝나면 순번표를 넘긴다)
+        private float _tokenRetryAt;    // 순번표를 넘긴 뒤 이 시각까지는 다시 받지 않는다
+        private const float TokenRetryDelay = 1f;
         private bool _backingOff;       // 대상이 너무 가까워 뒷걸음질하는 중
         private int _circleSign = 1;    // 맴도는 방향 (+1 = 오른쪽, -1 = 왼쪽)
         private float _circleFlipAt;    // 이 시각이 되면 맴도는 방향을 다시 고른다
@@ -186,6 +189,8 @@ namespace MySecondWorld.Combat.AI
             _waiting = false;
             _backingOff = false;
             _wasBusy = false;
+            _attacked = false;
+            _tokenRetryAt = 0f;
             _nextAttackAt = 0f;
             _nextThinkAt = 0f;
         }
@@ -357,6 +362,8 @@ namespace MySecondWorld.Combat.AI
             {
                 _wasBusy = false;
                 _nextAttackAt = Mathf.Max(_nextAttackAt, Time.time + _active.AttackGap);
+                if (_attacked) PassToken();
+                _attacked = false;
             }
 
             if (Paused && Current != State.Return) { Halt(); UpdateAnimation(); return; }
@@ -440,7 +447,10 @@ namespace MySecondWorld.Combat.AI
             Face(_target.position, 360f); // 휘두르는 순간엔 정확히 바라본다
             var entry = _active.Rows[row];
             if (_runner.ServerTryStart(entry.ActionIndex, _target.position, _target))
+            {
                 _readyAt[row] = Time.time + entry.Cooldown;
+                _attacked = true;
+            }
         }
 
         // [서버] 복귀: 제자리에 닿으면 대기
@@ -882,7 +892,15 @@ namespace MySecondWorld.Combat.AI
             (Current == State.Chase || Current == State.Combat);
 
         // [서버] 대상의 순번표에서 자리를 받는다
-        private bool TryAcquireToken() => TargetPool().TryAcquire(this);
+        private bool TryAcquireToken() => Time.time >= _tokenRetryAt && TargetPool().TryAcquire(this);
+
+        // [서버] 공격을 마쳤다: 기다리는 몬스터가 있으면 순번표를 넘기고 잠깐 빠진다 (보스는 자리를 유지)
+        private void PassToken()
+        {
+            if (!_active.UseAttackToken || _active.ReserveAttackSeat || _target == null) return;
+            if (_target.TryGetComponent(out AttackTokenPool pool) && pool.TryPass(this))
+                _tokenRetryAt = Time.time + TokenRetryDelay;
+        }
 
         // [서버] 대상의 순번표에서 자리 하나를 차지한다 (기다리지 않는 보스용)
         private void ReserveToken() => TargetPool().Reserve(this);
