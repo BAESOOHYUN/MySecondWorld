@@ -82,13 +82,16 @@ namespace MySecondWorld.Move
         private const float GroundedVelocity = -2f;
 
         private float _jumpStartTimer; // JumpStart 클립 길이만큼 OnFall 발화 지연
+        private bool _pendingJumpLand;
         private float _landingTimer;   // Land 클립 길이만큼 이동 차단
         private bool _isFalling;
         private bool _wasFalling;
         private float _airTime;
         private int _groundedFrames = 1;
 
-        private bool IsJustLanded => _groundedFrames >= 1 && _airTime >= 0.1f;
+        // 점프 후 Wall/턱처럼 높은 지면에 빠르게 올라가면 _airTime < 0.1초여도 Jump-Start에 들어가 있으므로
+        // 하강·정점 이후(_velocity.y <= 0) 착지 시 반드시 LandTrigger를 발행해 Jump-Start 고착을 막는다.
+        private bool IsJustLanded => _groundedFrames >= 1 && _velocity.y <= 0f && (_airTime >= 0.1f || _pendingJumpLand);
 
         // Cinemachine IInputAxisOwner (인터페이스 요구사항으로 public 사용)
         public InputAxis MoveX = InputAxis.DefaultMomentary;
@@ -138,6 +141,13 @@ namespace MySecondWorld.Move
                 IsGrounded = CheckGrounded();
                 if (IsGrounded && _velocity.y < 0)
                     _velocity.y = GroundedVelocity;
+                if (IsGrounded && _velocity.y <= 0f && (_airTime >= 0.1f || _pendingJumpLand))
+                {
+                    _landPublisher?.Publish(new PlayerLandedEvent());
+                    _airTime = 0f;
+                    _pendingJumpLand = false;
+                    _jumpStartTimer = 0f;
+                }
                 ApplyGravity(Gravity);
                 return;
             }
@@ -239,6 +249,7 @@ namespace MySecondWorld.Move
             {
                 _velocity.y = Mathf.Sqrt(_jumpHeight * _jumpSpeed * -Gravity);
                 _jumpStartTimer = JumpStartDuration;
+                _pendingJumpLand = true;
                 _jumpPublisher.Publish(new PlayerJumpedEvent());
             }
 
@@ -257,6 +268,8 @@ namespace MySecondWorld.Move
                 _landingTimer = LandDuration;
                 _landPublisher?.Publish(new PlayerLandedEvent());
                 _airTime = 0f;
+                _pendingJumpLand = false;
+                _jumpStartTimer = 0f;
             }
 
             if (_landingTimer > 0)
