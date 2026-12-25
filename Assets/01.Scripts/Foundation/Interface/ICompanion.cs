@@ -5,7 +5,6 @@ namespace MySecondWorld.Combat.Companion
     public interface ICompanion
     {
         bool IsAlive { get; }
-        bool IsPresent { get; }
         float CurrentHP { get; }
         
         event System.Action<bool> AliveChanged;

@@ -646,6 +646,7 @@ namespace MySecondWorld.Combat.AI
         public void ServerForgetTarget()
         {
             if (_sm == null) return;
+            var previous = Current;
             StopWaiting();
             StopBackOff();
             SetTarget(null);
@@ -657,6 +658,9 @@ namespace MySecondWorld.Combat.AI
             _nextThinkAt = 0f;
             if (_agent.enabled && _agent.isOnNavMesh) { _agent.ResetPath(); _agent.updateRotation = true; }
             BuildStateMachine();
+            // BuildStateMachine()은 OnTransitioned를 타지 않고 바로 Idle로 교체하므로,
+            // Chase/Combat 중 포탈·낙하·리스폰으로 리셋되면 CompanionHealth._isInCombat이 true에 고착된다.
+            if (previous != State.Idle) StateChanged?.Invoke(State.Idle);
         }
 
         // [서버] 지금 노릴 만한 적: 따라다니는 컴패니언은 주인 기준, 그 밖(몬스터·대기 중 컴패니언)은 내 주변

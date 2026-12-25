@@ -28,10 +28,6 @@ namespace MySecondWorld.Combat.Companion
             LocalLost = null;
         }
 
-        // 소환/소환해제 — 생사와 별개다. 죽은 채로 소환해제하면 다음에 다시 불러도 죽은 채로 나온다.
-        [SyncVar(hook = nameof(OnPresentChanged))]
-        private bool _isPresent = true;
-
         [SyncVar(hook = nameof(OnOwnerChanged))]
         private uint _ownerNetId;
 
@@ -47,16 +43,14 @@ namespace MySecondWorld.Combat.Companion
         // 쓰러져 있어서 부활시킬 수 있는 상태인가? (HP 0 순간 확정되니 사망 모션 중도 포함, 서버·클라 모두 읽힘)
         public bool IsDown => !IsAlive;
         public bool IsInCombat => _isInCombat;
-        public bool IsPresent => _isPresent;
-        // 이 화면에 보이는가: 클라는 소환 중인 내 컴패니언만
-        public bool IsVisibleHere => !isClient || (_isPresent && IsMine);
+        // 이 화면에 보이는가: 클라는 내 컴패니언만
+        public bool IsVisibleHere => !isClient || IsMine;
 
         // 내 컴패니언인가
         private bool IsMine => _ownerNetId != 0 && NetworkClient.localPlayer != null
             && _ownerNetId == NetworkClient.localPlayer.netId;
 
         public event Action<bool> CombatChanged;
-        public event Action<bool> PresenceChanged; // 소환/소환해제 상태가 바뀔 때마다 알림 (AI 쪽 NPCBrain 등이 구독)
 
         #endregion
 
@@ -74,7 +68,7 @@ namespace MySecondWorld.Combat.Companion
 
             // 첫 적용 — 늦게 접속한 클라는 SyncVar 훅이 안 불리므로 직접 한 번 맞춘다.
             // 주인 정보·외형 파츠는 이보다 늦게 올 수 있어 TryMarkLocal·HandleAppearanceApplied에서 다시 맞춘다.
-            ApplyPresenceVisual(_isPresent);
+            ApplyVisibility();
         }
 
         public override void OnStopClient()
@@ -164,18 +158,6 @@ namespace MySecondWorld.Combat.Companion
 
         private void OnCombatChanged(bool oldValue, bool newValue) => CombatChanged?.Invoke(newValue);
 
-        // 소환 상태가 바뀌면 표시·충돌을 맞추고, 서버에서는 구독자에게 알린다.
-        // 지금은 _isPresent를 false로 바꾸는 코드가 없어서 이 훅은 불리지 않는다.
-        // 해제는 오브젝트를 Destroy하고, HP·생사는 서버 세션이 기억했다가 재소환 때 되돌린다.
-        private void OnPresentChanged(bool oldValue, bool newValue)
-        {
-            ApplyPresenceVisual(newValue); // 서버/클라 상관없이 즉시 반영
-
-            if (!isServer) return;
-
-            PresenceChanged?.Invoke(newValue && IsAlive);
-        }
-
         private void OnOwnerChanged(uint oldValue, uint newValue) => TryMarkLocal();
 
         #endregion
@@ -244,7 +226,7 @@ namespace MySecondWorld.Combat.Companion
         // _ownerNetId는 Spawn 뒤에 서버가 넣어서 클라에 늦게 올 수 있다 → 알게 되는 시점마다 다시 맞춘다
         private void TryMarkLocal()
         {
-            ApplyPresenceVisual(_isPresent);
+            ApplyVisibility();
 
             if (Local == this || !IsMine) return;
 
@@ -252,29 +234,26 @@ namespace MySecondWorld.Combat.Companion
             LocalReady?.Invoke(this);
         }
 
-        // 렌더러·콜라이더·타겟 가능 여부를 지금 상태에 맞춘다
-        // 부르는 곳: OnStartClient, OnPresentChanged, TryMarkLocal, HandleAppearanceApplied
-        private void ApplyPresenceVisual(bool present)
+        // 렌더러·콜라이더 표시 상태를 지금 소유 여부에 맞춘다
+        // 부르는 곳: OnStartClient, TryMarkLocal, HandleAppearanceApplied
+        private void ApplyVisibility()
         {
-            // 클라: 소환됐고 내 것일 때만 보인다 / 서버: present를 그대로 따른다
-            bool visibleHere = isClient ? present && IsMine : present;
+            // 클라: 내 컴패니언만 보인다 / 서버: 항상 활성
+            bool visibleHere = !isClient || IsMine;
 
             foreach (var childRenderer in GetComponentsInChildren<Renderer>(true))
                 childRenderer.enabled = visibleHere;
 
-            // 서버: 소환 중이면 충돌 판정에 필요 / 클라: 내 것만 몸 충돌·클릭에 필요
+            // 서버: 충돌 판정에 필요 / 클라: 내 것만 몸 충돌·클릭에 필요
             foreach (var childCollider in GetComponentsInChildren<Collider>(true))
-                childCollider.enabled = isServer ? present : visibleHere;
-
-            // 타겟 가능 여부는 같은 오브젝트의 Health가 들고 있다 (서버·클라 모두)
-            if (TryGetComponent(out Health health)) health.SetTargetable(present);
+                childCollider.enabled = isServer || visibleHere;
         }
 
         // 외형 파츠는 비동기로 늦게 붙고, 새 렌더러는 켜진 채로 생긴다
         // → 다 붙은 뒤 표시 상태와 죽은 자세를 다시 맞춘다
         private void HandleAppearanceApplied()
         {
-            ApplyPresenceVisual(_isPresent);
+            ApplyVisibility();
             if (!IsAlive) Visual.ShowDeadPoseLocal();
         }
 

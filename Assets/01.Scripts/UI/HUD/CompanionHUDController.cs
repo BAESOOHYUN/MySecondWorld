@@ -30,6 +30,7 @@ namespace MySecondWorld.UI
         [SerializeField] private TMP_Text _reviveCountText;
 
         private CompanionHealth _companion; // 이벤트를 구독해 둔 컴패니언
+        private PlayerHealth _player;       // 사망/부활 버튼 갱신용 내 플레이어
         private Inventory _inventory;            // 이벤트를 구독해 둔 내 가방
 
         private RenderTexture _portraitRT;
@@ -101,12 +102,13 @@ namespace MySecondWorld.UI
 
             if (companion == null)
                 WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
-            else if (companion.IsPresent)
+            else
                 WithLocalPlayer(c => c.RequestDismiss());
         }
 
         private void WithLocalPlayer(System.Action<NetworkCompanionCommands> action)
         {
+            if (PlayerHealth.IsLocalDown) return;
             var localPlayer = NetworkClient.localPlayer;
             if (localPlayer == null)
             {
@@ -195,6 +197,10 @@ namespace MySecondWorld.UI
         private void BindInventory(PlayerHealth player)
         {
             UnbindInventory();  // 두 번 구독하지 않게 먼저 푼다
+            _player = player;
+            PlayerHealth.LocalDeathStarted += RefreshButtons;
+            _player.LocalDied += RefreshButtons;
+            _player.LocalRespawned += RefreshButtons;
             if (player.TryGetComponent(out _inventory))
                 _inventory.OnChanged += HandleInventoryChanged;
             RefreshButtons();
@@ -202,6 +208,13 @@ namespace MySecondWorld.UI
 
         private void UnbindInventory()
         {
+            PlayerHealth.LocalDeathStarted -= RefreshButtons;
+            if (_player != null)
+            {
+                _player.LocalDied -= RefreshButtons;
+                _player.LocalRespawned -= RefreshButtons;
+                _player = null;
+            }
             if (_inventory != null)
                 _inventory.OnChanged -= HandleInventoryChanged;
             _inventory = null;
@@ -227,7 +240,7 @@ namespace MySecondWorld.UI
             int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
             if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
             if (_potionButton != null)
-                _potionButton.interactable = _companion != null && _companion.IsAlive
+                _potionButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && _companion.IsAlive
                                             && _companion.CurrentHP > 0f && _companion.CurrentHP < ((IHealthView)_companion).MaxHP
                                             && potions > 0;
         }
@@ -238,7 +251,7 @@ namespace MySecondWorld.UI
             int revives = LocalItemCounter.Count(item => item.HasEffect<ReviveEffectSO>());
             if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
             if (_reviveButton != null)
-                _reviveButton.interactable = _companion != null && !_companion.IsAlive
+                _reviveButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && !_companion.IsAlive
                                             && revives > 0;
         }
 
