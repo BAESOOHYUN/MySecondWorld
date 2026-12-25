@@ -7,14 +7,20 @@ using TMPro;
 using Mirror;
 using UnityEngine.EventSystems;
 using MySecondWorld.UI;
+using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.Network.Chat
 {
     public class ChatUI : MonoBehaviour
     {
+        private const int DeathOverlayChatSortingOrder = 91; // DeathCanvas(90) 위, ConfirmCanvas(99)·ScreenFade(100) 아래
+
         public event Action<string> OnSubmitListener;
 
         private UnityEngine.Events.UnityAction<string> _onSelectHandler;
+        private Canvas _canvas;
+        private int _defaultSortingOrder;
+        private PlayerHealth _boundPlayer;
 
         [SerializeField] private GameObject _scrollView;  // ScrollView
         [SerializeField] private Transform _messageContainer;  // ScrollView > Viewport > Content
@@ -24,6 +30,9 @@ namespace MySecondWorld.Network.Chat
 
         private void Start()
         {
+            _canvas = GetComponent<Canvas>();
+            if (_canvas != null) _defaultSortingOrder = _canvas.sortingOrder;
+
             _messageInput.interactable = false;
             _scrollView.SetActive(false);
             _exitButton.onClick.AddListener(CloseChatScrollView);
@@ -37,11 +46,17 @@ namespace MySecondWorld.Network.Chat
             // UI보다 ChatPlayer가 먼저 스폰됐을 경우 대비
             if (ChatPlayer.Local != null)
                 OnLocalPlayerReady();
+
+            if (PlayerHealth.Local != null) BindPlayerHealth(PlayerHealth.Local);
+            PlayerHealth.LocalReady += BindPlayerHealth;
         }
 
         private void OnDestroy()
         {
             EscapeStack.Remove(CloseChat);
+            UnbindPlayerHealth();
+            PlayerHealth.LocalReady -= BindPlayerHealth;
+            RestoreSortingOrder();
 
             ChatPlayer.LocalReady -= OnLocalPlayerReady;
             ChatPlayer.LocalStopped -= OnLocalPlayerStopped;
@@ -66,9 +81,37 @@ namespace MySecondWorld.Network.Chat
 
         public void OnLocalPlayerStopped()
         {
+            RestoreSortingOrder();
             if (_messageInput == null) return;
             _messageInput.interactable = false;
             _messageInput.onSubmit.RemoveListener(OnSubmit);
+        }
+
+        private void BindPlayerHealth(PlayerHealth player)
+        {
+            UnbindPlayerHealth();
+            _boundPlayer = player;
+            _boundPlayer.LocalDied += RaiseAboveDeathCanvas;
+            _boundPlayer.LocalRespawned += RestoreSortingOrder;
+            if (_boundPlayer.IsDown) RaiseAboveDeathCanvas();
+        }
+
+        private void UnbindPlayerHealth()
+        {
+            if (_boundPlayer == null) return;
+            _boundPlayer.LocalDied -= RaiseAboveDeathCanvas;
+            _boundPlayer.LocalRespawned -= RestoreSortingOrder;
+            _boundPlayer = null;
+        }
+
+        private void RaiseAboveDeathCanvas()
+        {
+            if (_canvas != null) _canvas.sortingOrder = DeathOverlayChatSortingOrder;
+        }
+
+        private void RestoreSortingOrder()
+        {
+            if (_canvas != null) _canvas.sortingOrder = _defaultSortingOrder;
         }
 
         private void OnSubmit(string msg)

@@ -66,13 +66,15 @@ namespace MySecondWorld.Network
 
         #region 아이템 버리기
 
+        private bool IsOwnerDown() => TryGetComponent(out IRevivable me) && me.IsDown;
+
         public void DiscardItem(int slotIndex) => CmdDiscardItem(slotIndex);
 
         // 아이템 삭제 + 바닥에 스폰. slotIndex는 버릴 인벤토리 칸 번호.
         [Command]
         private void CmdDiscardItem(int slotIndex)
         {
-            if (_inventory == null) return;
+            if (_inventory == null || IsOwnerDown()) return;
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
             var stack = _inventory.Get(slotIndex);
             if (stack?.Source == null) return; // 빈 슬롯 방어
@@ -218,7 +220,7 @@ namespace MySecondWorld.Network
         [Command]
         private void CmdUseItem(int slotIndex)
         {
-            if (_inventory == null || _useInventory == null) return;
+            if (_inventory == null || _useInventory == null || IsOwnerDown()) return;
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return; // 조작된 인덱스 방어
             var stack = _inventory.Get(slotIndex);
             if (stack?.Source is not ConsumableItem consumable) return;
@@ -230,6 +232,7 @@ namespace MySecondWorld.Network
         [Command]
         private void CmdUseHealItem()
         {
+            if (IsOwnerDown()) return;
             TryUseHealItemOn(gameObject); // 풀피·사망이면 소모 안 됨
         }
 

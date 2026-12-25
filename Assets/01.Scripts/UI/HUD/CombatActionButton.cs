@@ -89,6 +89,7 @@ namespace MySecondWorld.UI
         // 손가락이 닿았다
         public void OnPointerDown(PointerEventData eventData)
         {
+            if (PlayerHealth.IsLocalDown) return;
             var input = PlayerCombatInput.Local;
             if (input == null) return;
             _pressed = true;

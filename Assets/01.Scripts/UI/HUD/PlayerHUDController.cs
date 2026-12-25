@@ -142,6 +142,7 @@ namespace MySecondWorld.UI
 
         private void OnPotionClicked()
         {
+            if (PlayerHealth.IsLocalDown) return;
             if (_player != null && _player.TryGetComponent(out NetworkInventoryActions actions))
                 actions.UseHealItem();
         }

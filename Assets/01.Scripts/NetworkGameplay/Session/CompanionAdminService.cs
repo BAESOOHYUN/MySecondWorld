@@ -1,6 +1,7 @@
 using UnityEngine;
 using Mirror;
 using MySecondWorld.Combat.Companion;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network
 {
@@ -30,9 +31,15 @@ namespace MySecondWorld.Network
             return null;
         }
 
+        // 사망한 플레이어는 컴패니언 소환·해제·포션·부활·팔로우를 조작할 수 없다
+        private static bool IsPlayerDown(NetworkConnectionToClient conn)
+            => conn?.identity == null
+               || (conn.identity.TryGetComponent(out IRevivable player) && player.IsDown);
+
         // TODO : 테스트용 — Recruit() 실제 인게임 진입점(퀘스트/이벤트)이 생기면 이 메서드는 삭제
         public void Recruit(NetworkConnectionToClient conn, string companionId)
         {
+            if (IsPlayerDown(conn)) return;
             var prefab = GetPrefab(companionId);
             if (prefab == null)
             {
@@ -54,6 +61,7 @@ namespace MySecondWorld.Network
         // 부활: 가방의 부활 아이템을 내 컴패니언에게 쓴다
         public void Revive(NetworkConnectionToClient conn)
         {
+            if (IsPlayerDown(conn)) return;
             if (!TryGetCompanion(conn, out var companion)) return;
             if (conn.identity.TryGetComponent(out NetworkInventoryActions inventoryActions))
                 inventoryActions.TryUseReviveItemOn(companion); // 살아 있으면 소모 안 됨
@@ -74,18 +82,14 @@ namespace MySecondWorld.Network
         // 다시 부르면 RecruitCompanion이 새로 만들고, 적어 둔 HP·생사를 되살린다.
         public void Dismiss(NetworkConnectionToClient conn)
         {
+            if (IsPlayerDown(conn)) return;
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
 
-            // 사망 기록(companionAlive = false)은 HP 0 순간 CompanionHealth.OnServerDied의 SetAlive(false)
-            // → ServerSessionService가 구독한 AliveChanged로 이미 적힌다 (2026-12-10 사망 확정 시점 통일 뒤).
-            // 아래 HP 0 검사는 그 기록이 빠졌을 때를 대비한 안전장치다.
-            // (통일 전에는 쓰러지는 모션이 끝나야 기록돼서, 모션 도중 해제하면 재소환 때 풀피로 부활했다)
+            // 사망 기록(companionAlive = false)은 HP 0 순간 AliveChanged로 적힌다. 아래 검사는 누락 대비 안전장치.
             if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
             {
                 session.companionHP = serverState.CurrentHP;
-                Debug.Log($"[해제] 기록한 HP={session.companionHP}");
-                // 안전장치: HP 0이면 죽은 것으로 기록 (위 설명 참고)
                 if (serverState.CurrentHP <= 0f) 
                     session.companionAlive = false;
             }
@@ -96,6 +100,7 @@ namespace MySecondWorld.Network
 
         public void ToggleFollow(NetworkConnectionToClient conn)
         {
+            if (IsPlayerDown(conn)) return;
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;
             if (session.companionIdentity == null) return;
             if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
@@ -105,6 +110,7 @@ namespace MySecondWorld.Network
         // 컴패니언 포션: 서버가 이 접속의 컴패니언을 찾아, 플레이어 가방의 포션을 쓴다
         public void UsePotion(NetworkConnectionToClient conn)
         {
+            if (IsPlayerDown(conn)) return;
             if (!_sessionService.Sessions.TryGetValue(conn.connectionId, out var session)) return;  // 세션이 없는 접속
             if (session.companionIdentity == null) return;                                          //소환 안 함
            

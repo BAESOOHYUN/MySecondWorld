@@ -7,6 +7,7 @@ using Cleverous.VaultSystem;
 using MySecondWorld.Inventory;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Customization;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network
 {
@@ -207,6 +208,11 @@ namespace MySecondWorld.Network
         [Command]
         public void CmdEquipMainHand(int weaponDbKey, int inventorySlotIndex)
         {
+            if (TryGetComponent(out IRevivable me) && me.IsDown)
+            {
+                TargetResyncMainHand(connectionToClient, _mainHandDbKey, _mainHandInventorySlotIndex);
+                return;
+            }
             // ① 장착을 시도하고, 성공(true)이면 여기서 끝
             if (ServerTryEquipMainHand(weaponDbKey, inventorySlotIndex)) return;
             // ② 여기까지 내려왔다 = 거부(false) → 클라 보정

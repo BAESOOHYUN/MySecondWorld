@@ -305,6 +305,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdRequestEscape()
         {
+            if (IsDown) return;
             ServerRespawnRequested?.Invoke(connectionToClient, true);
             Physics.SyncTransforms();
             if (_playerCollider != null) _playerCollider.enabled = true;
@@ -316,6 +317,7 @@ namespace MySecondWorld.Combat.Player
         [Command]
         public void CmdTeleportToNpc()
         {
+            if (IsDown) return;
             ServerTeleportToNpcRequested?.Invoke(connectionToClient);
         }
 

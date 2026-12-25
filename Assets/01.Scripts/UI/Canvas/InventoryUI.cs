@@ -10,6 +10,7 @@ using MySecondWorld.Customization;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Inventory;
 using MySecondWorld.Pool;
+using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.UI
 {
@@ -168,12 +169,15 @@ namespace MySecondWorld.UI
             // (Toggle이라 UI close로 시작시 첫번째 open 입력이 안먹히는 경우를 방지)
             if (!_openRequested)
                 gameObject.SetActive(false);
+
+            PlayerHealth.LocalDeathStarted += HandleLocalDeathStarted;
         }
 
         // 매 프레임: 창이 열려 있을 때 ESC를 누르면 닫는다
         // 오브젝트가 파괴될 때: 걸어 둔 모든 구독(인벤토리·무기·외형·성별 필터·페이퍼돌)을 해제해 누수를 막는다
         private void OnDestroy()
         {
+            PlayerHealth.LocalDeathStarted -= HandleLocalDeathStarted;
             _slotPool?.Dispose();
 
             if (_inventoryProvider != null)
@@ -213,8 +217,14 @@ namespace MySecondWorld.UI
         // 입은 칸 기록을 채운 뒤 목록을 그린다.
         // 캐릭터가 도착하기 전(인벤토리가 없을 때)에는 열지 않는다.
         // 중복 호출돼도 이중 구독이 되지 않게 먼저 해제하고 다시 건다.
+        private void HandleLocalDeathStarted()
+        {
+            if (gameObject.activeSelf) Close();
+        }
+
         public void Open()
         {
+            if (PlayerHealth.IsLocalDown) return;
             if (_inventoryProvider?.Inventory == null) return;   // 캐릭터 도착 전에는 열지 않는다
 
             _openRequested = true;          // Start()가 아직 안 돌았어도 "열려고 한 것"을 기억

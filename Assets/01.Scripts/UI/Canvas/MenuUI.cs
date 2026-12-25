@@ -28,7 +28,11 @@ public class MenuUI : MonoBehaviour
         if (_npcTeleportButton != null)
             _npcTeleportButton.onClick.AddListener(OnNpcTeleportClicked);
         if (_customizerButton != null)
-            _customizerButton.onClick.AddListener(() => _characterCustomizeUI.Open());
+            _customizerButton.onClick.AddListener(() =>
+            {
+                if (PlayerHealth.IsLocalDown) return;
+                _characterCustomizeUI.Open();
+            });
         if (_inventoryButton != null)
             _inventoryButton.onClick.AddListener(ToggleInventory); // I 단축키도 이 버튼을 누른다 (2026-12-19)
 
@@ -52,6 +56,7 @@ public class MenuUI : MonoBehaviour
     // 인벤토리가 열려 있으면 닫고, 닫혀 있으면 연다
     private void ToggleInventory()
     {
+        if (PlayerHealth.IsLocalDown) return;
         if (_inventoryUI.gameObject.activeSelf) _inventoryUI.Close();
         else _inventoryUI.Open();
     }
@@ -69,11 +74,13 @@ public class MenuUI : MonoBehaviour
 
     private void OnEscapeClicked()
     {
+        if (PlayerHealth.IsLocalDown) return;
         PlayerHealth.Local?.CmdRequestEscape();
     }
 
     private void OnNpcTeleportClicked()
     {
+        if (PlayerHealth.IsLocalDown) return;
         PlayerHealth.Local?.CmdTeleportToNpc();
     }
 

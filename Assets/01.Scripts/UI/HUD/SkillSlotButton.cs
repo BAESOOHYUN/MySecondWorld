@@ -4,6 +4,7 @@ using MySecondWorld.Combat.Player;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace MySecondWorld.UI
@@ -49,7 +50,11 @@ namespace MySecondWorld.UI
             _input = input;
             _slotIndex = slotIndex;
             gameObject.SetActive(true);
-            if (_keyLabel != null) _keyLabel.text = (slotIndex + 1).ToString();
+            if (_keyLabel != null)
+            {
+                _keyLabel.text = (slotIndex + 1).ToString();
+                _keyLabel.gameObject.SetActive(Keyboard.current != null);
+            }
             _cooldownTotal = 0f;
             _lastRemaining = 0f;
             input.ActionsChanged += HandleActionsChanged;
@@ -109,12 +114,14 @@ namespace MySecondWorld.UI
         // 칸을 누르면 그 스킬을 타겟에게 바로 쓴다 (모으기 스킬은 누르고 떼는 쪽에서 처리)
         private void OnClick()
         {
+            if (PlayerHealth.IsLocalDown) return;
             if (_input != null && !_holding) _input.CastSlot(_slotIndex);
         }
 
         // 모으기 스킬 칸을 누르기 시작했다
         public void OnPointerDown(PointerEventData eventData)
         {
+            if (PlayerHealth.IsLocalDown) { _holding = false; return; }
             _holding = _input != null && _input.IsHoldSlot(_slotIndex);
             if (_holding) _input.PressSlot(_slotIndex);
         }

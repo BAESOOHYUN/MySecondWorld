@@ -1,4 +1,5 @@
 using TMPro;
+using MySecondWorld.Combat.Player;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -29,6 +30,8 @@ namespace MySecondWorld.UI
         [Tooltip("키를 뗄 때 실행한다 (채팅칸 열기: 누르는 순간 열면 그 글자가 칸에 찍힐 수 있다)")]
         [SerializeField] private bool _fireOnRelease;
         [SerializeField] private float _pressedScale = 0.88f;
+        [Tooltip("사망 상태에서도 허용할 단축키인가 (채팅·시스템 메뉴 등)")]
+        [SerializeField] private bool _allowWhileDead;
 
         private InputAction _action;
         private Button _button;
@@ -81,7 +84,7 @@ namespace MySecondWorld.UI
         // 누른 모양 + (설정했으면) 버튼 누르기·추가 일
         private void OnKeyDown(InputAction.CallbackContext _)
         {
-            if (OnUIChecker.IsGameplayBlockedByUI) return;
+            if (OnUIChecker.IsGameplayBlockedByUI || (!_allowWhileDead && PlayerHealth.IsLocalDown)) return;
             SetPressed(true);
             if (!_fireOnRelease) Fire();
         }
@@ -102,7 +105,11 @@ namespace MySecondWorld.UI
         }
 
         // 손가락·마우스가 닿았다 / 뗐다 / 밖으로 나갔다
-        public void OnPointerDown(PointerEventData eventData) => SetPressed(true);
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (!_allowWhileDead && PlayerHealth.IsLocalDown) return;
+            SetPressed(true);
+        }
         public void OnPointerUp(PointerEventData eventData) => SetPressed(false);
         public void OnPointerExit(PointerEventData eventData) => SetPressed(false);
 
