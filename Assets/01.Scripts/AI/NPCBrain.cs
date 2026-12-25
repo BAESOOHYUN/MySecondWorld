@@ -21,6 +21,8 @@ namespace MySecondWorld.AI
     /// </summary>
     public class NPCBrain : MonoBehaviour
     {
+        public const string EditorMuteTtsPrefKey = "MySecondWorld.AI.MuteTtsInEditor";
+
         #region 인스펙터 필드
         [Header("References")]
         [SerializeField] private NPCSystemPromptSO _systemPrompt;
@@ -140,8 +142,6 @@ namespace MySecondWorld.AI
             enabled = false;
 #else
             Debug.Log($"[NPCBrain] {name}: UNITY_SERVER 없음 — 정상 활성화 상태");
-            if (TryGetComponent(out MySecondWorld.Combat.Companion.CompanionHealth companionState))
-                companionState.PresenceChanged += active => enabled = active;
 #endif
         }
 
@@ -392,7 +392,7 @@ namespace MySecondWorld.AI
                         string pendingSentence = token[lastSentEnd..pendingDotEnd];
                         if (pendingSentence.Any(char.IsLetterOrDigit))
                         {
-                            _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, pendingSentence));
+                            PublishTtsSentence(sessionKey, pendingSentence);
                             lastSentEnd = pendingDotEnd;
                         }
                         pendingDotEnd = -1;
@@ -416,7 +416,7 @@ namespace MySecondWorld.AI
                     string sentence = token[lastSentEnd..];
                     if (sentence.Any(char.IsLetterOrDigit))
                     {
-                        _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, sentence));
+                        PublishTtsSentence(sessionKey, sentence);
                         lastSentEnd = token.Length;
                     }
                 }
@@ -446,7 +446,7 @@ namespace MySecondWorld.AI
                 string sentence = lastToken[lastSentEnd..];
                 if (sentence.Any(char.IsLetterOrDigit))
                 {
-                    _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, lastToken[lastSentEnd..]));
+                    PublishTtsSentence(sessionKey, lastToken[lastSentEnd..]);
                 }
             }
 
@@ -590,6 +590,15 @@ namespace MySecondWorld.AI
                 }
             }
             catch (OperationCanceledException) { }
+        }
+
+        private void PublishTtsSentence(string sessionKey, string sentence)
+        {
+#if UNITY_EDITOR
+            if (UnityEditor.EditorPrefs.GetBool(EditorMuteTtsPrefKey, false))
+                return;
+#endif
+            _ttsPub.Publish(new NPCTTSSentenceEvent(sessionKey, sentence));
         }
 
         private void ResetMemory()

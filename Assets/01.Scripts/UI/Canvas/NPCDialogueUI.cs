@@ -282,8 +282,11 @@ namespace MySecondWorld.UI
             {
                 _recommendBuyButton.onClick.AddListener(() =>
                 {
-                    if (_recommendItem != null) 
-                        _shopUI?.RequestPurchase(_recommendItem, _recommendShopNetId);
+                    if (_recommendItem == null) return;
+                    var item = _recommendItem;
+                    var shopNetId = _recommendShopNetId;
+                    HideRecommend();
+                    _shopUI?.RequestPurchase(item, shopNetId);
                 });
                 _recommendCloseButton.onClick.AddListener(HideRecommend);
             }

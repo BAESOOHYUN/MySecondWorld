@@ -693,6 +693,11 @@ namespace MySecondWorld.EditorTools
                 // 아이템명 (카드 내부 위치: x: 106, y: 62)
                 var recommendNameTmp = GetOrCreateTMP(cardRect, "NameText", "아이템 이름", 19, fontBold);
                 recommendNameTmp.color = Color.white;
+                recommendNameTmp.enableAutoSizing = true;
+                recommendNameTmp.fontSizeMin = 11f;
+                recommendNameTmp.fontSizeMax = 19f;
+                recommendNameTmp.textWrappingMode = TextWrappingModes.NoWrap;
+                recommendNameTmp.overflowMode = TextOverflowModes.Ellipsis;
                 var nameRectRecommend = recommendNameTmp.rectTransform;
                 nameRectRecommend.anchorMin = new Vector2(0f, 0f);
                 nameRectRecommend.anchorMax = new Vector2(1f, 0f);
