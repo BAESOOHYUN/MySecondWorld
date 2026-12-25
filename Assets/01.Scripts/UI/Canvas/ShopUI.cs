@@ -17,16 +17,14 @@ namespace MySecondWorld.UI
     // 판매는 상점 모드로 열린 인벤토리 UI가 RequestSell을 불러 같은 확인 팝업을 쓴다.
     public class ShopUI : MonoBehaviour, IShopUI
     {
+        #region 인스펙터 설정
+
         [Header("패널")]
         [SerializeField] private Canvas _canvas;
 
         [Header("카탈로그")]
         [SerializeField] private Transform _slotContent; // GridLayoutGroup 부착
         [SerializeField] private ShopSlotButton _slotButtonPrefab;
-
-        [Header("물물교환 대가")]
-        [Tooltip("구매·판매에 공통으로 쓰이는 대가(통화) 아이템. 구매하면 1개를 내고, 판매하면 1개를 받는다")]
-        [SerializeField] private RootItem _costItem;
 
         [Header("버튼")]
         [SerializeField] private Button _closeButton;
@@ -37,14 +35,9 @@ namespace MySecondWorld.UI
         [SerializeField] private Toggle _shopTabFemaleToggle;
         [SerializeField] private Toggle _shopTabMaleToggle;
 
-        #region 필드
-        // ── DI ──
-        private LocalPlayerInventoryProvider _inventoryProvider;
-        private InventoryUI _inventoryUI;
-        private CharacterAppearanceService _appearanceService;
-        private CharacterGenderFilterService _genderFilterService;
-        private IUIManager _uiManager;
-        private ConfirmPanelUI _confirmPanel; // 독립 캔버스(높은 소트오더)로 UIManager가 지연 생성
+        #endregion
+
+        #region 상태
 
         // ── 카탈로그·슬롯 ──
         private readonly List<ShopSlotButton> _spawnedSlots = new();
@@ -57,17 +50,30 @@ namespace MySecondWorld.UI
         private int _pendingSaleSlotIndex = -1;
         private uint _shopNetId;   // 지금 열려 있는 상점 NPC의 netId (거래 요청 때 서버에 보낸다)
 
-
-        // ── 열림 상태·이벤트 ──
+        // ── 열림 상태·구독 ──
         private int _openedFrame = -1; // Open()과 같은 프레임에 들어온 잔여 클릭(백드롭 등)으로 즉시 닫히는 것 방지
         private readonly Subject<Unit> _onCloseSubject = new();
         private IDisposable _genderFilterSubscription; // 인벤토리 쪽에서 필터가 바뀌어도 상점 토글이 따라 바뀌게
 
-        public Observable<Unit> OnClose => _onCloseSubject;
-        public bool IsOpen => _canvas != null && _canvas.enabled;
+        private int CurrentGold => _inventoryProvider?.InventoryActions?.Gold ?? 0;
+
         #endregion
 
-        #region 생명주기
+        #region 공개 프로퍼티 · 이벤트
+
+        public Observable<Unit> OnClose => _onCloseSubject;
+        public bool IsOpen => _canvas != null && _canvas.enabled;
+
+        #endregion
+
+        #region DI
+
+        private LocalPlayerInventoryProvider _inventoryProvider;
+        private InventoryUI _inventoryUI;
+        private CharacterAppearanceService _appearanceService;
+        private CharacterGenderFilterService _genderFilterService;
+        private IUIManager _uiManager;
+        private ConfirmPanelUI _confirmPanel; // 독립 캔버스(높은 소트오더)로 UIManager가 지연 생성
 
         [Inject]
         public void Construct(
@@ -83,6 +89,10 @@ namespace MySecondWorld.UI
             _genderFilterService = genderFilterService;
             _uiManager = uiManager;
         }
+
+        #endregion
+
+        #region 생명주기
 
         private void Start()
         {
@@ -115,7 +125,6 @@ namespace MySecondWorld.UI
 
             _canvas.enabled = false;
         }
-
 
         private void OnDestroy()
         {
@@ -221,42 +230,21 @@ namespace MySecondWorld.UI
 
         #region 구매·판매
 
-        // 내 가방의 코인 개수
-        private int CountCoins()
-        {
-            var inv = _inventoryProvider.Inventory;
-            if (inv == null || _costItem == null) return 0;
-
-            int count = 0;
-            for (int i = 0; i < inv.MaxSlots; i++)
-            {
-                var stack = inv.Get(i);
-                if (stack?.Source != null && stack.Source.GetDbKey() == _costItem.GetDbKey())
-                    count += stack.StackSize;
-            }
-            return count;
-        }
-
         // 상점 카탈로그 항목 클릭 → 구매 확인 팝업 표시
         public void RequestPurchase(RootItem item, uint shopNetId)
         {
-            if (item == null) return;
-
-            // "구매 불가" 팝업
             var inv = _inventoryProvider.Inventory;
-            // 인벤토리가 가득 찼을 경우 && 그 아이템을 이미 갖고 있지 않을 때= 합쳐질 스택이 없을때
-            if (inv != null && inv.GetEmptySlotCount() == 0 && !inv.Contains(item, 1))
+            int freeCapacity = inv != null ? CountFreeCapacity(inv, item) : item.MaxStackSize;
+            if (freeCapacity < 1)
             {
                 _confirmPanel?.Show("구매 불가", "가방이 가득 차서 구매할 수 없습니다.\n가방을 비운 뒤 다시 시도하세요.", "확인", null);
-                return;   // 확인 팝업도 요청도 보내지 않는다
+                return;
             }
 
-            // 아이템 이름은 Title, 대가 이름은 _costItem.Title (없으면 "코인")
-            string costName = _costItem != null ? _costItem.Title : "코인";
-            int max = Mathf.Min(item.MaxStackSize, CountCoins());
+            int max = Mathf.Min(item.MaxStackSize, CurrentGold, freeCapacity);
             if (max < 1)
             {
-                _confirmPanel?.Show("구매 불가", $"{costName}이(가) 부족합니다.", "확인", null);
+                _confirmPanel?.Show("구매 불가", "골드가 부족합니다.", "확인", null);
                 return;
             }
 
@@ -266,7 +254,7 @@ namespace MySecondWorld.UI
             _confirmPanel?.ShowWithQuantity("구매 확인",
                                 quantity => $"<color=#FFE066>{item.Title}</color> 구매\n" +
                                             $"<size=13>{item.Description}</size>\n" +
-                                            $"<size=13><color=#AAAAAA>비용: {costName} {quantity}개 소모</color></size>",
+                                            $"<size=13><color=#AAAAAA>비용: {quantity:N0} 골드 소모</color></size>",
                                             "구매", max, ConfirmTrade);
         }
 
@@ -274,38 +262,55 @@ namespace MySecondWorld.UI
         public void RequestSell(RootItem item, int inventorySlotIndex)
         {
             if (item == null) return;
-            if (item == _costItem) { ShowUnsellable(item); return; }   // 돈은 못 판다
             _pendingPurchase = null;
             _pendingSale = item;
             _pendingSaleSlotIndex = inventorySlotIndex;   // 서버에 보낼 판매 칸 번호 기억
 
-            string currencyName = _costItem != null ? _costItem.Title : "코인";
-            string message = $"<color=#FFE066>{item.Title}</color> 판매\n<size=13><color=#AAAAAA>보상: {currencyName} 1개 획득</color></size>";
+            string message = $"<color=#FFE066>{item.Title}</color> 판매\n<size=13><color=#AAAAAA>보상: 1 골드 획득</color></size>";
 
             _confirmPanel?.Show("판매 확인", message, "판매", () => ConfirmTrade(1));
         }
 
-        // 판매할 수 없는 아이템(코인·소모품 등)을 상점 모드에서 눌렀을 때: 같은 확인 팝업에 안내만 띄운다
+        // 판매할 수 없는 아이템(소모품 등)을 상점 모드에서 눌렀을 때: 같은 확인 팝업에 안내만 띄운다
         public void ShowUnsellable(RootItem item)
             => _confirmPanel?.Show("판매 불가", $"<color=#FFE066>{item.Title}</color>은(는) 판매할 수 없습니다.", "확인", null);
 
         // 확인 팝업의 확정 버튼 — 대기 중인 구매 또는 판매를 서버에 요청한다
         private void ConfirmTrade(int quantity)
         {
-            if (_pendingPurchase != null && _costItem != null)
+            if (_pendingPurchase != null)
             {
-                // 구매: 대가 아이템을 내고 장비를 받는다
-                _inventoryProvider.Actions?.BuyItem(_pendingPurchase.GetDbKey(), quantity, _pendingPurchaseShopNetId);
+                // 구매: 골드를 내고 아이템을 받는다
+                _inventoryProvider.InventoryActions?.BuyItem(_pendingPurchase.GetDbKey(), quantity, _pendingPurchaseShopNetId);
                 _pendingPurchase = null;
             }
-            else if (_pendingSale != null && _costItem != null)
+            else if (_pendingSale != null)
             {
-                // 판매: 장비를 내고 대가 아이템을 받는다
+                // 판매: 아이템을 내고 골드를 받는다
                 // 판매할 칸 번호를 서버에 보내고, 서버가 그 칸을 검증해서 뺀다. 장착 칸이 비면 ServerValidateMainHand가 해제
-                _inventoryProvider.Actions?.SellItem(_pendingSaleSlotIndex, _shopNetId);
+                _inventoryProvider.InventoryActions?.SellItem(_pendingSaleSlotIndex, _shopNetId);
                 _pendingSale = null;
                 _pendingSaleSlotIndex = -1;   // 다 쓴 값은 초기화
             }
+        }
+
+        // 이 아이템이 가방에 최대 몇 개까지 더 들어갈 수 있는지 계산 (기존 덜 찬 스택 여유분 + 빈 칸)
+        private static int CountFreeCapacity(Cleverous.VaultInventory.Inventory inv, RootItem item)
+        {
+            int capacity = 0;
+            int dbKey = item.GetDbKey();
+            for (int i = 0; i < inv.MaxSlots; i++)
+            {
+                var stack = inv.Get(i);
+                if (stack?.Source == null)
+                    capacity += item.MaxStackSize;
+                else if (stack.Source.GetDbKey() == dbKey && stack.StackSize < item.MaxStackSize)
+                    capacity += item.MaxStackSize - stack.StackSize;
+
+                if (capacity >= item.MaxStackSize)
+                    return item.MaxStackSize; // 1회 구매 상한 이상이면 더 셀 필요 없음
+            }
+            return capacity;
         }
 
         #endregion

@@ -170,7 +170,7 @@ namespace MySecondWorld.Network
         {
             base.OnStartLocalPlayer();
 
-            _localInventoryProvider.SetLocal(_inventory);
+            _localInventoryProvider.SetInventory(_inventory);
             SetupInitialAppearanceAsync().Forget();
         }
 

@@ -21,20 +21,35 @@ namespace MySecondWorld.Network
     [RequireComponent(typeof(Inventory))]
     public class NetworkInventoryActions : NetworkBehaviour, IInventoryActionsProvider
     {
-        #region 필드
-
-        [SerializeField] private GameObject _floorItemPrefab; // 버리기 시 바닥에 스폰할 순수 프리팹 (스크립트는 FloorItemFactory가 스폰 시점에 부착)
-
-        [Header("상점 거래")]
-        [Tooltip("구매·판매의 대가(통화) 아이템. ShopUI의 Cost Item과 같은 에셋을 연결한다")]
-        [SerializeField] private RootItem _currencyItem;
+        #region 상수
 
         // 상점 NPC 근접 구역(ProximityZone) 반경 3 + 플레이어 콜라이더 반경·위치 지연 여유.
         // 구역을 키우면 이 값도 같이 키워야 한다 (프리팹의 ProximityZone 반경과 연동되지 않음)
         private const float MaxShopDistance = 5.0f;
+
+        // TODO: 아이템별 가격 도입 시 item.Value로 교체
+        private const int UnitBuyPrice = 1;
+        private const int UnitSellPrice = 1;
+
+        #endregion
+
+        #region 필드
+
+        [SerializeField] private GameObject _floorItemPrefab; // 버리기 시 바닥에 스폰할 순수 프리팹 (스크립트는 FloorItemFactory가 스폰 시점에 부착)
+
+        [SyncVar(hook = nameof(HandleGoldChanged))]
+        private int _gold;
+
         private LocalPlayerInventoryProvider _localInventoryProvider;
         private Inventory _inventory;
         private IUseInventory _useInventory;
+
+        #endregion
+
+        #region 공개 프로퍼티 · 이벤트
+
+        public int Gold => _gold;
+        public event System.Action<int> OnGoldChanged;
 
         #endregion
 
@@ -59,14 +74,12 @@ namespace MySecondWorld.Network
         public override void OnStartLocalPlayer()
         {
             base.OnStartLocalPlayer();
-            _localInventoryProvider.SetActions(this); // 로컬 플레이어일 때만 UI가 쓸 수 있게 "빈 상자"에 자기 자신을 채운다
+            _localInventoryProvider.SetInventoryActions(this); // 로컬 플레이어일 때만 UI가 쓸 수 있게 "빈 상자"에 자기 자신을 채운다
         }
 
         #endregion
 
         #region 아이템 버리기
-
-        private bool IsOwnerDown() => TryGetComponent(out IRevivable me) && me.IsDown;
 
         public void DiscardItem(int slotIndex) => CmdDiscardItem(slotIndex);
 
@@ -113,6 +126,8 @@ namespace MySecondWorld.Network
             NetworkServer.Spawn(floorItem.gameObject);
         }
 
+        private bool IsOwnerDown() => TryGetComponent(out IRevivable me) && me.IsDown;
+
         #endregion
 
         #region 상점 거래
@@ -120,7 +135,9 @@ namespace MySecondWorld.Network
         public void BuyItem(int itemDbKey, int quantity, uint shopNetId) => CmdBuyItem(itemDbKey, quantity, shopNetId);
         public void SellItem(int slotIndex, uint shopNetId) => CmdSellItem(slotIndex, shopNetId);
 
-        // 구매: 코인 quantity개를 내고 아이템 quantity개를 받는다
+        // 구매: 아이템을 최대 quantity개까지 넣고, 실제로 들어간 개수(added)만큼만 골드를 차감한다
+        // 실제로 가방에 들어간 개수(added = quantity - leftover)만큼만 골드를 차감하면 위 칸부터 99, 99까지 채워지고 남는 수량은 자동으로 미결제(반품) 처리
+        // 예) [97, 96] (빈 칸 0)에서 10개 구매 → DoAdd(10)이 위부터 [99, 99]로 채우고 leftover = 5 반환 → added = 5 → 5골드만 차감되고 나머지 5개는 반품!
         [Command]
         private void CmdBuyItem(int itemDbKey, int quantity, uint shopNetId)
         {
@@ -128,31 +145,32 @@ namespace MySecondWorld.Network
             if (Vault.Get(itemDbKey) is not RootItem item) return;
             if (!SellsItem(vendor, item)) { Debug.LogWarning("[Trade] 거부: 이 상점이 안 파는 물건"); return; }
             if (quantity < 1 || quantity > item.MaxStackSize) return;   // 한 번에 한 묶음까지
-            if (CountOf(_currencyItem) < quantity) return;              // 코인 부족
 
-            // 다 안 들어가면 들어간 만큼 되돌리고 거부
-            int leftover = _inventory.DoAdd(new RootItemStack(item, quantity));
-            if (leftover > 0)
-            {
-                if (leftover < quantity) _inventory.DoTake(item, quantity - leftover);
-                return;
-            }
+            // 지금 골드로 최대 몇 개까지 살 수 있는지 검사 (1개도 못 사면 거부)
+            int maxAffordable = _gold / UnitBuyPrice;
+            if (maxAffordable < 1) return;
+            int buyCount = Mathf.Min(quantity, maxAffordable);
 
-            _inventory.DoTake(_currencyItem, quantity);
-            CompactInventory();   // 코인 칸이 비었으면 메운다
+            int leftover = _inventory.DoAdd(new RootItemStack(item, buyCount));
+            if (leftover < 0) return;                                   // 인벤토리 미초기화(-1) 방어
+
+            int added = buyCount - leftover;
+            if (added <= 0) return;                                     // 들어갈 자리가 0칸 (가방 가득)
+
+            ServerTrySpendGold(UnitBuyPrice * added);                   // 실제 들어간 개수만큼만 차감
         }
 
-        // 판매: 지정한 칸의 아이템 1개를 내고 코인 1개를 받는다
+        // 판매: 지정한 칸의 아이템 1개를 내고 판매가(UnitSellPrice)만큼 골드를 받는다
         [Command]
         private void CmdSellItem(int slotIndex, uint shopNetId)
         {
             if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
             if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return;
             var item = _inventory.Get(slotIndex)?.Source;
-            if (item == null || item == _currencyItem) return;   // 빈 칸과 코인은 못 판다
+            if (item == null) return;
 
-            if (_inventory.DoAdd(new RootItemStack(_currencyItem, 1)) > 0) return; // 코인 넣을 자리 없음
             _inventory.DoTake(slotIndex, 1);
+            ServerAddGold(UnitSellPrice);
 
             // 판 칸이 장착한 칸이면 해제. 반드시 CompactInventory보다 먼저
             // CompactInventory을 먼저 하면 다음 복사본이 빈 칸을 가려 해제가 안 된다
@@ -169,8 +187,6 @@ namespace MySecondWorld.Network
         private bool TryGetShop(uint shopNetId, out IShopVendor vendor)
         {
             vendor = null;
-            if (_currencyItem == null)
-            { Debug.LogError("[Trade] _currencyItem 미연결 — 모든 거래 거부"); return false; }
             if (!ShopVendor.TryFind(shopNetId, out vendor, out var shop))
             { Debug.LogWarning($"[Trade] 거부: 상점이 아님 netId={shopNetId}"); return false; }
             if ((shop.position - transform.position).sqrMagnitude > MaxShopDistance * MaxShopDistance)
@@ -194,19 +210,6 @@ namespace MySecondWorld.Network
                 if (e.GetDbKey() == item.GetDbKey()) return true; // 빌드에서 SO가 복제돼도 같은 아이템으로 본다
             }
             return false;
-        }
-
-        // 가방 전체에서 이 아이템의 개수를 센다
-        [Server]
-        private int CountOf(RootItem item)
-        {
-            int count = 0;
-            for (int i = 0; i < _inventory.MaxSlots; i++)
-            {
-                var stack = _inventory.Get(i);
-                if (stack?.Source == item) count += stack.StackSize;
-            }
-            return count;
         }
 
         #endregion
@@ -324,6 +327,34 @@ namespace MySecondWorld.Network
             if (TryGetComponent(out NetworkCharacterAppearance appearance))
                 appearance.ServerRemapEquippedPartSlots(oldToNew);
         }
+
+        #endregion
+
+        #region 골드
+
+        // 세이브 복원 시 서버가 저장된 값으로 덮어쓴다
+        [Server]
+        public void ServerSetGold(int amount) => _gold = Mathf.Max(0, amount);
+
+        // 시작 골드·판매·퀘스트 보상 지급. long으로 덧셈 오버플로 방어
+        [Server]
+        public void ServerAddGold(int delta)
+        {
+            if (delta <= 0) return;
+            long sum = (long)_gold + delta;
+            _gold = sum > int.MaxValue ? int.MaxValue : (int)sum;
+        }
+
+        // 구매 시 차감. 부족하면 false
+        [Server]
+        public bool ServerTrySpendGold(int amount)
+        {
+            if (amount <= 0 || _gold < amount) return false;
+            _gold -= amount;
+            return true;
+        }
+
+        private void HandleGoldChanged(int _, int newGold) => OnGoldChanged?.Invoke(newGold);
 
         #endregion
     }

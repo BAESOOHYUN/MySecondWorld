@@ -51,7 +51,6 @@ namespace MySecondWorld.UI
         #endregion
 
         #region 인스펙터 설정
-
         [Header("슬롯")]
         [SerializeField] private Transform _slotContent; // GridLayoutGroup 부착
         [SerializeField] private InventorySlotButton _slotButtonPrefab;
@@ -75,6 +74,9 @@ namespace MySecondWorld.UI
         [SerializeField] private Button _closeButton;
         [SerializeField] private Button _backdropButton; // 허공(배경) 클릭 시 닫기
 
+        [Header("재화 표시")]
+        [SerializeField] private TMPro.TMP_Text _goldText;
+
         #endregion
 
         #region 상태
@@ -91,6 +93,7 @@ namespace MySecondWorld.UI
         // Open() 시점에 구독한 인스턴스를 기억 — Close() 때 다른 인스턴스로 바뀌어도 정확히 해당 구독만 해제
         private Inventory _subscribedInventory;
         private IWeaponEquipActionsProvider _subscribedWeaponActions;
+        private IInventoryActionsProvider _subscribedInventoryActions;
         private IDisposable _genderFilterSubscription;
 
         #endregion
@@ -189,6 +192,9 @@ namespace MySecondWorld.UI
             if (_subscribedWeaponActions != null)
                 _subscribedWeaponActions.OnMainHandEquipChanged -= OnMainHandEquipChanged;
 
+            if (_subscribedInventoryActions != null)
+                _subscribedInventoryActions.OnGoldChanged -= RefreshGold;
+
             if (_appearanceService != null)
                 _appearanceService.OnAppearanceChanged -= OnAppearanceChanged;
 
@@ -257,6 +263,12 @@ namespace MySecondWorld.UI
             if (_subscribedWeaponActions != null)
                 _subscribedWeaponActions.OnMainHandEquipChanged += OnMainHandEquipChanged;
 
+            if (_subscribedInventoryActions != null)
+                _subscribedInventoryActions.OnGoldChanged -= RefreshGold;
+            _subscribedInventoryActions = _inventoryProvider.InventoryActions;
+            if (_subscribedInventoryActions != null)
+                _subscribedInventoryActions.OnGoldChanged += RefreshGold;
+
             if (_appearanceService != null)
             {
                 _appearanceService.OnAppearanceChanged -= OnAppearanceChanged;
@@ -289,6 +301,10 @@ namespace MySecondWorld.UI
             if (_subscribedWeaponActions != null)
                 _subscribedWeaponActions.OnMainHandEquipChanged -= OnMainHandEquipChanged;
             _subscribedWeaponActions = null;
+
+            if (_subscribedInventoryActions != null)
+                _subscribedInventoryActions.OnGoldChanged -= RefreshGold;
+            _subscribedInventoryActions = null;
 
             if (_appearanceService != null)
                 _appearanceService.OnAppearanceChanged -= OnAppearanceChanged;
@@ -363,6 +379,7 @@ namespace MySecondWorld.UI
         // 버리기·장착 동작을 정해 연결한다.
         private void Refresh()
         {
+            RefreshGold(_subscribedInventoryActions?.Gold ?? 0);
             ReleaseAllSlots();
             _slotPool ??= new GameObjectPool(
                 () => Instantiate(_slotButtonPrefab, _slotContent).gameObject, defaultCapacity: 30, maxSize: 100);
@@ -436,7 +453,7 @@ namespace MySecondWorld.UI
                    isEquipped,
                    onDiscard: () =>
                    {
-                       if (isShopMode) // ← 상점 모드. 코인 빼고 전부 판매
+                       if (isShopMode) // ← 상점 모드: 클릭한 아이템 판매
                        {
                            _activeShop.RequestSell(stack.Source, capturedIndex);
                            return;
@@ -451,7 +468,7 @@ namespace MySecondWorld.UI
                        }
 
                        // UI에서 "버리기" 버튼 클릭 시 그 슬롯의 아이템을 '전량 제거'.
-                       _inventoryProvider.Actions?.DiscardItem(capturedIndex);
+                       _inventoryProvider.InventoryActions?.DiscardItem(capturedIndex);
                    },
                    onAction: ResolveEquipAction(stack.Source, capturedIndex),
                    isShopMode: isShopMode);
@@ -461,6 +478,12 @@ namespace MySecondWorld.UI
 
                 _spawnedSlots.Add(slot);
             }
+        }
+
+        private void RefreshGold(int gold)
+        {
+            if (_goldText != null)
+                _goldText.text = $"{gold:N0} G";
         }
 
         #endregion
@@ -524,7 +547,7 @@ namespace MySecondWorld.UI
                 };
 
             // 3. 소모품이면 "사용"
-            return () => _inventoryProvider.Actions?.UseItem(inventorySlotIndex);
+            return () => _inventoryProvider.InventoryActions?.UseItem(inventorySlotIndex);
         }
 
         // 페이퍼돌의 착용 슬롯을 눌러 벗기라고 요청하면: 무기면 무기를,

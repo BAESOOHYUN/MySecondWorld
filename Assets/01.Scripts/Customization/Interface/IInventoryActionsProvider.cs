@@ -5,6 +5,9 @@ namespace MySecondWorld.Customization
     // (Network.Gameplay가 이미 Customization을 참조하므로 반대 방향을 추가하면 순환 참조가 생김).
     public interface IInventoryActionsProvider
     {
+        int Gold { get; }
+        event System.Action<int> OnGoldChanged;
+
         // slotIndex: 사용할 인벤토리 칸 번호
         void UseItem(int slotIndex);
      

@@ -12,6 +12,7 @@ using MySecondWorld.Customization;
 using MySecondWorld.Combat.Companion;
 using MySecondWorld.Network.Companion;
 using MySecondWorld.Foundation;
+using MySecondWorld.Inventory;
 
 namespace MySecondWorld.Network
 {
@@ -45,7 +46,6 @@ namespace MySecondWorld.Network
         private readonly Dictionary<int, float> _lastNpcSummaryTime = new();   // 위 _lastNpcAppendTime의 Append와 따로 센다(같은 프레임에 연달아 오기 때문)
 
         // ── 시작 골드 ──
-        private readonly RootItem _startingGoldItem;
         private readonly int _startingGoldAmount;
 
         // ── 테스트 킷 아이템 (인게임 획득 경로가 생기면 삭제) ──
@@ -67,7 +67,6 @@ namespace MySecondWorld.Network
            GameNetworkManager manager,
            DungeonRoomRegistry roomRegistry,
            SaveManager saveManager,
-           RootItem startingGoldItem,
            int startingGoldAmount,
            RootItem testSwordItem,
            RootItem testRingItem,
@@ -84,7 +83,6 @@ namespace MySecondWorld.Network
             _roomRegistry = roomRegistry;
             _saveManager = saveManager ?? new SaveManager();
             _avatarPartKeyTable = avatarPartKeyTable;
-            _startingGoldItem = startingGoldItem;
             _startingGoldAmount = startingGoldAmount;
             _testSwordItem = testSwordItem;
             _testRingItem = testRingItem;
@@ -625,6 +623,7 @@ namespace MySecondWorld.Network
                         companionAlive = session.companionAlive,
                         companionPresent = session.companionPresent,
                         inventorySlots = BuildInventorySave(conn) ?? prev?.inventorySlots,
+                        gold = BuildGoldSave(conn) ?? prev?.gold ?? 0,
                         // 외형 기록 유무: 지금 서버 메모리에 있거나(hasCurrent), 디스크의 이전 세이브에 있었으면(hadSaved) true
                         hasAppearance = hasCurrent || hadSaved,
                         // 외형 값: 지금 서버 메모리 값이 있으면(hasCurrent)? 그걸 저장(currentApp) : 없으면 이전 세이브(디스크, prev?.appearance) 저장 ?? 이전 디스크 세이브도 없으면 빈 값(default)
@@ -721,38 +720,53 @@ namespace MySecondWorld.Network
         private int[] BuildUnlockedSave(NetworkConnectionToClient conn)
             => conn.GetPlayerComponent<NetworkCharacterAppearance>()?.ServerGetUnlockedKeys();
 
+        private int? BuildGoldSave(NetworkConnectionToClient conn)
+            => conn.GetPlayerComponent<NetworkInventoryActions>()?.Gold;
+
         #endregion
 
         #region 복원
 
-        // 세이브를 읽어 인벤토리를 채움
+        // 세이브를 읽어 인벤토리와 골드를 채움
         private void RestoreInventory(NetworkConnectionToClient conn, PlayerSession session)
         {
-            // ① 인벤토리를 얻는다 (저장 때와 같은 방식)
-
-            var inventory = conn.GetPlayerComponent<Inventory>();
-            if (inventory == null) return;
-
-            // ② 세이브를 읽는다. 없거나, 인벤토리 필드가 비어 있으면(옛 세이브) 아무것도 안 한다
             var loaded = _saveManager.Load(session.playerId);
-            if (loaded == null || loaded.Value.inventorySlots == null) return;
+            if (loaded == null) return;
 
-            // ③ 슬롯을 한 칸씩 돌며 아이템을 다시 넣는다
-            foreach (var slot in loaded.Value.inventorySlots)
+            int migratedGold = 0;
+
+            // ① 인벤토리를 얻는다 (저장 때와 같은 방식)
+            var inventory = conn.GetPlayerComponent<Inventory>();
+
+            // ② 인벤토리 기록이 있으면 슬롯을 한 칸씩 돌며 아이템을 다시 넣는다
+            if (inventory != null && loaded.Value.inventorySlots != null)
             {
-                if (slot.dbKey == -1 || slot.count <= 0) continue;        // 빈 슬롯
-                if (Vault.Get(slot.dbKey) is not RootItem item) continue; // 아이템 데이터가 없어졌으면 건너뜀
-                inventory.DoAdd(new RootItemStack(item, slot.count));
+                foreach (var slot in loaded.Value.inventorySlots)
+                {
+                    if (slot.dbKey == -1 || slot.count <= 0) continue;        // 빈 슬롯
+                    if (Vault.Get(slot.dbKey) is not RootItem item) continue; // 아이템 데이터가 없어졌으면 건너뜀
+
+                    // 옛 세이브에 가방 칸으로 들어 있던 재화(동전)는 가방에 넣지 않고 골드 숫자로 이관
+                    if (IsCurrency(item))
+                    {
+                        migratedGold += slot.count;
+                        continue;
+                    }
+
+                    inventory.DoAdd(new RootItemStack(item, slot.count));
+                }
+
+                var equip = conn.GetPlayerComponent<NetworkWeaponEquip>();
+                if (equip != null)
+                {
+                    // 저장했던 칸에 그 무기가 그대로 있으면 그 칸에, 아니면(옛 세이브 등) 같은 무기가 든 첫 칸에 장착한다.
+                    int slot = ToRestoredSlotIndex(loaded.Value.inventorySlots, loaded.Value.mainHandInventorySlotIndex);
+                    if (!equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, slot))
+                        equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, -1); // 세이브에는 칸 -1(없음/모름)이면 처음 발견한 칸에 장착
+                }
             }
 
-            var equip = conn.GetPlayerComponent<NetworkWeaponEquip>();
-            if (equip != null)
-            {
-                // 저장했던 칸에 그 무기가 그대로 있으면 그 칸에, 아니면(옛 세이브 등) 같은 무기가 든 첫 칸에 장착한다.
-                int slot = ToRestoredSlotIndex(loaded.Value.inventorySlots, loaded.Value.mainHandInventorySlotIndex);
-                if (!equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, slot))
-                    equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, -1); // 세이브에는 칸 -1(없음/모름)이면 처음 발견한 칸에 장착
-            }
+            conn.GetPlayerComponent<NetworkInventoryActions>()?.ServerSetGold(loaded.Value.gold + migratedGold);
         }
 
         // 세이브를 읽어 파츠별 장착 칸 번호를 서버에 되살리고, 그 클라이언트에게도 알려 준다
@@ -794,6 +808,9 @@ namespace MySecondWorld.Network
             health.RestoreHP(loaded.Value.playerHP);
         }
 
+        // 옛 세이브의 재화(동전) 아이템 판별 — RestoreInventory와 ToRestoredSlotIndex가 같은 기준으로 건너뛴다
+        private static bool IsCurrency(RootItem item) => (item.Tags & ItemCategory.Currency) != 0;
+
         // 저장할 때의 칸 번호를 복원 후의 칸 번호로 바꾼다.(-1은 그대로 -1)
         // 복원은 빈 칸을 건너뛰고 앞에서부터 채우므로, 새 번호 = 저장 칸 앞에 있던 "실제로 채워진 칸"의 개수.
         //
@@ -810,7 +827,9 @@ namespace MySecondWorld.Network
             {
                 var s = savedSlots[i];
                 if (s.dbKey == -1 || s.count <= 0) continue; // 빈 칸. RestoreInventory가 건너뛰는 칸과 같은 조건
-                if (Vault.Get(s.dbKey) is not RootItem) continue; // 저장된 아이템 정의가 지금은 없어진 경우
+                if (Vault.Get(s.dbKey) is not RootItem item) continue; // 저장된 아이템 정의가 지금은 없어진 경우
+                if (IsCurrency(item)) continue;                        // RestoreInventory가 골드로 이관하며 건너뛴 칸
+
                 restored++;
             }
             return restored;
@@ -824,21 +843,16 @@ namespace MySecondWorld.Network
         // "신규 플레이어인가" 판단은 호출부 책임 — 디버그 경로는 그 조건을 일부러 건너뛴다.
         public void GrantStartingGold(NetworkConnectionToClient conn)
         {
-            if (_startingGoldItem == null)
-            {
-                Debug.LogWarning("[Session] GameNetworkManager의 Starting Gold Item이 비어 있어 지급을 건너뜀");
-                return;
-            }
             if (conn.identity == null) return;
 
-            var inventory = conn.GetPlayerComponent<Inventory>();
-            if (inventory == null)
+            var actions = conn.GetPlayerComponent<NetworkInventoryActions>();
+            if (actions == null)
             {
-                Debug.LogWarning($"[Session] conn={conn.connectionId}의 플레이어에 Inventory가 없음");
+                Debug.LogWarning($"[Session] conn={conn.connectionId}의 플레이어에 NetworkInventoryActions가 없음");
                 return;
             }
 
-            inventory.DoAdd(new Cleverous.VaultInventory.RootItemStack(_startingGoldItem, _startingGoldAmount));
+            actions.ServerAddGold(_startingGoldAmount);
             Debug.Log($"[Session] conn={conn.connectionId}에게 골드 {_startingGoldAmount} 지급");
         }
 

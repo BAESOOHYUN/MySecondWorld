@@ -56,7 +56,6 @@ namespace MySecondWorld.Network
         public float autoSaveInterval = 60f;             // 주기 저장 간격(초) — 서버가 갑자기 죽어도 이 시간만큼만 잃는다
         
         [Header("신규 플레이어 시작 지급")]
-        [SerializeField] private RootItem _startingGoldItem;
         [SerializeField] private int _startingGoldAmount = 100;
         [SerializeField] private RootItem _testSwordItem;
         [SerializeField] private RootItem _testRingItem;
@@ -213,7 +212,7 @@ namespace MySecondWorld.Network
             _roomRegistry.OnRoomClosed += HandleRoomClosed;
 
             _sessionService = new ServerSessionService(
-                this, _roomRegistry, _saveManager, _startingGoldItem, _startingGoldAmount,
+                this, _roomRegistry, _saveManager, _startingGoldAmount,
                 _testSwordItem, _testRingItem, _testBowItem,
                 _testQuiverItem, _testBraceletItem, _testNecklaceItem, _testAxeItem, _testPolearmItem,
                 _avatarPartKeyTable);

@@ -19,6 +19,9 @@ namespace MySecondWorld.Save
         // 인벤토리: null이면 인벤토리를 저장한 적 없는 옛 세이브
         public InventorySlotSave[] inventorySlots;
 
+        // 재화(골드): 인벤토리 칸과 분리된 서버 권한 숫자.
+        public int gold;
+
         // 서버 보관 외형. hasAppearance가 false면 서버에 외형 기록이 없는 계정
         public bool hasAppearance;
         public CharacterAppearanceData appearance;
