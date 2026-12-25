@@ -41,7 +41,7 @@ namespace MySecondWorld.Network
         // 번들 로드:  서버 LoadSceneForPlayer가 라벨당 1회 BundleRequiredMessage로 지시 (ClientBundleSyncService)
         // 씬 로드:    서버 LoadSceneForPlayer가 preloadMargin 안에 들어올 때마다 AdditiveSceneMessage(load=true)로 지시
         // 씬 언로드:  서버 UnloadSceneForPlayer가 preloadMargin을 벗어날 때마다 AdditiveSceneMessage(load=false)로 지시
-        // 번들 해제:  Network 폴더에는 해제 코드가 없다 — 한 번 받은 번들은 접속 동안 유지된다
+        // 번들 해제:  UnloadAdditiveScene에서 같은 라벨 씬이 모두 내려갔을 때 _zoneLoader.ReleaseLabel(label) 호출
 
         // [C2-a] 씬 로드 + 완료 카운터 증가
         private async UniTask LoadAdditiveScene(string sceneName)

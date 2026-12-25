@@ -525,6 +525,7 @@ namespace MySecondWorld.Editor
                 Debug.Log($"[Build] 🧹 서버 결과물에서 LlamaLib 제거 ({freed / (1024 * 1024)} MB 확보)");
 
             Debug.Log($"[Build] 🎉 서버 빌드 대성공! (크기: {summary.totalSize / (1024 * 1024):F1} MB, 위치: {ServerBuildPath})");
+            Debug.LogWarning("[Build] ⚠️ 현재 Active Build Profile이 'Linux Server'(UNITY_SERVER) 상태입니다. 에디터 Play 테스트 전에 Windows Client 프로필로 복귀하세요.");
             return true;
         }
 

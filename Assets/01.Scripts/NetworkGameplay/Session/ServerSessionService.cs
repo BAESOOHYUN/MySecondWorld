@@ -383,8 +383,6 @@ namespace MySecondWorld.Network
 
             if (session.companionIdentity == null) return; // 스폰 실패
 
-            Debug.Log($"[재소환] 영입이력={alreadyRecruited}, 생존={session.companionAlive}, HP={session.companionHP}");
-
             // 마지막 기록대로 HP를 되돌린다. 죽은 채였으면 HP 0 → RestoreHP가 모션 없이 바로 누운 자세로 만든다
             if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
             {
