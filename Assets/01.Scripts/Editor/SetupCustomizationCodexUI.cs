@@ -486,10 +486,10 @@ namespace MySecondWorld.EditorTools
                     img.color = new Color(0.09f, 0.12f, 0.17f, 0.98f);
                 }
 
-                // 6-1. 상단 대분류 탭 (Top Taps: 의상&파츠 / 장신구 / 염색 공방)
+                // 6-1. 상단 대분류 탭 (Top Taps: 외형 변경 / 도감 / 염색 공방)
                 Transform topTabsT = rightBookT.Find("Top Taps");
-                Toggle partsTopTab = null;
-                Toggle accTopTab = null;
+                Toggle appearanceTopTab = null;
+                Toggle codexTopTab = null;
                 Toggle colorTopTab = null;
                 if (topTabsT != null)
                 {
@@ -513,30 +513,30 @@ namespace MySecondWorld.EditorTools
                     if (topToggleGroup == null) topToggleGroup = topTabsT.gameObject.AddComponent<ToggleGroup>();
                     topToggleGroup.allowSwitchOff = false;
 
-                    var pTab = topTabsT.Find("PartsTopTab");
-                    var aTab = topTabsT.Find("AccessoryTopTab");
+                    var pTab = topTabsT.Find("AppearanceTopTab") ?? topTabsT.Find("PartsTopTab");
+                    var aTab = topTabsT.Find("CodexTopTab") ?? topTabsT.Find("AccessoryTopTab");
                     var cTab = topTabsT.Find("ColorTopTab");
 
                     if (pTab != null)
                     {
                         pTab.GetComponent<RectTransform>().sizeDelta = new Vector2(150f, 38f);
-                        StyleToggle(pTab.gameObject, "의상 & 파츠", circleFrame, font, new Color(0.16f, 0.22f, 0.32f, 0.95f), 13);
-                        partsTopTab = pTab.GetComponent<Toggle>();
-                        if (partsTopTab != null)
+                        StyleToggle(pTab.gameObject, "외형 변경", circleFrame, font, new Color(0.16f, 0.22f, 0.32f, 0.95f), 13);
+                        appearanceTopTab = pTab.GetComponent<Toggle>();
+                        if (appearanceTopTab != null)
                         {
-                            partsTopTab.group = topToggleGroup;
-                            partsTopTab.isOn = true;
+                            appearanceTopTab.group = topToggleGroup;
+                            appearanceTopTab.isOn = true;
                         }
                     }
                     if (aTab != null)
                     {
                         aTab.GetComponent<RectTransform>().sizeDelta = new Vector2(140f, 38f);
-                        StyleToggle(aTab.gameObject, "장신구", circleFrame, font, new Color(0.16f, 0.22f, 0.32f, 0.95f), 13);
-                        accTopTab = aTab.GetComponent<Toggle>();
-                        if (accTopTab != null)
+                        StyleToggle(aTab.gameObject, "도감", circleFrame, font, new Color(0.16f, 0.22f, 0.32f, 0.95f), 13);
+                        codexTopTab = aTab.GetComponent<Toggle>();
+                        if (codexTopTab != null)
                         {
-                            accTopTab.group = topToggleGroup;
-                            accTopTab.isOn = false;
+                            codexTopTab.group = topToggleGroup;
+                            codexTopTab.isOn = false;
                         }
                     }
                     if (cTab != null)
@@ -552,30 +552,33 @@ namespace MySecondWorld.EditorTools
                     }
                 }
 
-                // 6-2. 파츠 탭 그룹 (PartsTabGroup - 좌측 책갈피 컬럼)
-                Transform partsTabGroupT = rightBookT.Find("PartsTabGroup");
-                var partsEntries = new List<PartTabEntry>();
-                if (partsTabGroupT != null)
+                // 6-2. 통합 부위 탭 그룹 (TabGroupScrollView - 좌측 책갈피 컬럼)
+                Transform tabGroupT = rightBookT.Find("TabGroupScrollView") ?? rightBookT.Find("PartsTabGroup");
+                Transform tabDividerT = null;
+                var tabEntries = new List<PartTabEntry>();
+                if (tabGroupT != null)
                 {
-                    partsTabGroupT.gameObject.SetActive(true);
-                    var rt = partsTabGroupT.GetComponent<RectTransform>();
+                    tabGroupT.gameObject.SetActive(true);
+                    var rt = tabGroupT.GetComponent<RectTransform>();
                     rt.anchorMin = new Vector2(0f, 0f);
                     rt.anchorMax = new Vector2(0f, 1f);
                     rt.pivot = new Vector2(0f, 0.5f);
                     rt.offsetMin = new Vector2(15f, 15f);
                     rt.offsetMax = new Vector2(140f, -65f);
 
-                    var img = partsTabGroupT.GetComponent<Image>();
+                    var img = tabGroupT.GetComponent<Image>();
                     img.sprite = squareFrame;
                     img.type = Image.Type.Sliced;
                     img.color = new Color(0.06f, 0.08f, 0.12f, 0.7f);
 
-                    var sr = partsTabGroupT.GetComponent<ScrollRect>();
+                    var sr = tabGroupT.GetComponent<ScrollRect>();
                     ConfigureScrollRect(sr, squareFrame, hideVertical: true);
 
-                    Transform content = partsTabGroupT.Find("Viewport/Content");
+                    Transform content = tabGroupT.Find("Viewport/Content");
                     if (content != null)
                     {
+                        tabDividerT = content.Find("TabDivider");
+
                         var vl = content.GetComponent<VerticalLayoutGroup>();
                         if (vl != null)
                         {
@@ -593,17 +596,24 @@ namespace MySecondWorld.EditorTools
 
                         var partLabels = new (string childName, PartType part, string label, string iconPath)[]
                         {
-                            ("Hair",       PartType.Hair,          "헤어",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_1.Png"),
-                            ("Head",       PartType.Head,          "얼굴",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_2.Png"),
-                            ("Eyebrows",   PartType.Eyebrows,      "눈썹",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_3.Png"),
-                            ("FacialHair", PartType.FacialHair,    "수염",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_4.Png"),
-                            ("Torso",      PartType.Torso,         "상의",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Armor.Png"),
-                            ("ArmUpper",   PartType.ArmUpperLeft,  "상완",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_ArmUpper.png"),
-                            ("ArmLower",   PartType.ArmLowerLeft,  "하완",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_ArmLower.png"),
-                            ("Hand",       PartType.HandLeft,      "장갑",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Hand.Png"),
-                            ("Hips",       PartType.Hips,          "하의",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Pants.png"),
-                            ("Leg",        PartType.LegLeft,       "다리",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Greaves.png"),
-                            ("Ear",        PartType.Ear,           "귀",       "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Earing.Png")
+                            ("Head",             PartType.Head,               "얼굴",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_2.Png"),
+                            ("HeadCoverings",    PartType.HeadCoverings,      "모자/투구", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_HelmetAttach.png"),
+                            ("Hair",             PartType.Hair,               "헤어",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_1.Png"),
+                            ("Eyebrows",         PartType.Eyebrows,           "눈썹",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_3.Png"),
+                            ("FacialHair",       PartType.FacialHair,         "수염",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_User_4.Png"),
+                            ("Ear",              PartType.Ear,                "귀",       "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Earing.Png"),
+                            ("Torso",            PartType.Torso,              "상의",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Armor.Png"),
+                            ("ArmUpper",         PartType.ArmUpperLeft,       "상완",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_ArmUpper.png"),
+                            ("ArmLower",         PartType.ArmLowerLeft,       "하완",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_ArmLower.png"),
+                            ("Hand",             PartType.HandLeft,           "장갑",     "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Hand.Png"),
+                            ("Hips",             PartType.Hips,               "하의",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Pants.png"),
+                            ("Leg",              PartType.LegLeft,            "다리",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Greaves.png"),
+                            ("HelmetAttachment", PartType.HelmetAttachment,   "투구장식", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_HelmetAttach.png"),
+                            ("ShoulderAttach",   PartType.ShoulderAttachLeft, "어깨",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Shoulder.png"),
+                            ("ElbowAttach",      PartType.ElbowAttachLeft,    "팔꿈치",   "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Elbow.png"),
+                            ("KneeAttach",       PartType.KneeAttachLeft,     "무릎",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Greaves.png"),
+                            ("BackAttachment",   PartType.BackAttachment,     "등/망토",   "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Wing.Png"),
+                            ("HipsAttachment",   PartType.HipsAttachment,     "허리장식", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Belt.png")
                         };
 
                         foreach (var def in partLabels)
@@ -621,82 +631,9 @@ namespace MySecondWorld.EditorTools
                                 if (tog != null)
                                 {
                                     tog.group = group;
-                                    tog.isOn = (def.part == PartType.Hair);
+                                    tog.isOn = (def.part == PartType.Head);
                                 }
-                                partsEntries.Add(new PartTabEntry { Part = def.part, Toggle = tog });
-                            }
-                        }
-                    }
-                }
-
-                // 6-3. 장신구 탭 그룹 (AccessoryTabGroup - 좌측 책갈피 컬럼)
-                Transform accTabGroupT = rightBookT.Find("AccessoryTabGroup");
-                var accEntries = new List<PartTabEntry>();
-                if (accTabGroupT != null)
-                {
-                    accTabGroupT.gameObject.SetActive(false); // Default inactive in prefab
-                    var rt = accTabGroupT.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0f, 0f);
-                    rt.anchorMax = new Vector2(0f, 1f);
-                    rt.pivot = new Vector2(0f, 0.5f);
-                    rt.offsetMin = new Vector2(15f, 15f);
-                    rt.offsetMax = new Vector2(140f, -65f);
-
-                    var img = accTabGroupT.GetComponent<Image>();
-                    img.sprite = squareFrame;
-                    img.type = Image.Type.Sliced;
-                    img.color = new Color(0.06f, 0.08f, 0.12f, 0.7f);
-
-                    var sr = accTabGroupT.GetComponent<ScrollRect>();
-                    ConfigureScrollRect(sr, squareFrame, hideVertical: true);
-
-                    Transform content = accTabGroupT.Find("Viewport/Content");
-                    if (content != null)
-                    {
-                        var vl = content.GetComponent<VerticalLayoutGroup>();
-                        if (vl != null)
-                        {
-                            vl.spacing = 6f;
-                            vl.padding = new RectOffset(6, 6, 8, 8);
-                            vl.childControlWidth = true;
-                            vl.childForceExpandWidth = true;
-                            vl.childControlHeight = false;
-                            vl.childForceExpandHeight = false;
-                        }
-
-                        var group = content.GetComponent<ToggleGroup>();
-                        if (group == null) group = content.gameObject.AddComponent<ToggleGroup>();
-                        group.allowSwitchOff = false;
-
-                        var accLabels = new (string childName, PartType part, string label, string iconPath)[]
-                        {
-                            ("HeadCoverings",   PartType.HeadCoverings,       "모자/투구", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_HelmetAttach.png"),
-                            ("BackAttachment",  PartType.BackAttachment,      "등/망토",   "Assets/External/Layer Lab/GUI Pro-SimpleCasual/ResourcesData/Sprites/Components/Icon_PictoIcons/256/PictoIcon_Wing.Png"),
-                            ("ShoulderAttach",  PartType.ShoulderAttachLeft,  "어깨",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Shoulder.png"),
-                            ("ElbowAttach",     PartType.ElbowAttachLeft,     "팔꿈치",   "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Elbow.png"),
-                            ("KneeAttach",      PartType.KneeAttachLeft,      "무릎",     "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Greaves.png"),
-                            ("HelmetAttachment",PartType.HelmetAttachment,    "투구장식", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_HelmetAttach.png"),
-                            ("HipsAttachment",  PartType.HipsAttachment,      "허리장식", "Assets/07.Textures/UI/PaperdollIcons/Silhouette_Belt.png")
-                        };
-
-                        foreach (var def in accLabels)
-                        {
-                            var child = content.Find(def.childName);
-                            if (child != null)
-                            {
-                                var childRT = child.GetComponent<RectTransform>();
-                                childRT.anchorMin = new Vector2(0f, 1f);
-                                childRT.anchorMax = new Vector2(1f, 1f);
-                                childRT.pivot = new Vector2(0.5f, 1f);
-                                childRT.sizeDelta = new Vector2(0f, 36f);
-                                StyleBookmarkToggle(child.gameObject, def.label, def.iconPath, squareFrame, font);
-                                var tog = child.GetComponent<Toggle>();
-                                if (tog != null)
-                                {
-                                    tog.group = group;
-                                    tog.isOn = (def.part == PartType.HeadCoverings);
-                                }
-                                accEntries.Add(new PartTabEntry { Part = def.part, Toggle = tog });
+                                tabEntries.Add(new PartTabEntry { Part = def.part, Toggle = tog });
                             }
                         }
                     }
@@ -935,15 +872,13 @@ namespace MySecondWorld.EditorTools
 
                 // 7. Reflection을 활용해 CharacterCustomizeUI 필드 완벽 바인딩
                 var tUI = typeof(CharacterCustomizeUI);
-                tUI.GetField("_partsTopTab", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, partsTopTab);
-                tUI.GetField("_accessoryTopTab", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, accTopTab);
+                tUI.GetField("_appearanceTopTab", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, appearanceTopTab);
+                tUI.GetField("_codexTopTab", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, codexTopTab);
                 tUI.GetField("_colorTopTab", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, colorTopTab);
-                tUI.GetField("_partsTabGroup", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, partsTabGroupT?.gameObject);
-                tUI.GetField("_accessoryTabGroup", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, accTabGroupT?.gameObject);
+                tUI.GetField("_tabGroup", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, tabGroupT?.gameObject);
+                tUI.GetField("_tabEntries", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, tabEntries.ToArray());
+                tUI.GetField("_tabDivider", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, tabDividerT?.gameObject);
                 tUI.GetField("_colorPanel", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, colorTabGroupT?.gameObject);
-
-                tUI.GetField("_partsTabEntries", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, partsEntries.ToArray());
-                tUI.GetField("_accessoryTabEntries", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, accEntries.ToArray());
 
                 tUI.GetField("_thumbnailScrollRect", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, thumbScrollRect);
                 tUI.GetField("_thumbnailContent", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(ui, thumbContent);
@@ -1410,7 +1345,7 @@ namespace MySecondWorld.EditorTools
                 // 염색 공방 탭 활성화 & 다른 도감 패널 숨김
                 var thumbView = root.transform.Find("Panel/Right_Codex_Book/Thumbnail Scroll View");
                 var detailCard = root.transform.Find("Panel/Right_Codex_Book/Item_Detail_Card");
-                var partsTab = root.transform.Find("Panel/Right_Codex_Book/PartsTabGroup");
+                var partsTab = root.transform.Find("Panel/Right_Codex_Book/TabGroupScrollView") ?? root.transform.Find("Panel/Right_Codex_Book/PartsTabGroup");
                 var colorTab = root.transform.Find("Panel/Right_Codex_Book/ColorTabGroup");
                 var fcp = colorTab != null ? colorTab.Find("FlexibleColorPicker") : null;
 
@@ -1424,7 +1359,7 @@ namespace MySecondWorld.EditorTools
                 var topTabsT = root.transform.Find("Panel/Right_Codex_Book/Top Taps");
                 if (topTabsT != null)
                 {
-                    var pTab = topTabsT.Find("PartsTopTab")?.GetComponent<Toggle>();
+                    var pTab = topTabsT.Find("AppearanceTopTab")?.GetComponent<Toggle>() ?? topTabsT.Find("PartsTopTab")?.GetComponent<Toggle>();
                     var cTab = topTabsT.Find("ColorTopTab")?.GetComponent<Toggle>();
                     if (pTab != null) pTab.isOn = false;
                     if (cTab != null) cTab.isOn = true;

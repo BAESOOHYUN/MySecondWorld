@@ -9,6 +9,7 @@ using Random = UnityEngine.Random;
 using VContainer;
 using MessagePipe;
 using MySecondWorld.Customization;
+using MySecondWorld.Combat.Player;
 using TMPro;
 
 namespace MySecondWorld.UI
@@ -160,6 +161,7 @@ namespace MySecondWorld.UI
 #else
             if (!_openCalled)             // Open이 아직 안 불렸으면 숨겨 둔다
                 gameObject.SetActive(false);
+            PlayerHealth.LocalDeathStarted += HandleLocalDeathStarted;
 #endif
         }
 
@@ -177,6 +179,7 @@ namespace MySecondWorld.UI
 
         private void OnDestroy()
         {
+            PlayerHealth.LocalDeathStarted -= HandleLocalDeathStarted;
             if (_atlasHandle.IsValid())
                 Addressables.Release(_atlasHandle);
         }
@@ -261,8 +264,14 @@ namespace MySecondWorld.UI
         // (저장 안 하고 닫았다가 다시 열면 편집 중이던 미저장 상태가 그대로 남아있던 버그 수정)
         // isInitialSetup: 외형 미저장 계정의 첫 설정이면 true. 저장하기 전까지 닫을 수 없다.
         //                 메뉴 등 일반 진입은 기본값(false)이라 자유롭게 닫을 수 있다.
+        private void HandleLocalDeathStarted()
+        {
+            if (gameObject.activeSelf && !_isInitialSetup) Close();
+        }
+
         public void Open(bool isInitialSetup = false)
         {
+            if (!isInitialSetup && PlayerHealth.IsLocalDown) return;
             if (_inventoryProvider?.Inventory == null) return;  // 캐릭터 도착 전에는 열지 않는다
 
             _isInitialSetup = isInitialSetup;                   // 첫 설정 여부로 잠금 상태를 새로 정한다
@@ -739,8 +748,7 @@ namespace MySecondWorld.UI
                 // ③ 번호가 새 성별 목록 밖으로 나가는 경우를 막는 안전망. 맨몸(없으면 -1)
                 // 예) 목록 자체가 비는 파츠 : FacialHair는 여자 목록이 0개라서 count가 0이면 -1
                 // 예) 데이터가 어긋난 경우 : 남자 공용 3개, 여자 공용 2개. 남 공용 Z(6번)가 환산된 5번은 여자 목록(5칸) 밖. 안전하게 0으로
-                if (mapped >= count)
-                    mapped = count > 0 ? 0 : -1;
+                mapped = AvatarPartKeyTableSO.ClampIndex(mapped, count);
 
                 _currentIndices[part] = mapped;
             }

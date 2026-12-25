@@ -7,6 +7,7 @@ using MessagePipe;
 using Cleverous.VaultInventory;
 using MySecondWorld.Customization;
 using MySecondWorld.Inventory.Items;
+using MySecondWorld.Foundation;
 
 namespace MySecondWorld.Network
 {
@@ -373,6 +374,11 @@ namespace MySecondWorld.Network
         [Command]
         public void CmdSetAppearance(CharacterAppearanceData data, int seq)
         {
+            if (TryGetComponent(out IRevivable me) && me.IsDown)
+            {
+                TargetConfirmAppearance(seq, _serverAppearance);
+                return;
+            }
             // 원칙: 검증을 끝내지 못하면 거절한다. 검증표가 없으면 범위·소유를 확인할 수 없다.
             var t = _avatarPartKeyTable;
             if (t == null)
@@ -391,7 +397,7 @@ namespace MySecondWorld.Network
 
                 // 2. 범위 검사만 서버가 직접 한다 (번호가 후보 개수를 넘지 않게)
                 foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
-                    data[part] = Clamp(data[part], t.GetCount(part, data.Gender));
+                    data[part] = AvatarPartKeyTableSO.ClampIndex(data[part], t.GetCount(part, data.Gender));
 
                 // 3. 소유 검증 + 투구 장식 규칙은 클라와 같은 함수로.
                 //    미소유 파츠는 직전 서버값으로, 성별이 바뀌었으면 맨몸으로 되돌린다.
@@ -520,13 +526,6 @@ namespace MySecondWorld.Network
         public static void TriggerLocalAppearanceReady()
         {
             LocalAppearanceReady?.Invoke();
-        }
-
-        // 파츠 번호가 후보 개수 안에 들어오게 맞춘다. -1(없음)은 그대로 둔다.
-        private static int Clamp(int value, int count)
-        {
-            if (value == -1) return -1; // "없음"은 유효한 상태 — 그대로 유지
-            return value >= 0 && value < count ? value : (count > 0 ? 0 : -1);
         }
 
         // (도감) 획득 순간 기록 핸들러

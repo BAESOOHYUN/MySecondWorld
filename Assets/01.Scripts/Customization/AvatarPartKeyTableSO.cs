@@ -133,6 +133,16 @@ namespace MySecondWorld.Customization
             return index < toCount ? index : -1;                        // 전용: 같은 번호, 도착 쪽에 없으면 -1
         }
 
+        // 후보가 있으면 0번(맨몸/기본), 없으면 -1(없음)
+        public static int FallbackIndex(int count) => count > 0 ? 0 : -1;
+
+        // 파츠 번호가 후보 개수 안에 들어오게 맞춘다. -1(없음)은 유효한 상태라 그대로 둔다.
+        public static int ClampIndex(int value, int count)
+        {
+            if (value == -1) return -1;
+            return value >= 0 && value < count ? value : FallbackIndex(count);
+        }
+
         // ─────── 인덱스 하나로 콕 집어 조회하기 (실제 장착/적용 시점에 씀) ─────── 
 
         // 프리팹을 가리키는 실제 키

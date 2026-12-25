@@ -62,7 +62,7 @@ namespace MySecondWorld.Customization
             }
 
             // 후보를 하나도 못 찾은 극단적 케이스(키 테이블 설정 누락) — 조용히 폴백.
-            return count > 0 ? 0 : -1;
+            return AvatarPartKeyTableSO.FallbackIndex(count);
         }
 
 
