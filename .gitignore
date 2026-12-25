@@ -225,3 +225,6 @@ Thumbs.db
 
 # UnityMCP 2.x(AI Game Dev) 접속 설정 — 로그인 토큰 포함, 커밋 금지 (2026-12-11)
 /.mcp.json
+
+# 스킬 수치 일괄 편집용 임시 CSV 입출력 폴더 (원본은 SO, 2026-12-26)
+/SkillData/
