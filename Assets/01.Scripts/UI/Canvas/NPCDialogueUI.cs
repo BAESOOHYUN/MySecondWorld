@@ -25,6 +25,8 @@ namespace MySecondWorld.UI
         [Header("UI References")]
         [SerializeField] private GameObject _canvas;
         [SerializeField] private TextMeshProUGUI _npcNameText;
+        [SerializeField] private TextMeshProUGUI _npcSubtitleText;
+        [SerializeField] private TextMeshProUGUI _voiceCreditText;
         [SerializeField] private Transform _chatContent;
         [SerializeField] private TMP_InputField _playerInputField;
         [SerializeField] private Button _submitButton;
@@ -342,23 +344,36 @@ namespace MySecondWorld.UI
             if (npcGuid != _lastNpcGuid)
             {
                 ClearChat();
-                if (_npcNameText != null)
-                    _npcNameText.text = systemPrompt != null ? systemPrompt.NpcName : string.Empty;
                 _lastNpcGuid = npcGuid;
 
                 // 새 NPC 대화 시작 시 과거 대화 기록을 채팅 버블로 복원
                 RestoreHistoryToChat(memory);
             }
-            else if (_npcNameText != null && systemPrompt != null)
-            {
-                _npcNameText.text = systemPrompt.NpcName;
-            }
 
+            UpdateHeaderAndCredit(systemPrompt);
             UpdateMemoryView(memory, systemPrompt);
             SwitchTab(isMemoryTab: false); // 대화창 열릴 때 기본으로 [대화 기록] 탭 켜기
 
             // 카메라가 완전히 NPC를 비춘 후 UI 등장
             WaitCameraAndShowUIAsync(destroyCancellationToken).Forget();
+        }
+
+        private void UpdateHeaderAndCredit(NPCSystemPromptSO systemPrompt)
+        {
+            if (_npcNameText != null)
+                _npcNameText.text = systemPrompt != null ? systemPrompt.NpcName : string.Empty;
+
+            if (_npcSubtitleText != null)
+                _npcSubtitleText.text = systemPrompt != null ? systemPrompt.NpcLocation : string.Empty;
+
+            if (_voiceCreditText != null)
+            {
+                string actor = systemPrompt != null ? systemPrompt.VoiceActorName : string.Empty;
+                bool hasActor = !string.IsNullOrEmpty(actor);
+                _voiceCreditText.gameObject.SetActive(hasActor);
+                if (hasActor)
+                    _voiceCreditText.text = $"Typecast로 제작 · <color=#DCE6F2>{actor}</color>\n<size=88%>typecast.ai</size>";
+            }
         }
 
         private async UniTaskVoid WaitCameraAndShowUIAsync(CancellationToken ct)

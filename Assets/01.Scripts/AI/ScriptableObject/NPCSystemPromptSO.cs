@@ -25,6 +25,9 @@ namespace MySecondWorld.AI
         [Tooltip("현재 TTS 서비스가 쓰는 보이스 ID. 비워 두면 서비스의 기본 보이스 사용")]
         [SerializeField] private string voiceId = "";
 
+        [Tooltip("Typecast 무료 약관 출처 표기용 캐릭터(성우) 이름 (예: 문정, 병훈)")]
+        [SerializeField] private string voiceActorName = "";
+
         [Header("Inference Settings")]
         [Tooltip("응답 최대 토큰 수. 저사양 기기에서는 30~50 권장")]
         [SerializeField] private int maxResponseTokens = 40;
@@ -41,6 +44,7 @@ namespace MySecondWorld.AI
         public string NpcGuid => npcGuid;
         public string NpcLocation => npcLocation;
         public string VoiceId => voiceId;
+        public string VoiceActorName => voiceActorName;
         public int MaxResponseTokens => maxResponseTokens;
 
         /// <summary>
