@@ -231,14 +231,9 @@ namespace MySecondWorld.AI
                 if (!parts.Contains(part)) parts.Add(part);
                 sb.Append(i + 1); sb.Append(". "); sb.Append(item.Title);
                 sb.Append(" / 부위: "); sb.Append(part);
-                if (equipment != null)
-                    foreach (var s in equipment.Stats) { sb.Append(" / "); sb.Append(s.Type.ToString()); sb.Append(' '); sb.Append(s.Value); }
-                else
-                {
-                    string summary = ItemStatFormatter.FormatStatSummary(item);
-                    if (!string.IsNullOrEmpty(summary)) { sb.Append(" / "); sb.Append(summary); }
-                    else if (!string.IsNullOrEmpty(item.Description)) { sb.Append(" / "); sb.Append(item.Description); }
-                }
+                string summary = ItemStatFormatter.FormatStatSummary(item);
+                if (!string.IsNullOrEmpty(summary)) { sb.Append(" / "); sb.Append(summary); }
+                else if (!string.IsNullOrEmpty(item.Description)) { sb.Append(" / "); sb.Append(item.Description); }
                 sb.AppendLine();
             }
             sb.Append("이 상점이 파는 부위: "); sb.AppendLine(string.Join(", ", parts));
@@ -309,8 +304,8 @@ namespace MySecondWorld.AI
         }
 
 
-        // 추천 태그 [[추천:번호]]. 번호는 판매 목록의 1부터 시작하는 번호
-        private static readonly Regex RecommendTag = new(@"\[\[추천:(\d+)\]\]");
+        // 추천 태그 [[추천:번호]]. 번호는 판매 목록의 1부터 시작하는 번호 (콜론 뒤 공백 오타 허용)
+        private static readonly Regex RecommendTag = new(@"\[\[추천:\s*(\d+)\]\]");
         // max_tokens에 잘려 닫히지 않은 태그("[[추천:3" 등)가 본문에 남지 않게 하는 용도
         private static readonly Regex BrokenTag = new(@"\[\[[^\]]*$");
         // [공용] 추천 태그([[추천:번호]])와 잘린 태그를 지운 본문 — 화면 표시·완결 판정은 태그 없는 글로 한다
@@ -321,12 +316,9 @@ namespace MySecondWorld.AI
 
         // LLM 원문: "...추천해요! [[추천:3]]"
         //│
-        //├ ExtractRecommend(원문)
-        //│    ├ 태그 있고 번호 정상 → pick = 2           (끝, FindMentionedItem은 안 부름)
-        //│    └ 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문
-        //│
-        //└ pick == -1 일 때만 → FindMentionedItem(clean)
-        //      본문에 "사자문장 전사의 상의"가 있으면 그 상품, 없으면 -1 (카드 없음)
+        //└ ExtractRecommend(원문)
+        //     ├ 태그 있고 번호 정상 → pick = 2
+        //     └ 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문 (카드 없음)
         //
 
         // 응답에서 태그를 빼 본문(clean)을 만들고, 추천 번호를 목록 인덱스(0부터)로 돌려준다
@@ -338,27 +330,6 @@ namespace MySecondWorld.AI
             if (!m.Success) return -1;
             if (!int.TryParse(m.Groups[1].Value, out int n)) return -1; // 너무 큰 수 방어
             return n >= 1 && n <= count ? n - 1 : -1;
-        }
-
-        // 태그가 없어도 응답에 판매 목록의 상품 이름이 들어 있으면 그 상품을 추천한 것으로 본다.
-        // 여러 개가 나오면 응답에서 가장 먼저 나온 것, 같은 위치면 이름이 더 긴 것(짧은 이름이 긴 이름에 먹히지 않게)
-        private static int FindMentionedItem(string text, List<RootItem> list)
-        {
-            int best = -1, bestIdx = int.MaxValue, bestLen = 0;
-            for (int i = 0; i < list.Count; i++)
-            {
-                string t = list[i].Title;
-                if (string.IsNullOrEmpty(t)) continue;
-                int idx = text.IndexOf(t, StringComparison.Ordinal);
-                if (idx < 0) continue;
-                if (idx < bestIdx || (idx == bestIdx && t.Length > bestLen))
-                {
-                    best = i;
-                    bestIdx = idx;
-                    bestLen = t.Length;
-                }
-            }
-            return best;
         }
 
         // LLM 스트리밍 응답 생성(문장 단위 TTS 발행 포함) 및 추천 상품 판별 — 팩트 추출은 호출부에서 별도 비동기 실행
@@ -463,18 +434,10 @@ namespace MySecondWorld.AI
             _memory?.IncrementConversationCount();
 
             // 태그 있고 번호 정상 (예: [[추천:3]]) → pick = 2
-            // 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문
+            // 태그 없거나 번호 이상 → pick = -1, clean = 태그 뺀 본문 (카드 미노출)
             int pick = ExtractRecommend(response ?? "", listAtRequest.Count, out string clean);
-            
-            // pick == -1 일 때(태그가 없으면) → FindMentionedItem로 분기하여, 본문에서 '아이템 이름'으로 추천템을 찾는다.
-            if (pick < 0) 
-                pick = FindMentionedItem(clean, listAtRequest);
-
-            // 유저 질문에 상점/추천 의도가 없으면 추천 카드를 띄우지 않는다
-            if (!_rules.HasShopIntent(userInput)) pick = -1;
 
             // 이력에는 정상 태그를 붙여 둔다 — 모델이 이전 답을 보고 '추천하면 태그를 붙인다'를 따라 하게
-            // (모델이 태그를 빼먹었어도 이름으로 찾았으면 올바른 번호로 붙여 둔다)
             // clean: 태그를 뺀 답, pick: 추천한 상품이 목록의 몇 번째?(추천이 없으면 -1), listAtRequest[pick]: 그 번호의 실제 아이템 
             string historyText = pick >= 0 ? $"{clean} [[추천:{pick + 1}]]" : clean;
             return (clean, pick >= 0 ? listAtRequest[pick] : null, historyText);   // 번호 → 아이템으로 바꿔서 돌려줌
