@@ -28,6 +28,7 @@ namespace MySecondWorld.Network
             if (leftover > 0) return;
 
             _isClaimed = true;
+            ServerSessionService.TrySaveImmediate(connectionToClient, "퀘스트 보상");
         }
     }
 }

@@ -403,6 +403,7 @@ namespace MySecondWorld.Network
                 newIds[ids.Length] = companionId;
                 //  세션에 반영
                 session.recruitedCompanionIds = newIds;
+                SavePlayerImmediate(conn, $"컴패니언 영입 ({companionId})");
             }
         }
 
@@ -652,6 +653,23 @@ namespace MySecondWorld.Network
 
             if (count > 0)
                 Debug.Log($"[Save] 주기 저장 {count}명");
+        }
+
+        // 중요 이벤트(아이템 획득·구매·판매·버리기·보상·영입) 직후 해당 플레이어 1명만 즉시 저장한다.
+        // 서버가 갑자기 죽어도 최대 60초 롤백으로 재화/아이템이 증발하거나 복사되는 것을 막는다.
+        public void SavePlayerImmediate(NetworkConnectionToClient conn, string reason = null)
+        {
+            if (conn == null || !Sessions.TryGetValue(conn.connectionId, out var session)) return;
+            SavePlayer(conn, session);
+            if (!string.IsNullOrEmpty(reason))
+                Debug.Log($"[Save] 즉시 저장 ({session.playerId}): {reason}");
+        }
+
+        // 어느 서버 컴포넌트에서든 한 줄로 호출할 수 있는 안전 진입점 (Sandbox 등 GameNetworkManager 없는 씬에서는 조용히 무시)
+        public static void TrySaveImmediate(NetworkConnectionToClient conn, string reason)
+        {
+            if (NetworkManager.singleton is GameNetworkManager gm)
+                gm.SessionService?.SavePlayerImmediate(conn, reason);
         }
 
         // 저장할 HP (죽었으면 0). 못 읽으면 null → 이전 세이브 값을 유지
