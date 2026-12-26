@@ -374,8 +374,8 @@ namespace MySecondWorld.UI
                 _canvas.SetActive(true);
             if (_floatingAudioHud != null)
                 _floatingAudioHud.SetActive(true);
-
-            _playerInputField.ActivateInputField();
+            if (!Application.isMobilePlatform) // 모바일이 아닐 때에만 인풋필드 활성화
+                _playerInputField.ActivateInputField();
         }
 
         public void Close()
