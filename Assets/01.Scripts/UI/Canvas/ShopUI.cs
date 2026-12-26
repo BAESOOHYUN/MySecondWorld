@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using R3;
 using VContainer;
+using EnhancedUI.EnhancedScroller;
 using Cleverous.VaultInventory;
 using MySecondWorld.AI;
 using MySecondWorld.Customization;
@@ -15,16 +16,18 @@ namespace MySecondWorld.UI
 {
     // 상점 창. 카탈로그 표시 → 구매 확인 팝업 → 서버에 교환(TradeItem) 요청.
     // 판매는 상점 모드로 열린 인벤토리 UI가 RequestSell을 불러 같은 확인 팝업을 쓴다.
-    public class ShopUI : MonoBehaviour, IShopUI
+    public class ShopUI : MonoBehaviour, IShopUI, IEnhancedScrollerDelegate
     {
+        private const float RowCellHeight = 92f;
+
         #region 인스펙터 설정
 
         [Header("패널")]
         [SerializeField] private Canvas _canvas;
 
         [Header("카탈로그")]
-        [SerializeField] private Transform _slotContent; // GridLayoutGroup 부착
-        [SerializeField] private ShopSlotButton _slotButtonPrefab;
+        [SerializeField] private EnhancedScroller _scroller;
+        [SerializeField] private ShopRowCellView _rowCellPrefab;
 
         [Header("버튼")]
         [SerializeField] private Button _closeButton;
@@ -40,7 +43,7 @@ namespace MySecondWorld.UI
         #region 상태
 
         // ── 카탈로그·슬롯 ──
-        private readonly List<ShopSlotButton> _spawnedSlots = new();
+        private readonly List<RootItem> _filteredCatalog = new();
         private IReadOnlyList<RootItem> _lastCatalog; // 상점이 열려있는 동안 토글이 바뀌면 이 원본 카탈로그를 다시 필터링
 
         // ── 거래 대기 (확인 팝업에서 "확정"을 누를 때까지 기억) ──
@@ -124,6 +127,9 @@ namespace MySecondWorld.UI
             if (_inventoryUI != null)
                 _inventoryUI.OnClosed += OnInventoryClosedExternally;
 
+            if (_scroller != null)
+                _scroller.Delegate = this;
+
             // ShopUI.Start() 시점에는 로컬 플레이어가 아직 스폰 전일 수 있으므로 OnProvided를 구독한다
             if (_inventoryProvider != null)
             {
@@ -136,6 +142,9 @@ namespace MySecondWorld.UI
 
         private void OnDestroy()
         {
+            if (_scroller != null)
+                _scroller.Delegate = null;
+
             if (_inventoryProvider != null)
                 _inventoryProvider.OnProvided -= BindInventoryActions;
             UnbindInventoryActions();
@@ -240,29 +249,38 @@ namespace MySecondWorld.UI
 
         private void RefreshCatalog(IReadOnlyList<RootItem> catalog)
         {
-            ClearSlots();
-
-            if (catalog == null) return;
-
-            foreach (var item in catalog)
+            _filteredCatalog.Clear();
+            if (catalog != null)
             {
-                if (item == null) continue;
-                var capturedItem = item;
-                var slot = Instantiate(_slotButtonPrefab, _slotContent);
-                slot.Setup(item.UiIcon, onBuy: () => RequestPurchase(capturedItem, _shopNetId));
-                slot.SetGenderBadge(_appearanceService?.GetItemGender(item));
-                _spawnedSlots.Add(slot);
+                foreach (var item in catalog)
+                {
+                    if (item != null)
+                        _filteredCatalog.Add(item);
+                }
             }
+
+            if (_scroller != null)
+                _scroller.ReloadData(0f);
         }
 
-        private void ClearSlots()
+        public int GetNumberOfCells(EnhancedScroller scroller)
         {
-            foreach (var slot in _spawnedSlots)
-            {
-                if (slot != null)
-                    Destroy(slot.gameObject);
-            }
-            _spawnedSlots.Clear();
+            int cols = _rowCellPrefab != null ? _rowCellPrefab.ColumnsPerRow : 4;
+            return Mathf.CeilToInt((float)_filteredCatalog.Count / cols);
+        }
+
+        public float GetCellViewSize(EnhancedScroller scroller, int dataIndex) => RowCellHeight;
+
+        public EnhancedScrollerCellView GetCellView(EnhancedScroller scroller, int dataIndex, int cellIndex)
+        {
+            var row = (ShopRowCellView)scroller.GetCellView(_rowCellPrefab);
+            int startIndex = dataIndex * row.ColumnsPerRow;
+            row.SetData(
+                _filteredCatalog,
+                startIndex,
+                item => _appearanceService?.GetItemGender(item),
+                item => RequestPurchase(item, _shopNetId));
+            return row;
         }
 
         #endregion
