@@ -32,7 +32,8 @@
         "MySecondWorld.Camera",
         "MySecondWorld.Pool",
         "Unity.InputSystem",
-        "MySecondWorld.Input"
+        "MySecondWorld.Input",
+        "EnhancedScroller_asmdef"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

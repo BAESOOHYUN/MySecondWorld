@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -6,14 +7,24 @@ using UnityEngine.UI;
 using TMPro;
 using Mirror;
 using UnityEngine.EventSystems;
+using EnhancedUI.EnhancedScroller;
 using MySecondWorld.UI;
 using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.Network.Chat
 {
-    public class ChatUI : MonoBehaviour
+    public class ChatUI : MonoBehaviour, IEnhancedScrollerDelegate
     {
         private const int DeathOverlayChatSortingOrder = 91; // DeathCanvas(90) 위, ConfirmCanvas(99)·ScreenFade(100) 아래
+        private const int MaxMessages = 100;
+        private const float FallbackScrollerWidth = 376f;
+        private const float MinCellHeight = 24f;
+
+        private struct ChatEntry
+        {
+            public string FormattedText;
+            public float Height;
+        }
 
         public event Action<string> OnSubmitListener;
 
@@ -22,10 +33,16 @@ namespace MySecondWorld.Network.Chat
         private int _defaultSortingOrder;
         private PlayerHealth _boundPlayer;
 
+        private readonly List<ChatEntry> _messages = new();
+        private TMP_Text _measureText;
+        private float _measuredWidth = -1f;
+        private int _basePaddingTop = 6;
+        private bool _dirty;
+
         [SerializeField] private GameObject _scrollView;  // ScrollView
-        [SerializeField] private Transform _messageContainer;  // ScrollView > Viewport > Content
+        [SerializeField] private EnhancedScroller _scroller;
+        [SerializeField] private ChatMessageCellView _cellViewPrefab;
         [SerializeField] private TMP_InputField _messageInput;
-        [SerializeField] private TMP_Text _messageTextPrefab;
         [SerializeField] private Button _exitButton;
 
         private void Start()
@@ -34,6 +51,21 @@ namespace MySecondWorld.Network.Chat
             if (_canvas != null) _defaultSortingOrder = _canvas.sortingOrder;
 
             _messageInput.interactable = false;
+
+            if (_scroller != null)
+            {
+                _scroller.Delegate = this;
+                if (_scroller.padding != null)
+                    _basePaddingTop = _scroller.padding.top;
+            }
+
+            if (_cellViewPrefab != null && _cellViewPrefab.MessageText != null)
+            {
+                _measureText = Instantiate(_cellViewPrefab.MessageText, transform);
+                _measureText.name = "__ChatHeightMeasure";
+                _measureText.gameObject.SetActive(false);
+            }
+
             _scrollView.SetActive(false);
             _exitButton.onClick.AddListener(CloseChatScrollView);
             _onSelectHandler = _ => OpenChat();
@@ -70,6 +102,12 @@ namespace MySecondWorld.Network.Chat
             }
             if (_exitButton != null)
                 _exitButton.onClick.RemoveListener(CloseChatScrollView);
+
+            if (_scroller != null)
+                _scroller.Delegate = null;
+
+            if (_measureText != null)
+                Destroy(_measureText.gameObject);
         }
         
         public void OnLocalPlayerReady()
@@ -139,16 +177,14 @@ namespace MySecondWorld.Network.Chat
 
         public void CreateMessagePrefab(string playerName, string message)
         {
-            if (_messageTextPrefab == null || _messageContainer == null)
+            if (_cellViewPrefab == null || _scroller == null)
             {
-
-                Debug.LogWarning("prefab or container is null");
+                Debug.LogWarning("[ChatUI] _cellViewPrefab 또는 _scroller가 연결되지 않았습니다.");
                 return;
             }
 
-            TMP_Text entry = Instantiate(_messageTextPrefab, _messageContainer);
-
-            string color = playerName == PlayerSession.LocalPlayerName
+            bool isSelf = playerName == PlayerSession.LocalPlayerName;
+            string color = isSelf
                 ? (NetworkServer.active ? "red" : "blue")
                 : "green";
 
@@ -159,7 +195,110 @@ namespace MySecondWorld.Network.Chat
             sb.Append(playerName);
             sb.Append(":</color> ");
             sb.Append(message);
-            entry.text = sb.ToString();
+            string formatted = sb.ToString();
+
+            float width = GetCellTextWidth();
+            float height = MeasureCellHeight(formatted, width);
+
+            bool isOpen = _scrollView != null && _scrollView.activeInHierarchy;
+            bool stickToBottom = isSelf || (isOpen && (_scroller.ScrollSize <= 0f || _scroller.NormalizedScrollPosition >= 0.95f));
+            float prevScrollPos = isOpen ? _scroller.ScrollPosition : 0f;
+
+            float removedHeight = 0f;
+            if (_messages.Count >= MaxMessages)
+            {
+                removedHeight = _messages[0].Height + _scroller.spacing;
+                _messages.RemoveAt(0);
+            }
+            _messages.Add(new ChatEntry { FormattedText = formatted, Height = height });
+
+            if (!isOpen)
+            {
+                _dirty = true;
+                return;
+            }
+
+            EnsureHeightsMatchWidth();
+            UpdateBottomAlignedPadding();
+            if (stickToBottom)
+            {
+                _scroller.ReloadData(1f);
+            }
+            else
+            {
+                _scroller.ReloadData();
+                _scroller.ScrollPosition = Mathf.Clamp(prevScrollPos - removedHeight, 0f, _scroller.ScrollSize);
+            }
+        }
+
+        private float GetCellTextWidth()
+        {
+            float scrollerWidth = _scroller != null ? ((RectTransform)_scroller.transform).rect.width : FallbackScrollerWidth;
+            if (scrollerWidth <= 0f) scrollerWidth = FallbackScrollerWidth;
+            int padH = _scroller != null && _scroller.padding != null
+                ? _scroller.padding.left + _scroller.padding.right
+                : 20;
+            return Mathf.Max(100f, scrollerWidth - padH);
+        }
+
+        private float MeasureCellHeight(string formattedText, float width)
+        {
+            if (_measureText == null) return MinCellHeight;
+            Vector2 pref = _measureText.GetPreferredValues(formattedText, width, 0f);
+            return Mathf.Max(MinCellHeight, Mathf.Ceil(pref.y));
+        }
+
+        // 메시지가 뷰포트 높이보다 적을 때는 상단 padding을 채워 아래에서 위로 쌓이게 하고,
+        // 뷰포트를 넘치면 원래 상단 padding으로 돌려 일반 스크롤로 전환한다.
+        private void UpdateBottomAlignedPadding()
+        {
+            if (_scroller == null || _scroller.padding == null) return;
+
+            float viewportHeight = _scroller.ScrollRectSize;
+            if (viewportHeight <= 0f)
+                viewportHeight = ((RectTransform)_scroller.transform).rect.height;
+            if (viewportHeight <= 0f) return;
+
+            float totalContent = 0f;
+            for (int i = 0; i < _messages.Count; i++)
+            {
+                totalContent += _messages[i].Height;
+                if (i > 0) totalContent += _scroller.spacing;
+            }
+
+            int extraTop = Mathf.Max(0, Mathf.FloorToInt(viewportHeight - (totalContent + _basePaddingTop + _scroller.padding.bottom)));
+            int targetTop = _basePaddingTop + extraTop;
+            if (_scroller.padding.top != targetTop)
+            {
+                _scroller.padding.top = targetTop;
+                if (_scroller.Container != null)
+                    LayoutRebuilder.MarkLayoutForRebuild(_scroller.Container);
+            }
+        }
+
+        private void EnsureHeightsMatchWidth()
+        {
+            float width = GetCellTextWidth();
+            if (Mathf.Approximately(_measuredWidth, width)) return;
+            _measuredWidth = width;
+            for (int i = 0; i < _messages.Count; i++)
+            {
+                var entry = _messages[i];
+                entry.Height = MeasureCellHeight(entry.FormattedText, width);
+                _messages[i] = entry;
+            }
+        }
+
+        public int GetNumberOfCells(EnhancedScroller scroller) => _messages.Count;
+
+        public float GetCellViewSize(EnhancedScroller scroller, int dataIndex) => _messages[dataIndex].Height;
+
+        public EnhancedScrollerCellView GetCellView(EnhancedScroller scroller, int dataIndex, int cellIndex)
+        {
+            var cellView = (ChatMessageCellView)scroller.GetCellView(_cellViewPrefab);
+            var entry = _messages[dataIndex];
+            cellView.SetData(entry.FormattedText, entry.Height);
+            return cellView;
         }
 
         // 채팅 입력칸에 커서를 놓는다 (Enter 단축키, 2026-12-26). 입력칸을 고르면 대화창도 열린다
@@ -175,6 +314,13 @@ namespace MySecondWorld.Network.Chat
         {
             _scrollView.SetActive(true);
             EscapeStack.Push(CloseChat);
+            if (_dirty && _scroller != null)
+            {
+                _dirty = false;
+                EnsureHeightsMatchWidth();
+                UpdateBottomAlignedPadding();
+                _scroller.ReloadData(1f);
+            }
         }
 
         // ESC: 입력을 끝내고 대화창을 닫는다 (캐릭터가 다시 움직일 수 있게, 2026-12-19)
