@@ -40,9 +40,10 @@
   <Project Path="Unity.VisualStudio.Editor.csproj" />
   <Project Path="Unity.XR.CoreUtils.csproj" />
   <Project Path="UniTask.csproj" />
-  <Project Path="MySecondWorld.Combat.csproj" />
+  <Project Path="EnhancedScroller_asmdef.csproj" />
   <Project Path="Unity.Searcher.Editor.csproj" />
   <Project Path="Mirror.Editor.csproj" />
+  <Project Path="MySecondWorld.Combat.csproj" />
   <Project Path="Unity.ResourceManager.csproj" />
   <Project Path="UnityEditor.TestRunner.csproj" />
   <Project Path="Unity.Services.CloudBuild.Editor.csproj" />
@@ -63,6 +64,7 @@
   <Project Path="Unity.TextMeshPro.csproj" />
   <Project Path="UniTask.Linq.csproj" />
   <Project Path="Unity.TextMeshPro.Editor.csproj" />
+  <Project Path="MySecondWorld.UI.csproj" />
   <Project Path="MySecondWorld.Inventory.csproj" />
   <Project Path="Unity.Burst.Editor.csproj" />
   <Project Path="VContainer.Editor.csproj" />
@@ -71,7 +73,6 @@
   <Project Path="MySecondWorld.Inventory.Items.csproj" />
   <Project Path="MySecondWorld.Foundation.csproj" />
   <Project Path="Unity.SysrootPackage.Editor.csproj" />
-  <Project Path="MySecondWorld.UI.csproj" />
   <Project Path="UnityEditor.UI.csproj" />
   <Project Path="Unity.RenderPipelines.Universal.2D.Editor.Overrides.csproj" />
   <Project Path="undream.llmunity.Runtime.csproj" />
