@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using EnhancedUI.EnhancedScroller;
 using MySecondWorld.UI;
 
 namespace MySecondWorld.EditorTools
@@ -734,12 +735,11 @@ namespace MySecondWorld.EditorTools
                 BindField(so, "_canvas", dialoguePanelTrans.gameObject);
                 BindField(so, "_floatingAudioHud", floatingHudGo);
                 BindField(so, "_npcNameText", nameTrans?.GetComponent<TextMeshProUGUI>());
-                BindField(so, "_chatContent", chatSectionRect.Find("Scroll View/Viewport/Content")?.GetComponent<RectTransform>());
+                BindField(so, "_scroller", chatSectionRect.Find("Scroll View/Scroller")?.GetComponent<EnhancedScroller>());
                 BindField(so, "_playerInputField", inputTrans?.GetComponent<TMP_InputField>());
                 BindField(so, "_submitButton", submitTrans?.GetComponent<Button>());
                 BindField(so, "_closeButton", closeTrans?.GetComponent<Button>());
                 BindField(so, "_backdropButton", root.transform.Find("Dialogue_Backdrop")?.GetComponent<Button>());
-                BindField(so, "_scrollRect", chatSectionRect.Find("Scroll View")?.GetComponent<ScrollRect>());
                 BindField(so, "_sttButton", sttTrans?.GetComponent<Button>());
                 BindField(so, "_ttsStopButton", ttsStopTrans?.GetComponent<Button>());
 
@@ -758,9 +758,9 @@ namespace MySecondWorld.EditorTools
                 BindField(so, "_recommendBuyButton", recommendBuyBtn);
                 BindField(so, "_recommendCloseButton", recommendCloseBtn);
 
-                var npcBubble = AssetDatabase.LoadAssetAtPath<GameObject>(NpcBubblePrefabPath);
-                var playerBubble = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerBubblePrefabPath);
-                var thinkingBubble = AssetDatabase.LoadAssetAtPath<GameObject>(ThinkingBubblePrefabPath);
+                var npcBubble = AssetDatabase.LoadAssetAtPath<ChatBubble>(NpcBubblePrefabPath);
+                var playerBubble = AssetDatabase.LoadAssetAtPath<ChatBubble>(PlayerBubblePrefabPath);
+                var thinkingBubble = AssetDatabase.LoadAssetAtPath<ChatBubble>(ThinkingBubblePrefabPath);
                 if (npcBubble != null) BindField(so, "_npcBubblePrefab", npcBubble);
                 if (playerBubble != null) BindField(so, "_playerBubblePrefab", playerBubble);
                 if (thinkingBubble != null) BindField(so, "_thinkingBubblePrefab", thinkingBubble);

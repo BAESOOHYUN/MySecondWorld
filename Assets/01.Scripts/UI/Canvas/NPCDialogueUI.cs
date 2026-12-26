@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
@@ -5,6 +6,7 @@ using TMPro;
 using R3;
 using VContainer;
 using MessagePipe;
+using EnhancedUI.EnhancedScroller;
 using MySecondWorld.AI;
 using MySecondWorld.AI.Voice;
 using MySecondWorld.CameraSystem;
@@ -19,25 +21,38 @@ namespace MySecondWorld.UI
     /// NPC 대화창 UI.
     /// TTS 문장 단위 텍스트 동기화, 입력 필드, ESC/닫기 버튼 지원.
     /// </summary>
-    public class NPCDialogueUI : MonoBehaviour, INPCDialogueUI, IItemRecommendUI
+    public class NPCDialogueUI : MonoBehaviour, INPCDialogueUI, IItemRecommendUI, IEnhancedScrollerDelegate
     {
+        private const int MaxEntries = 100;
+        private const float FallbackScrollerWidth = 588f;
+        private const float MinBubbleHeight = 60f;
+        private const float HeightSafetyBuffer = 2f;
+
+        private enum BubbleKind { Npc, Player, Thinking }
+
+        private struct DialogueEntry
+        {
+            public BubbleKind Kind;
+            public string Text;
+            public float Height;
+        }
+
         #region 인스펙터
         [Header("UI References")]
         [SerializeField] private GameObject _canvas;
         [SerializeField] private TextMeshProUGUI _npcNameText;
         [SerializeField] private TextMeshProUGUI _npcSubtitleText;
         [SerializeField] private TextMeshProUGUI _voiceCreditText;
-        [SerializeField] private Transform _chatContent;
+        [SerializeField] private EnhancedScroller _scroller;
         [SerializeField] private TMP_InputField _playerInputField;
         [SerializeField] private Button _submitButton;
         [SerializeField] private Button _closeButton;
         [SerializeField] private Button _backdropButton;
-        [SerializeField] private ScrollRect _scrollRect;
 
         [Header("Chat Bubble Prefabs")]
-        [SerializeField] private GameObject _npcBubblePrefab;
-        [SerializeField] private GameObject _playerBubblePrefab;
-        [SerializeField] private GameObject _thinkingBubblePrefab;
+        [SerializeField] private ChatBubble _npcBubblePrefab;
+        [SerializeField] private ChatBubble _playerBubblePrefab;
+        [SerializeField] private ChatBubble _thinkingBubblePrefab;
 
         [Header("Future: Voice")]
         [SerializeField] private Button _sttButton;
@@ -70,7 +85,13 @@ namespace MySecondWorld.UI
         private string _currentNpcGuid;
         private NPCMemorySO _currentMemory;
         private NPCSystemPromptSO _currentSystemPrompt;
-        private ChatBubble _thinkingBubble;
+        private readonly List<DialogueEntry> _entries = new();
+        private TextMeshProUGUI _measureText;
+        private float _measuredWidth = -1f;
+        private bool _dirty;
+        private RectOffset _npcPadding;
+        private RectOffset _playerPadding;
+        private RectOffset _thinkingPadding;
         private CancellationTokenSource _thinkingAnimCts;
         private CancellationTokenSource _sttCts;
         // 이번 응답에서 TTS 음성 문장이 한 번이라도 시작됐는가. ShowThinking()에서 false, sentenceStartedSub에서 true.
@@ -249,10 +270,25 @@ namespace MySecondWorld.UI
                 Debug.LogError($"[NPCDialogueUI] {name}: dialoguePanel이 연결되지 않았습니다.");
                 valid = false;
             }
-            if (_chatContent == null)
+            if (_scroller == null)
             {
-                Debug.LogError($"[NPCDialogueUI] {name}: _chatContent가 연결되지 않았습니다.");
+                Debug.LogError($"[NPCDialogueUI] {name}: _scroller가 연결되지 않았습니다.");
                 valid = false;
+            }
+            else
+            {
+                _scroller.Delegate = this;
+            }
+
+            _npcPadding = ReadBubblePadding(_npcBubblePrefab);
+            _playerPadding = ReadBubblePadding(_playerBubblePrefab);
+            _thinkingPadding = ReadBubblePadding(_thinkingBubblePrefab);
+
+            if (_npcBubblePrefab != null && _npcBubblePrefab.Text != null)
+            {
+                _measureText = Instantiate(_npcBubblePrefab.Text, transform);
+                _measureText.name = "__DialogueHeightMeasure";
+                _measureText.gameObject.SetActive(false);
             }
             if (_playerInputField == null)
             {
@@ -301,6 +337,16 @@ namespace MySecondWorld.UI
 
         private void OnDestroy()
         {
+            _thinkingAnimCts?.Cancel();
+            _thinkingAnimCts?.Dispose();
+            _thinkingAnimCts = null;
+
+            if (_scroller != null)
+                _scroller.Delegate = null;
+
+            if (_measureText != null)
+                Destroy(_measureText.gameObject);
+
             if (_currentMemory != null)
                 _currentMemory.OnMemoryChanged -= OnMemoryStateChanged;
             if (_closeButton != null)
@@ -389,12 +435,14 @@ namespace MySecondWorld.UI
                 _canvas.SetActive(true);
             if (_floatingAudioHud != null)
                 _floatingAudioHud.SetActive(true);
+            ReloadScrollerToBottom();
             if (!Application.isMobilePlatform) // 모바일이 아닐 때에만 인풋필드 활성화
                 _playerInputField.ActivateInputField();
         }
 
         public void Close()
         {
+            StopThinking(reload: false);
             EscapeStack.Remove(Close);
             HideRecommend();   // 이전 대화의 카드가 남지 않게
 
@@ -512,74 +560,95 @@ namespace MySecondWorld.UI
         #endregion
 
         #region 채팅 버블
-        private void ShowPlayerBubble(string text)
-        {
-            if (_playerBubblePrefab == null || _chatContent == null)
-                return;
-            var go = Instantiate(_playerBubblePrefab, _chatContent);
-            go.GetComponent<ChatBubble>().SetText(text);
-            ScrollToBottom();
-        }
+        private void ShowPlayerBubble(string text) => AppendEntry(BubbleKind.Player, text, scrollToBottom: true);
 
         public void ShowThinking()
         {
             _ttsSentenceStarted = false; // 플래그 초기화
             _fallbackShown = false;
-            if (_thinkingBubblePrefab == null || _chatContent == null) return;
+            if (_thinkingBubblePrefab == null || _scroller == null) return;
 
             // 이전 생각중 버블 정리 (방어코드)
             // ex) 플레이어가 Submit을 빠르게 두 번 눌렀을 때
             // ex) 네트워크 재시도로 NPCThinkingStartedEvent가 두 번 왔을 때
-            StopThinking();
+            StopThinking(reload: false);
 
-            var go = Instantiate(_thinkingBubblePrefab, _chatContent);
-            _thinkingBubble = go.GetComponent<ChatBubble>();
+            AppendEntry(BubbleKind.Thinking, ".", scrollToBottom: true);
             _thinkingAnimCts = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            AnimateThinking(_thinkingBubble, _thinkingAnimCts.Token).Forget();
-            ScrollToBottom();
+            AnimateThinking(_thinkingAnimCts.Token).Forget();
         }
 
-        private void StopThinking()
+        private void StopThinking(bool reload = true)
         {
             _thinkingAnimCts?.Cancel();
             _thinkingAnimCts?.Dispose();
             _thinkingAnimCts = null;
 
-            if (_thinkingBubble != null)
+            bool removed = false;
+            for (int i = _entries.Count - 1; i >= 0; i--)
             {
-                Destroy(_thinkingBubble.gameObject);
-                _thinkingBubble = null;
+                if (_entries[i].Kind == BubbleKind.Thinking)
+                {
+                    _entries.RemoveAt(i);
+                    removed = true;
+                }
             }
+
+            if (removed && reload)
+                ReloadScrollerToBottom();
         }
 
-        private async UniTaskVoid AnimateThinking(ChatBubble bubble, CancellationToken ct)
+        private async UniTaskVoid AnimateThinking(CancellationToken ct)
         {
             string[] frames = { ".", "..", "..." };
             int i = 0;
             while (!ct.IsCancellationRequested)
             {
-                if (bubble == null) return;
-                bubble.SetText(frames[i % 3]);
+                int idx = FindThinkingIndex();
+                if (idx < 0) return;
+
+                string frame = frames[i % 3];
+                var entry = _entries[idx];
+                entry.Text = frame;
+                _entries[idx] = entry;
+
+                if (_scroller != null && _scroller.gameObject.activeInHierarchy)
+                {
+                    var cell = _scroller.GetCellViewAtDataIndex(idx) as ChatBubble;
+                    if (cell != null) cell.SetText(frame);
+                }
+
                 i++;
                 await UniTask.Delay(400, cancellationToken: ct);
             }
         }
 
+        private int FindThinkingIndex()
+        {
+            for (int i = _entries.Count - 1; i >= 0; i--)
+            {
+                if (_entries[i].Kind == BubbleKind.Thinking)
+                    return i;
+            }
+            return -1;
+        }
+
         // TTS 문장 도착 시 즉시 누적 표시 — TTS 재생과 동기화
         private void AppendSentence(string sentence)
         {
-            StopThinking();
-            if (_npcBubblePrefab == null || _chatContent == null) return;
-            var go = Instantiate(_npcBubblePrefab, _chatContent);
-            go.GetComponent<ChatBubble>().SetText(sentence);
-            ScrollToBottom();
+            StopThinking(reload: false);
+            if (_npcBubblePrefab == null || _scroller == null) return;
+            AppendEntry(BubbleKind.Npc, sentence, scrollToBottom: true);
         }
 
         private void ClearChat()
         {
-            StopThinking();
-            foreach (Transform child in _chatContent)
-                Destroy(child.gameObject);
+            StopThinking(reload: false);
+            _entries.Clear();
+            if (_scroller != null && _scroller.gameObject.activeInHierarchy)
+                _scroller.ReloadData(0f);
+            else
+                _dirty = true;
         }
 
         /// <summary>
@@ -588,29 +657,129 @@ namespace MySecondWorld.UI
         private void RestoreHistoryToChat(NPCMemorySO memory)
         {
             if (memory == null || memory.DialogueHistory == null || memory.DialogueHistory.Count == 0) return;
-            if (_chatContent == null) return;
+
+            float cellWidth = GetCellWidth();
             foreach (var entry in memory.DialogueHistory)
             {
                 if (!string.IsNullOrEmpty(entry.userText) && _playerBubblePrefab != null)
-                {
-                    var userGo = Instantiate(_playerBubblePrefab, _chatContent);
-                    userGo.GetComponent<ChatBubble>()?.SetText(entry.userText);
-                }
+                    AddHistoryEntry(BubbleKind.Player, entry.userText, cellWidth);
                 if (!string.IsNullOrEmpty(entry.npcText) && _npcBubblePrefab != null)
-                {
-                    var npcGo = Instantiate(_npcBubblePrefab, _chatContent);
-                    npcGo.GetComponent<ChatBubble>()?.SetText(NPCBrain.StripRecommendTag(entry.npcText));
-                }
+                    AddHistoryEntry(BubbleKind.Npc, NPCBrain.StripRecommendTag(entry.npcText), cellWidth);
             }
 
-            ScrollToBottom();
+            _dirty = true;
         }
 
-        private void ScrollToBottom()
+        private void AddHistoryEntry(BubbleKind kind, string text, float cellWidth)
         {
+            if (_entries.Count >= MaxEntries)
+                _entries.RemoveAt(0);
+            _entries.Add(new DialogueEntry
+            {
+                Kind = kind,
+                Text = text,
+                Height = MeasureBubbleHeight(kind, text, cellWidth)
+            });
+        }
+
+        private void AppendEntry(BubbleKind kind, string text, bool scrollToBottom)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            float cellWidth = GetCellWidth();
+            if (_entries.Count >= MaxEntries)
+                _entries.RemoveAt(0);
+            _entries.Add(new DialogueEntry
+            {
+                Kind = kind,
+                Text = text,
+                Height = MeasureBubbleHeight(kind, text, cellWidth)
+            });
+
+            if (scrollToBottom)
+                ReloadScrollerToBottom();
+            else
+                _dirty = true;
+        }
+
+        private void ReloadScrollerToBottom()
+        {
+            if (_scroller == null || !_scroller.gameObject.activeInHierarchy)
+            {
+                _dirty = true;
+                return;
+            }
+            _dirty = false;
             Canvas.ForceUpdateCanvases();
-            if (_scrollRect != null)
-                _scrollRect.verticalNormalizedPosition = 0f;
+            EnsureHeightsMatchWidth();
+            _scroller.ReloadData(1f);
+        }
+
+        private static RectOffset ReadBubblePadding(ChatBubble prefab)
+        {
+            if (prefab != null && prefab.TryGetComponent<VerticalLayoutGroup>(out var vlg) && vlg.padding != null)
+                return new RectOffset(vlg.padding.left, vlg.padding.right, vlg.padding.top, vlg.padding.bottom);
+            return new RectOffset(15, 15, 15, 15);
+        }
+
+        private RectOffset GetBubblePadding(BubbleKind kind) => kind switch
+        {
+            BubbleKind.Player => _playerPadding ?? new RectOffset(15, 15, 15, 15),
+            BubbleKind.Thinking => _thinkingPadding ?? new RectOffset(15, 15, 15, 15),
+            _ => _npcPadding ?? new RectOffset(15, 15, 15, 15)
+        };
+
+        private ChatBubble GetBubblePrefab(BubbleKind kind) => kind switch
+        {
+            BubbleKind.Player => _playerBubblePrefab,
+            BubbleKind.Thinking => _thinkingBubblePrefab,
+            _ => _npcBubblePrefab
+        };
+
+        private float GetCellWidth()
+        {
+            float scrollerWidth = _scroller != null ? ((RectTransform)_scroller.transform).rect.width : FallbackScrollerWidth;
+            if (scrollerWidth <= 0f) scrollerWidth = FallbackScrollerWidth;
+            int padH = _scroller != null && _scroller.padding != null
+                ? _scroller.padding.left + _scroller.padding.right
+                : 20;
+            return Mathf.Max(160f, scrollerWidth - padH);
+        }
+
+        private float MeasureBubbleHeight(BubbleKind kind, string text, float cellWidth)
+        {
+            var pad = GetBubblePadding(kind);
+            if (_measureText == null) return MinBubbleHeight;
+
+            // Thinking 버블은 항상 "..." 기준으로 높이를 고정해 점 개수 변화 시 흔들림을 막는다.
+            string sample = kind == BubbleKind.Thinking ? "..." : text;
+            float textWidth = Mathf.Max(80f, cellWidth - (pad.left + pad.right));
+            Vector2 pref = _measureText.GetPreferredValues(sample, textWidth, 0f);
+            return Mathf.Max(MinBubbleHeight, Mathf.Ceil(pref.y) + HeightSafetyBuffer + pad.top + pad.bottom);
+        }
+
+        private void EnsureHeightsMatchWidth()
+        {
+            float cellWidth = GetCellWidth();
+            if (Mathf.Approximately(_measuredWidth, cellWidth)) return;
+            _measuredWidth = cellWidth;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var entry = _entries[i];
+                entry.Height = MeasureBubbleHeight(entry.Kind, entry.Text, cellWidth);
+                _entries[i] = entry;
+            }
+        }
+
+        public int GetNumberOfCells(EnhancedScroller scroller) => _entries.Count;
+
+        public float GetCellViewSize(EnhancedScroller scroller, int dataIndex) => _entries[dataIndex].Height;
+
+        public EnhancedScrollerCellView GetCellView(EnhancedScroller scroller, int dataIndex, int cellIndex)
+        {
+            var entry = _entries[dataIndex];
+            var cell = (ChatBubble)scroller.GetCellView(GetBubblePrefab(entry.Kind));
+            cell.SetData(entry.Text, entry.Height);
+            return cell;
         }
 
         // 안전망: TTS가 정상 작동하면 _ttsSentenceStarted가 true가 되어 아무것도 안 하고,
@@ -697,6 +866,8 @@ namespace MySecondWorld.UI
             // 화면 노출 제어
             if (_chatSection != null) _chatSection.SetActive(!isMemoryTab);
             if (_memorySection != null) _memorySection.SetActive(isMemoryTab);
+            if (!isMemoryTab && _dirty)
+                ReloadScrollerToBottom();
 
             // 탭 버튼 비주얼 (피그마 스타일: 활성 탭 골드/선명한 텍스트, 비활성 탭 다크 톤)
             if (_tabHistoryBtn != null)
