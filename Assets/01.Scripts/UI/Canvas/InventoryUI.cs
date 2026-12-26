@@ -9,7 +9,7 @@ using Cleverous.VaultInventory;
 using MySecondWorld.Customization;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Inventory;
-using MySecondWorld.Pool;
+using EnhancedUI.EnhancedScroller;
 using MySecondWorld.Combat.Player;
 
 namespace MySecondWorld.UI
@@ -25,9 +25,11 @@ namespace MySecondWorld.UI
         Consumable
     }
 
-    public class InventoryUI : MonoBehaviour
+    public class InventoryUI : MonoBehaviour, IEnhancedScrollerDelegate
     {
         #region 상수 · 정적 데이터
+
+        private const float RowCellHeight = 92f;
 
         // 슬롯 → 탭 : 이 슬롯은 어느 탭에 속하나 (이미 있음)
         private static readonly Dictionary<EquipmentSlotType, InventoryCategoryTab> SlotToTab = new()
@@ -52,8 +54,8 @@ namespace MySecondWorld.UI
 
         #region 인스펙터 설정
         [Header("슬롯")]
-        [SerializeField] private Transform _slotContent; // GridLayoutGroup 부착
-        [SerializeField] private InventorySlotButton _slotButtonPrefab;
+        [SerializeField] private EnhancedScroller _scroller;
+        [SerializeField] private InventoryRowCellView _rowCellPrefab;
 
         [Header("카테고리 탭")]
         [SerializeField] private Button _tabAllButton;
@@ -82,12 +84,11 @@ namespace MySecondWorld.UI
         #region 상태
 
         // ── 화면 상태 ──
-        private readonly List<InventorySlotButton> _spawnedSlots = new();
+        private readonly List<InventorySlotEntry> _entries = new();
         private InventoryCategoryTab _currentTab = InventoryCategoryTab.All;
         private ShopUI _activeShop;
         private bool _openRequested; // 이 UI가 열린적이 있는지 체크
         private bool _changePending; // 이번 프레임의 변경 처리가 이미 예약되어 있는가
-        private GameObjectPool _slotPool; // 슬롯 버튼 풀
 
         // ── 구독 기억 ──
         // Open() 시점에 구독한 인스턴스를 기억 — Close() 때 다른 인스턴스로 바뀌어도 정확히 해당 구독만 해제
@@ -168,6 +169,9 @@ namespace MySecondWorld.UI
                 _paperdollUI.OnSlotSelected += HandlePaperdollSlotSelected;
             }
 
+            if (_scroller != null)
+                _scroller.Delegate = this;
+
             // 아직 아무도 안 열었을 때만 닫아 둔다.
             // (Toggle이라 UI close로 시작시 첫번째 open 입력이 안먹히는 경우를 방지)
             if (!_openRequested)
@@ -181,7 +185,8 @@ namespace MySecondWorld.UI
         private void OnDestroy()
         {
             PlayerHealth.LocalDeathStarted -= HandleLocalDeathStarted;
-            _slotPool?.Dispose();
+            if (_scroller != null)
+                _scroller.Delegate = null;
 
             if (_inventoryProvider != null)
                 _inventoryProvider.OnProvided -= HandleProvided;   // 닫혀 있는 동안은 신호를 받지 않는다
@@ -282,7 +287,7 @@ namespace MySecondWorld.UI
             // 입은 파츠의 칸 번호 기록이 비어 있으면(앱을 새로 시작한 직후) 같은 아이템이 든 첫 칸으로 채운다.
             // 채운 뒤에 목록을 그려야 입은 칸이 "해제"로 표시된다.
             _appearanceService?.RestoreEquippedInventorySlots(_subscribedInventory);
-            Refresh();
+            Refresh(resetScroll: true);
         }
 
         // 인벤토리 창을 닫는다: Open()에서 건 구독을 모두 풀고 창을 숨긴 뒤 OnClosed를 알린다
@@ -319,7 +324,7 @@ namespace MySecondWorld.UI
         {
             _activeShop = shop;
             if (gameObject.activeSelf)
-                Refresh();
+                Refresh(resetScroll: false);
         }
 
         // 창 뒤의 배경 버튼(허공 클릭으로 닫기)을 켜고 끈다
@@ -353,20 +358,21 @@ namespace MySecondWorld.UI
             await UniTask.NextFrame(destroyCancellationToken);
             _changePending = false;
             if (_subscribedInventory == null || !gameObject.activeSelf) return; // 그사이 창이 닫혔다면 할 일 없음
-            Refresh();
+            Refresh(resetScroll: false);
         }
 
         // 장착한 무기(또는 그 칸)가 바뀌었다는 알림을 받으면 목록을 다시 그린다
-        private void OnMainHandEquipChanged() => Refresh();
+        private void OnMainHandEquipChanged() => Refresh(resetScroll: false);
 
         // 외형(입은 파츠)이 바뀌었다는 알림을 받으면 목록을 다시 그린다
-        private void OnAppearanceChanged() => Refresh();
+        private void OnAppearanceChanged() => Refresh(resetScroll: false);
 
         // 성별 필터가 바뀌었다는 알림을 받으면: 토글 표시를 맞추고 목록을 다시 그린다
         private void OnGenderFilterChanged(CharacterGenderFilter filter)
         {
             UpdateGenderFilterVisuals();
-            Refresh();
+            if (gameObject.activeSelf)
+                Refresh(resetScroll: true);
         }
 
         #endregion
@@ -374,15 +380,12 @@ namespace MySecondWorld.UI
         #region ③ 목록 그리기
 
         // 인벤토리 목록을 처음부터 다시 그린다: 페이퍼돌을 갱신하고,
-        // 성별 필터와 탭을 통과한 아이템마다 슬롯 버튼을 만든다.
-        // 슬롯마다 장착 버튼 노출 여부, 장착 중 표시,
-        // 버리기·장착 동작을 정해 연결한다.
-        private void Refresh()
+        // 성별 필터와 탭을 통과한 아이템 정보를 모아 EnhancedScroller에 전달한다.
+        // resetScroll이 false면 장착/해제/판매/버리기 등 제자리 갱신 시 현재 스크롤 위치를 유지한다.
+        private void Refresh(bool resetScroll = false)
         {
             RefreshGold(_subscribedInventoryActions?.Gold ?? 0);
-            ReleaseAllSlots();
-            _slotPool ??= new GameObjectPool(
-                () => Instantiate(_slotButtonPrefab, _slotContent).gameObject, defaultCapacity: 30, maxSize: 100);
+            _entries.Clear();
 
             if (_paperdollUI != null)
             {
@@ -392,7 +395,13 @@ namespace MySecondWorld.UI
             }
 
             var inv = _inventoryProvider?.Inventory;
-            if (inv == null) return;
+            if (inv == null)
+            {
+                ReloadScroller(resetScroll: true);
+                return;
+            }
+
+            bool isShopMode = _activeShop != null && _activeShop.IsOpen;
 
             for (int i = 0; i < inv.MaxSlots; i++)
             {
@@ -409,10 +418,6 @@ namespace MySecondWorld.UI
                     continue;
 
                 int capturedIndex = i;
-                var slotObject = _slotPool.Rent();      // 풀이 SetActive(true)까지 해 준다
-                slotObject.transform.SetAsLastSibling(); // 풀은 나중에 반납한 것을 먼저 내주므로, 꺼낸 순서대로 화면 순서를 맞춘다
-                var slot = slotObject.GetComponent<InventorySlotButton>();
-
                 bool isConsumable = stack.Source is ConsumableItem; // 소모품(포션 등)인지 판별
 
                 // 장착 버튼을 보일지 정하는 사전 차단.
@@ -443,41 +448,77 @@ namespace MySecondWorld.UI
                                     && _appearanceService.IsPartEquipped(partCheck, capturedIndex);
 
                 bool isEquipped = isEquippedWeapon || isEquippedPart;
-                bool isShopMode = _activeShop != null && _activeShop.IsOpen;
 
-                slot.Setup(
-                   stack.Source.UiIcon,
-                   stack.StackSize,
-                   isEquippable,
-                   isConsumable,
-                   isEquipped,
-                   onDiscard: () =>
-                   {
-                       if (isShopMode) // ← 상점 모드: 클릭한 아이템 판매
-                       {
-                           _activeShop.RequestSell(stack.Source, capturedIndex);
-                           return;
-                       }
-
-                       // ↓ 여기부터는 '상점 모드가 아닐 때'만 실행된다 (기존 코드 그대로)
-                       // 로컬 예측: 버리려는 칸이 지금 장착한 칸이면 즉시 로컬 비주얼 해제
-                       if (_inventoryProvider.WeaponActions != null
-                           && _inventoryProvider.WeaponActions.CurrentMainHandInventorySlotIndex == capturedIndex)
-                       {
-                           _inventoryProvider.WeaponActions.UnequipMainHand();
-                       }
-
-                       // UI에서 "버리기" 버튼 클릭 시 그 슬롯의 아이템을 '전량 제거'.
-                       _inventoryProvider.InventoryActions?.DiscardItem(capturedIndex);
-                   },
-                   onAction: ResolveEquipAction(stack.Source, capturedIndex),
-                   isShopMode: isShopMode);
-
-                // 슬롯은 풀에서 재사용되니, 장비가 아닌 아이템에서도 null을 넘겨 이전 배지를 꺼 줘야한다.
-                slot.SetGenderBadge(_appearanceService?.GetItemGender(stack.Source));
-
-                _spawnedSlots.Add(slot);
+                _entries.Add(new InventorySlotEntry(
+                    capturedIndex,
+                    stack.Source,
+                    stack.StackSize,
+                    isEquippable,
+                    isConsumable,
+                    isEquipped,
+                    isShopMode,
+                    _appearanceService?.GetItemGender(stack.Source)));
             }
+
+            ReloadScroller(resetScroll);
+        }
+
+        private void ReloadScroller(bool resetScroll)
+        {
+            if (_scroller == null || !_scroller.gameObject.activeInHierarchy) return;
+            if (_scroller.Delegate == null)
+                _scroller.Delegate = this;
+
+            if (resetScroll)
+            {
+                _scroller.ReloadData(0f);
+                return;
+            }
+
+            float prevScrollPos = _scroller.ScrollPosition;
+            _scroller.ReloadData(0f);
+            if (prevScrollPos > 0f && _scroller.ScrollSize > 0f)
+                _scroller.SetScrollPositionImmediately(Mathf.Clamp(prevScrollPos, 0f, _scroller.ScrollSize));
+        }
+
+        public int GetNumberOfCells(EnhancedScroller scroller)
+        {
+            int cols = _rowCellPrefab != null ? _rowCellPrefab.ColumnsPerRow : 4;
+            return Mathf.CeilToInt((float)_entries.Count / cols);
+        }
+
+        public float GetCellViewSize(EnhancedScroller scroller, int dataIndex) => RowCellHeight;
+
+        public EnhancedScrollerCellView GetCellView(EnhancedScroller scroller, int dataIndex, int cellIndex)
+        {
+            var row = (InventoryRowCellView)scroller.GetCellView(_rowCellPrefab);
+            int startIndex = dataIndex * row.ColumnsPerRow;
+            row.SetData(_entries, startIndex, HandleSlotDiscard, HandleSlotAction);
+            return row;
+        }
+
+        private void HandleSlotDiscard(InventorySlotEntry entry)
+        {
+            if (entry.IsShopMode && _activeShop != null && _activeShop.IsOpen) // ← 상점 모드: 클릭한 아이템 판매
+            {
+                _activeShop.RequestSell(entry.Item, entry.SlotIndex);
+                return;
+            }
+
+            // 로컬 예측: 버리려는 칸이 지금 장착한 칸이면 즉시 로컬 비주얼 해제
+            if (_inventoryProvider.WeaponActions != null
+                && _inventoryProvider.WeaponActions.CurrentMainHandInventorySlotIndex == entry.SlotIndex)
+            {
+                _inventoryProvider.WeaponActions.UnequipMainHand();
+            }
+
+            // UI에서 "버리기" 버튼 클릭 시 그 슬롯의 아이템을 '전량 제거'.
+            _inventoryProvider.InventoryActions?.DiscardItem(entry.SlotIndex);
+        }
+
+        private void HandleSlotAction(InventorySlotEntry entry)
+        {
+            ResolveEquipAction(entry.Item, entry.SlotIndex)?.Invoke();
         }
 
         private void RefreshGold(int gold)
@@ -565,7 +606,7 @@ namespace MySecondWorld.UI
                 _appearanceService?.UnequipWearableItem(item);
             }
             _paperdollUI?.ClearSelection();   // 슬롯을 눌러 해제해도 하이라이트를 끈다
-            Refresh();
+            Refresh(resetScroll: false);
         }
 
         #endregion
@@ -585,7 +626,7 @@ namespace MySecondWorld.UI
                     _paperdollUI.ClearSelection(); //하이라이트 해제
             }
 
-            Refresh();
+            Refresh(resetScroll: true);
         }
 
         // "(페이퍼돌)슬롯이 선택됐다"는 알림을 받았을 때 인벤토리 탭을 그 슬롯의 탭으로 옮기는 함수
@@ -597,17 +638,6 @@ namespace MySecondWorld.UI
         #endregion
 
         #region 헬퍼 메서드
-        
-        // 지금 그려진 슬롯 버튼을 모두 풀에 반납하고 목록을 비운다 (Refresh가 시작할 때 부른다)
-        private void ReleaseAllSlots()
-        {
-            foreach (var slot in _spawnedSlots)
-            {
-                if (slot != null)
-                    _slotPool.Return(slot.gameObject); // 풀이 SetActive(false)까지 해 준다
-            }
-            _spawnedSlots.Clear();
-        }
 
         // 탭 버튼 5개의 색을 현재 선택된 탭 기준으로 다시 칠한다
         private void UpdateTabVisuals()
