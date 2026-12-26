@@ -17,7 +17,7 @@ namespace MySecondWorld.Network.Chat
     {
         private const int DeathOverlayChatSortingOrder = 91; // DeathCanvas(90) 위, ConfirmCanvas(99)·ScreenFade(100) 아래
         private const int MaxMessages = 100;
-        private const float FallbackScrollerWidth = 376f;
+        private const float FallbackScrollerWidth = 399f;
         private const float MinCellHeight = 24f;
 
         private struct ChatEntry

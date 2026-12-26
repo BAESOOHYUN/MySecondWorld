@@ -24,7 +24,7 @@ namespace MySecondWorld.UI
     public class NPCDialogueUI : MonoBehaviour, INPCDialogueUI, IItemRecommendUI, IEnhancedScrollerDelegate
     {
         private const int MaxEntries = 100;
-        private const float FallbackScrollerWidth = 588f;
+        private const float FallbackScrollerWidth = 604f;
         private const float MinBubbleHeight = 60f;
         private const float HeightSafetyBuffer = 2f;
 
