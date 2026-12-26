@@ -20,8 +20,8 @@ namespace MySecondWorld.Customization
         // 상점에서 사기. quantity: 살 개수
         void BuyItem(int itemDbKey, int quantity, uint shopNetId);
 
-        // 상점에 팔기. slotIndex: 팔 칸
-        void SellItem(int slotIndex, uint shopNetId);
+        // 상점에 팔기. slotIndex: 팔 칸, quantity: 팔 개수
+        void SellItem(int slotIndex, int quantity, uint shopNetId);
 
         // 부활 아이템 사용 시도
         bool TryUseReviveItemOn(UnityEngine.GameObject target);

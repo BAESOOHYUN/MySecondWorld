@@ -133,7 +133,7 @@ namespace MySecondWorld.Network
         #region 상점 거래
 
         public void BuyItem(int itemDbKey, int quantity, uint shopNetId) => CmdBuyItem(itemDbKey, quantity, shopNetId);
-        public void SellItem(int slotIndex, uint shopNetId) => CmdSellItem(slotIndex, shopNetId);
+        public void SellItem(int slotIndex, int quantity, uint shopNetId) => CmdSellItem(slotIndex, quantity, shopNetId);
 
         // 구매: 아이템을 최대 quantity개까지 넣고, 실제로 들어간 개수(added)만큼만 골드를 차감한다
         // 실제로 가방에 들어간 개수(added = quantity - leftover)만큼만 골드를 차감하면 위 칸부터 99, 99까지 채워지고 남는 수량은 자동으로 미결제(반품) 처리
@@ -160,17 +160,18 @@ namespace MySecondWorld.Network
             ServerTrySpendGold(UnitBuyPrice * added);                   // 실제 들어간 개수만큼만 차감
         }
 
-        // 판매: 지정한 칸의 아이템 1개를 내고 판매가(UnitSellPrice)만큼 골드를 받는다
+        // 판매: 지정한 칸의 아이템을 최대 quantity개 내고 판매가(UnitSellPrice)만큼 골드를 받는다
         [Command]
-        private void CmdSellItem(int slotIndex, uint shopNetId)
+        private void CmdSellItem(int slotIndex, int quantity, uint shopNetId)
         {
             if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
-            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots) return;
-            var item = _inventory.Get(slotIndex)?.Source;
-            if (item == null) return;
+            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots || quantity < 1) return;
+            var stack = _inventory.Get(slotIndex);
+            if (stack?.Source == null || stack.StackSize < 1) return;
 
-            _inventory.DoTake(slotIndex, 1);
-            ServerAddGold(UnitSellPrice);
+            int sellCount = Mathf.Min(quantity, stack.StackSize);
+            if (_inventory.DoTake(slotIndex, sellCount) != 0) return;
+            ServerAddGold(UnitSellPrice * sellCount);
 
             // 판 칸이 장착한 칸이면 해제. 반드시 CompactInventory보다 먼저
             // CompactInventory을 먼저 하면 다음 복사본이 빈 칸을 가려 해제가 안 된다

@@ -233,6 +233,8 @@ namespace MySecondWorld.UI
         // 상점 카탈로그 항목 클릭 → 구매 확인 팝업 표시
         public void RequestPurchase(RootItem item, uint shopNetId)
         {
+            if (item == null) return;
+
             var inv = _inventoryProvider.Inventory;
             int freeCapacity = inv != null ? CountFreeCapacity(inv, item) : item.MaxStackSize;
             if (freeCapacity < 1)
@@ -248,27 +250,43 @@ namespace MySecondWorld.UI
                 return;
             }
 
+            string statSummary = ItemStatFormatter.FormatStatSummary(item);
+            string desc = !string.IsNullOrEmpty(statSummary)
+                ? ItemStatFormatter.TrimStatSuffix(item.Description)
+                : item.Description;
+
             _pendingSale = null;
             _pendingPurchase = item;
             _pendingPurchaseShopNetId = shopNetId;
             _confirmPanel?.ShowWithQuantity("구매 확인",
-                                quantity => $"<color=#FFE066>{item.Title}</color> 구매\n" +
-                                            $"<size=13>{item.Description}</size>\n" +
-                                            $"<size=13><color=#AAAAAA>비용: {quantity:N0} 골드 소모</color></size>",
-                                            "구매", max, ConfirmTrade);
+                quantity =>
+                {
+                    var lines = new List<string>(4) { $"<color=#FFE066>{item.Title}</color> 구매" };
+                    if (!string.IsNullOrWhiteSpace(desc))
+                        lines.Add($"<size=13>{desc}</size>");
+                    if (!string.IsNullOrEmpty(statSummary))
+                        lines.Add($"<size=13><color=#7DD3FC>{statSummary}</color></size>");
+                    lines.Add($"<size=13><color=#AAAAAA>비용: {quantity:N0} 골드 소모</color></size>");
+                    return string.Join("\n", lines);
+                },
+                "구매", max, ConfirmTrade);
         }
 
         // 인벤토리 가방 아이템 클릭 → 판매 확인 팝업 표시
         public void RequestSell(RootItem item, int inventorySlotIndex)
         {
             if (item == null) return;
+            int max = _inventoryProvider?.Inventory?.Get(inventorySlotIndex)?.StackSize ?? 0;
+            if (max < 1) return;
+
             _pendingPurchase = null;
             _pendingSale = item;
             _pendingSaleSlotIndex = inventorySlotIndex;   // 서버에 보낼 판매 칸 번호 기억
 
-            string message = $"<color=#FFE066>{item.Title}</color> 판매\n<size=13><color=#AAAAAA>보상: 1 골드 획득</color></size>";
-
-            _confirmPanel?.Show("판매 확인", message, "판매", () => ConfirmTrade(1));
+            _confirmPanel?.ShowWithQuantity("판매 확인",
+                quantity => $"<color=#FFE066>{item.Title}</color> 판매\n" +
+                            $"<size=13><color=#AAAAAA>보상: {quantity:N0} 골드 획득</color></size>",
+                "판매", max, ConfirmTrade);
         }
 
         // 판매할 수 없는 아이템(소모품 등)을 상점 모드에서 눌렀을 때: 같은 확인 팝업에 안내만 띄운다
@@ -288,7 +306,7 @@ namespace MySecondWorld.UI
             {
                 // 판매: 아이템을 내고 골드를 받는다
                 // 판매할 칸 번호를 서버에 보내고, 서버가 그 칸을 검증해서 뺀다. 장착 칸이 비면 ServerValidateMainHand가 해제
-                _inventoryProvider.InventoryActions?.SellItem(_pendingSaleSlotIndex, _shopNetId);
+                _inventoryProvider.InventoryActions?.SellItem(_pendingSaleSlotIndex, quantity, _shopNetId);
                 _pendingSale = null;
                 _pendingSaleSlotIndex = -1;   // 다 쓴 값은 초기화
             }
