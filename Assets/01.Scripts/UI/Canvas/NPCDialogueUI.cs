@@ -14,6 +14,7 @@ using System.Threading;
 using UnityEngine.EventSystems;
 using Cleverous.VaultInventory;
 using MySecondWorld.Inventory.Items;
+using MySecondWorld.Network;
 
 namespace MySecondWorld.UI
 {
@@ -27,6 +28,12 @@ namespace MySecondWorld.UI
         private const float FallbackScrollerWidth = 604f;
         private const float MinBubbleHeight = 60f;
         private const float HeightSafetyBuffer = 2f;
+        private const string ClearDialogueConfirmTitle = "대화 새로 시작";
+        private const string ClearDialogueConfirmMessage =
+            "이전 대화 흐름이 꼬였을 때 맥락을 초기화합니다.\n" +
+            "<size=92%><color=#DCE6F2>• 화면 채팅과 이번 세션의 AI 최근 맥락만 비워집니다.\n" +
+            "• 호감도와 '기억' 탭의 사실은 그대로 유지됩니다.\n" +
+            "• 서버 기록은 남아 재접속 시 이전 대화가 복구됩니다.</color></size>";
 
         private enum BubbleKind { Npc, Player, Thinking }
 
@@ -46,6 +53,7 @@ namespace MySecondWorld.UI
         [SerializeField] private EnhancedScroller _scroller;
         [SerializeField] private TMP_InputField _playerInputField;
         [SerializeField] private Button _submitButton;
+        [SerializeField] private Button _clearChatButton;
         [SerializeField] private Button _closeButton;
         [SerializeField] private Button _backdropButton;
 
@@ -107,6 +115,8 @@ namespace MySecondWorld.UI
         private bool _llmResponseCompleted;
 
         private IShopUI _shopUI;                 // 구매는 ShopUI의 확인 팝업 흐름을 재사용
+        private IUIManager _uiManager;
+        private ConfirmPanelUI _confirmPanel;
         private RootItem _recommendItem;
         private uint _recommendShopNetId;
         #endregion
@@ -137,7 +147,8 @@ namespace MySecondWorld.UI
             ISubscriber<NPCSentenceStartedEvent> sentenceStartedSub,
             IPublisher<NPCStopTTSEvent> stopTTSPub,
             ISTTService stt,
-            IShopUI shopUI
+            IShopUI shopUI,
+            IUIManager uiManager = null
             )
         {
             Debug.Log($"[NPCDialogueUI] Construct 호출(임시 진단) 누적 {++_dbgConstructCount}회, instance={GetInstanceID()}");
@@ -205,6 +216,7 @@ namespace MySecondWorld.UI
             _stopTTSPub = stopTTSPub;
             _stt = stt;
             _shopUI = shopUI;
+            _uiManager = uiManager;
 
             // 버튼 연결은 객체당 한 번만 — 이 UI는 파괴되지 않고 재접속 때마다 Construct가 다시 불린다
             if (!_uiWired)
@@ -306,6 +318,8 @@ namespace MySecondWorld.UI
                 valid = false;
             }
 
+            if (_clearChatButton != null)
+                _clearChatButton.onClick.AddListener(RequestClearDialogue);
             if (_closeButton != null)
                 _closeButton.onClick.AddListener(Close);
             if (_backdropButton != null)
@@ -349,6 +363,8 @@ namespace MySecondWorld.UI
 
             if (_currentMemory != null)
                 _currentMemory.OnMemoryChanged -= OnMemoryStateChanged;
+            if (_clearChatButton != null)
+                _clearChatButton.onClick.RemoveListener(RequestClearDialogue);
             if (_closeButton != null)
                 _closeButton.onClick.RemoveListener(Close);
             if (_backdropButton != null)
@@ -418,7 +434,7 @@ namespace MySecondWorld.UI
                 bool hasActor = !string.IsNullOrEmpty(actor);
                 _voiceCreditText.gameObject.SetActive(hasActor);
                 if (hasActor)
-                    _voiceCreditText.text = $"Typecast로 제작 · <color=#DCE6F2>{actor}</color>\n<size=88%>typecast.ai</size>";
+                    _voiceCreditText.text = $"<color=#DCE6F2>CV. {actor}</color>\n<size=85%>Typecast로 제작 · typecast.ai</size>";
             }
         }
 
@@ -444,6 +460,7 @@ namespace MySecondWorld.UI
         {
             StopThinking(reload: false);
             EscapeStack.Remove(Close);
+            _confirmPanel?.Hide();
             HideRecommend();   // 이전 대화의 카드가 남지 않게
 
             if (_currentMemory != null)
@@ -520,6 +537,8 @@ namespace MySecondWorld.UI
         {
             _playerInputField.interactable = enabled;
             _submitButton.interactable = enabled;
+            if (_clearChatButton != null)
+                _clearChatButton.interactable = enabled;
             if (_sttButton != null)
                 _sttButton.interactable = enabled;
 
@@ -641,6 +660,27 @@ namespace MySecondWorld.UI
             AppendEntry(BubbleKind.Npc, sentence, scrollToBottom: true);
         }
 
+        private void RequestClearDialogue()
+        {
+            if (_submitButton != null && !_submitButton.interactable) return;
+
+            _confirmPanel ??= _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+            if (_confirmPanel != null)
+                _confirmPanel.Show(ClearDialogueConfirmTitle, ClearDialogueConfirmMessage, "초기화", ExecuteClearDialogue);
+            else
+                ExecuteClearDialogue();
+        }
+
+        private void ExecuteClearDialogue()
+        {
+            HideRecommend();
+            _currentMemory?.ClearSessionDialogueContext();
+            ClearChat();
+            SwitchTab(isMemoryTab: false);
+            if (!Application.isMobilePlatform && _playerInputField != null && _playerInputField.interactable)
+                _playerInputField.ActivateInputField();
+        }
+
         private void ClearChat()
         {
             StopThinking(reload: false);
@@ -659,8 +699,10 @@ namespace MySecondWorld.UI
             if (memory == null || memory.DialogueHistory == null || memory.DialogueHistory.Count == 0) return;
 
             float cellWidth = GetCellWidth();
-            foreach (var entry in memory.DialogueHistory)
+            int start = memory.SessionHistoryStartIndex;
+            for (int i = start; i < memory.DialogueHistory.Count; i++)
             {
+                var entry = memory.DialogueHistory[i];
                 if (!string.IsNullOrEmpty(entry.userText) && _playerBubblePrefab != null)
                     AddHistoryEntry(BubbleKind.Player, entry.userText, cellWidth);
                 if (!string.IsNullOrEmpty(entry.npcText) && _npcBubblePrefab != null)

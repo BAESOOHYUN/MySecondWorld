@@ -62,7 +62,14 @@ namespace MySecondWorld.AI
 
         // 이벤트
         private const int MaxHistoryPairs = 10;
+        [NonSerialized] private int _sessionHistoryStartIndex;
+        [NonSerialized] private bool _hasSessionCutoff;
+        [NonSerialized] private string _cutoffAnchorUser;
+        [NonSerialized] private string _cutoffAnchorNpc;
+
+        public int SessionHistoryStartIndex => Mathf.Clamp(_sessionHistoryStartIndex, 0, dialogueHistory.Count);
         public event Action OnMemoryChanged;
+        public event Action OnSessionDialogueCleared;
 
         // 읽기 전용 프로퍼티
         public float RelationScore => relationScore;
@@ -117,8 +124,32 @@ namespace MySecondWorld.AI
             if (dialogueHistory.Count > MaxHistoryPairs)
             {
                 dialogueHistory.RemoveAt(0);
+                if (_sessionHistoryStartIndex > 0) _sessionHistoryStartIndex--;
             }
             OnMemoryChanged?.Invoke();
+        }
+
+        // 현재 세션에서만 이전 대화 맥락을 끊는다 (서버 세이브·기억·호감도는 유지).
+        // 마지막 대화 쌍을 앵커로 기억해 같은 세션 중 서버 재동기화(ReplaceHistory)가 와도 컷오프를 유지한다.
+        public void ClearSessionDialogueContext()
+        {
+            if (dialogueHistory.Count > 0)
+            {
+                var last = dialogueHistory[dialogueHistory.Count - 1];
+                _cutoffAnchorUser = last.userText;
+                _cutoffAnchorNpc = last.npcText;
+                _hasSessionCutoff = true;
+                _sessionHistoryStartIndex = dialogueHistory.Count;
+            }
+            else
+            {
+                _hasSessionCutoff = false;
+                _cutoffAnchorUser = null;
+                _cutoffAnchorNpc = null;
+                _sessionHistoryStartIndex = 0;
+            }
+
+            OnSessionDialogueCleared?.Invoke();
         }
 
         // 서버가 준 대화 기록으로 통째로 교체
@@ -128,6 +159,37 @@ namespace MySecondWorld.AI
             dialogueHistory.AddRange(entries);
             while (dialogueHistory.Count > MaxHistoryPairs)
                 dialogueHistory.RemoveAt(0);
+
+            if (_hasSessionCutoff)
+            {
+                int anchorIdx = -1;
+                for (int i = dialogueHistory.Count - 1; i >= 0; i--)
+                {
+                    if (dialogueHistory[i].userText == _cutoffAnchorUser
+                        && dialogueHistory[i].npcText == _cutoffAnchorNpc)
+                    {
+                        anchorIdx = i;
+                        break;
+                    }
+                }
+
+                if (anchorIdx >= 0)
+                {
+                    _sessionHistoryStartIndex = anchorIdx + 1;
+                }
+                else
+                {
+                    _sessionHistoryStartIndex = 0;
+                    _hasSessionCutoff = false;
+                    _cutoffAnchorUser = null;
+                    _cutoffAnchorNpc = null;
+                }
+            }
+            else
+            {
+                _sessionHistoryStartIndex = 0;
+            }
+
             OnMemoryChanged?.Invoke();
         }
 
@@ -157,6 +219,10 @@ namespace MySecondWorld.AI
             conversationCount = 0;
             knownFacts.Clear();
             dialogueHistory.Clear();
+            _sessionHistoryStartIndex = 0;
+            _hasSessionCutoff = false;
+            _cutoffAnchorUser = null;
+            _cutoffAnchorNpc = null;
         }
 
         public void SyncFactionFromServer(float serverValue)

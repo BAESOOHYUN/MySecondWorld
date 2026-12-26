@@ -148,6 +148,8 @@ namespace MySecondWorld.AI
         private void Start()
         {
             NpcMemoryClient.OnLoaded += HandleMemoryLoaded;
+            if (_memory != null)
+                _memory.OnSessionDialogueCleared += HandleSessionDialogueCleared;
             _memory?.ResetAll();
 
             // 서버 상태 => 로컬 메모리 동기화
@@ -160,7 +162,11 @@ namespace MySecondWorld.AI
         private void OnDestroy()
         {
             NpcMemoryClient.OnLoaded -= HandleMemoryLoaded;
+            if (_memory != null)
+                _memory.OnSessionDialogueCleared -= HandleSessionDialogueCleared;
         }
+
+        private void HandleSessionDialogueCleared() => _llmService?.ClearHistory();
 
         #endregion
 
@@ -292,10 +298,9 @@ namespace MySecondWorld.AI
             if (_memory == null) return list;
 
             var h = _memory.DialogueHistory;
-            // 저장된 쌍 중 가장 최근 LlmHistoryPairs개만 쓴다 (시작 인덱스 = Count - N)
-            // '첫 대화 직후'처럼 쌍이 N개보다 적으면 Count - N이 음수가 되어 h[-1]로 예외가 나므로,
-            // Math.Max로 0 아래로 내려가지 않게 한다 (이때는 있는 쌍 전부를 쓴다)
-            for (int i = Math.Max(0, h.Count - LlmHistoryPairs); i < h.Count; i++)
+            // 저장된 쌍 중 가장 최근 LlmHistoryPairs개만 쓰되, 현재 세션 컷오프 이후만 포함한다.
+            int start = Math.Max(_memory.SessionHistoryStartIndex, h.Count - LlmHistoryPairs);
+            for (int i = start; i < h.Count; i++)
             {
                 if (!IsCompleteAnswer(h[i].npcText)) continue;   // 잘린 답은 따라 하지 않게 뺀다
                 list.Add((h[i].userText, h[i].npcText));
