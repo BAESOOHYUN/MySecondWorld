@@ -8,5 +8,8 @@ namespace MySecondWorld.Inventory.Items
     {
         // target에게 적용한다. 적용했으면 true
         public abstract bool TryApply(GameObject target);
+
+        // UI·상점 표시용 한 줄 요약 (복합 효과는 호출부에서 합쳐서 표시)
+        public abstract string GetSummary();
     }
 }

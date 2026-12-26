@@ -233,7 +233,12 @@ namespace MySecondWorld.AI
                 sb.Append(" / 부위: "); sb.Append(part);
                 if (equipment != null)
                     foreach (var s in equipment.Stats) { sb.Append(" / "); sb.Append(s.Type.ToString()); sb.Append(' '); sb.Append(s.Value); }
-                else if (!string.IsNullOrEmpty(item.Description)) { sb.Append(" / "); sb.Append(item.Description); }
+                else
+                {
+                    string summary = ItemStatFormatter.FormatStatSummary(item);
+                    if (!string.IsNullOrEmpty(summary)) { sb.Append(" / "); sb.Append(summary); }
+                    else if (!string.IsNullOrEmpty(item.Description)) { sb.Append(" / "); sb.Append(item.Description); }
+                }
                 sb.AppendLine();
             }
             sb.Append("이 상점이 파는 부위: "); sb.AppendLine(string.Join(", ", parts));

@@ -19,5 +19,7 @@ namespace MySecondWorld.Inventory.Items
                 && companion.TryGetComponent(out IRevivable companionRevivable)
                 && companionRevivable.TryRevive();
         }
+
+        public override string GetSummary() => "대상/동료 1회 부활";
     }
 }
