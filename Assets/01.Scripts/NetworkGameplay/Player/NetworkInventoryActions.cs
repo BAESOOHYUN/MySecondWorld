@@ -50,6 +50,7 @@ namespace MySecondWorld.Network
 
         public int Gold => _gold;
         public event System.Action<int> OnGoldChanged;
+        public event System.Action<string> OnTradeRejected;
 
         #endregion
 
@@ -142,20 +143,44 @@ namespace MySecondWorld.Network
         private void CmdBuyItem(int itemDbKey, int quantity, uint shopNetId)
         {
             if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
-            if (Vault.Get(itemDbKey) is not RootItem item) return;
-            if (!SellsItem(vendor, item)) { Debug.LogWarning("[Trade] 거부: 이 상점이 안 파는 물건"); return; }
-            if (quantity < 1 || quantity > item.MaxStackSize) return;   // 한 번에 한 묶음까지
+            if (Vault.Get(itemDbKey) is not RootItem item)
+            {
+                RejectTrade($"알 수 없는 아이템 key={itemDbKey}", "구매할 수 없는 아이템입니다.");
+                return;
+            }
+            if (!SellsItem(vendor, item))
+            {
+                RejectTrade($"이 상점이 안 파는 물건 key={itemDbKey}", "이 상점에서 판매하지 않는 아이템입니다.");
+                return;
+            }
+            if (quantity < 1 || quantity > item.MaxStackSize)
+            {
+                RejectTrade($"잘못된 구매 수량 quantity={quantity}", "올바르지 않은 구매 수량입니다.");
+                return;
+            }
 
             // 지금 골드로 최대 몇 개까지 살 수 있는지 검사 (1개도 못 사면 거부)
             int maxAffordable = _gold / UnitBuyPrice;
-            if (maxAffordable < 1) return;
+            if (maxAffordable < 1)
+            {
+                RejectTrade($"골드 부족 gold={_gold}", "골드가 부족합니다.");
+                return;
+            }
             int buyCount = Mathf.Min(quantity, maxAffordable);
 
             int leftover = _inventory.DoAdd(new RootItemStack(item, buyCount));
-            if (leftover < 0) return;                                   // 인벤토리 미초기화(-1) 방어
+            if (leftover < 0)
+            {
+                RejectTrade("인벤토리 미초기화", "가방 정보를 불러오지 못해 구매할 수 없습니다.");
+                return;
+            }
 
             int added = buyCount - leftover;
-            if (added <= 0) return;                                     // 들어갈 자리가 0칸 (가방 가득)
+            if (added <= 0)
+            {
+                RejectTrade("가방 가득 참", "가방이 가득 차서 구매할 수 없습니다.\n가방을 비운 뒤 다시 시도하세요.");
+                return;
+            }
 
             ServerTrySpendGold(UnitBuyPrice * added);                   // 실제 들어간 개수만큼만 차감
         }
@@ -165,12 +190,24 @@ namespace MySecondWorld.Network
         private void CmdSellItem(int slotIndex, int quantity, uint shopNetId)
         {
             if (_inventory == null || !TryGetShop(shopNetId, out var vendor)) return;
-            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots || quantity < 1) return;
+            if (slotIndex < 0 || slotIndex >= _inventory.MaxSlots || quantity < 1)
+            {
+                RejectTrade($"잘못된 판매 요청 slot={slotIndex}, quantity={quantity}", "판매할 아이템을 찾을 수 없습니다.");
+                return;
+            }
             var stack = _inventory.Get(slotIndex);
-            if (stack?.Source == null || stack.StackSize < 1) return;
+            if (stack?.Source == null || stack.StackSize < 1)
+            {
+                RejectTrade($"빈 슬롯 판매 시도 slot={slotIndex}", "판매할 아이템이 없습니다.");
+                return;
+            }
 
             int sellCount = Mathf.Min(quantity, stack.StackSize);
-            if (_inventory.DoTake(slotIndex, sellCount) != 0) return;
+            if (_inventory.DoTake(slotIndex, sellCount) != 0)
+            {
+                RejectTrade($"인벤토리 차감 실패 slot={slotIndex}, sellCount={sellCount}", "판매에 실패했습니다. 다시 시도하세요.");
+                return;
+            }
             ServerAddGold(UnitSellPrice * sellCount);
 
             // 판 칸이 장착한 칸이면 해제. 반드시 CompactInventory보다 먼저
@@ -183,20 +220,35 @@ namespace MySecondWorld.Network
             CompactInventory(); // 판 칸이 비었으면 빈 칸을 메운다
         }
 
-        // 상점이 맞고 가까이 있는지 확인한다. 어긋나면 서버 로그에 사유를 남긴다
+        // 상점이 맞고 가까이 있는지 확인한다. 어긋나면 서버 로그를 남기고 클라이언트에 거부 사유를 보낸다
         [Server]
         private bool TryGetShop(uint shopNetId, out IShopVendor vendor)
         {
             vendor = null;
             if (!ShopVendor.TryFind(shopNetId, out vendor, out var shop))
-            { Debug.LogWarning($"[Trade] 거부: 상점이 아님 netId={shopNetId}"); return false; }
+            { RejectTrade($"상점이 아님 netId={shopNetId}", "상점을 찾을 수 없습니다."); return false; }
             if ((shop.position - transform.position).sqrMagnitude > MaxShopDistance * MaxShopDistance)
-            { Debug.LogWarning($"[Trade] 거부: 상점과 너무 멂 netId={shopNetId}"); return false; }
+            { RejectTrade($"상점과 너무 멂 netId={shopNetId}", "상점과 너무 멀어 거래할 수 없습니다."); return false; }
             if (shop.TryGetComponent(out IRevivable shopOwner) && shopOwner.IsDown)
-            { Debug.LogWarning($"[Trade] 거부: 상점 주인이 쓰러짐 netId={shopNetId}"); return false; }
+            { RejectTrade($"상점 주인이 쓰러짐 netId={shopNetId}", "상점 주인이 행동 불능 상태라 거래할 수 없습니다."); return false; }
             if (TryGetComponent(out IRevivable me) && me.IsDown)
-            { Debug.LogWarning("[Trade] 거부: 거래하는 플레이어가 쓰러짐"); return false; }
+            { RejectTrade("거래하는 플레이어가 쓰러짐", "행동 불능 상태에서는 거래할 수 없습니다."); return false; }
             return true;
+        }
+
+        // 서버에서 거래가 거부되었을 때: 서버 로그를 남기고 요청한 클라이언트에게 팝업 사유를 보낸다
+        [Server]
+        private void RejectTrade(string logReason, string clientMessage)
+        {
+            Debug.LogWarning($"[Trade] 거부: {logReason}");
+            if (connectionToClient != null)
+                TargetNotifyTradeRejected(connectionToClient, clientMessage);
+        }
+
+        [TargetRpc]
+        private void TargetNotifyTradeRejected(NetworkConnectionToClient target, string reason)
+        {
+            OnTradeRejected?.Invoke(reason);
         }
 
         // 상점이 파는 물건인가 (서버는 NPCInteractable을 모르므로 IShopVendor로 읽는다)

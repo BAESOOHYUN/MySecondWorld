@@ -8,6 +8,9 @@ namespace MySecondWorld.Customization
         int Gold { get; }
         event System.Action<int> OnGoldChanged;
 
+        // 서버가 상점 거래(구매·판매)를 거부했을 때 사유 문구를 로컬 클라이언트에 알린다
+        event System.Action<string> OnTradeRejected;
+
         // slotIndex: 사용할 인벤토리 칸 번호
         void UseItem(int slotIndex);
      

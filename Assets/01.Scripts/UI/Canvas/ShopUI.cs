@@ -54,6 +54,7 @@ namespace MySecondWorld.UI
         private int _openedFrame = -1; // Open()과 같은 프레임에 들어온 잔여 클릭(백드롭 등)으로 즉시 닫히는 것 방지
         private readonly Subject<Unit> _onCloseSubject = new();
         private IDisposable _genderFilterSubscription; // 인벤토리 쪽에서 필터가 바뀌어도 상점 토글이 따라 바뀌게
+        private IInventoryActionsProvider _subscribedInventoryActions; // NPC 추천 카드 구매(상점 닫힘 상태)의 거래 거부도 수신
 
         private int CurrentGold => _inventoryProvider?.InventoryActions?.Gold ?? 0;
 
@@ -123,16 +124,54 @@ namespace MySecondWorld.UI
             if (_inventoryUI != null)
                 _inventoryUI.OnClosed += OnInventoryClosedExternally;
 
+            // ShopUI.Start() 시점에는 로컬 플레이어가 아직 스폰 전일 수 있으므로 OnProvided를 구독한다
+            if (_inventoryProvider != null)
+            {
+                _inventoryProvider.OnProvided += BindInventoryActions;
+                BindInventoryActions();
+            }
+
             _canvas.enabled = false;
         }
 
         private void OnDestroy()
         {
+            if (_inventoryProvider != null)
+                _inventoryProvider.OnProvided -= BindInventoryActions;
+            UnbindInventoryActions();
+
             if (_inventoryUI != null)
                 _inventoryUI.OnClosed -= OnInventoryClosedExternally;
 
             _genderFilterSubscription?.Dispose();
             _onCloseSubject.Dispose();
+        }
+
+        private void BindInventoryActions()
+        {
+            var current = _inventoryProvider?.InventoryActions;
+            if (current == _subscribedInventoryActions) return;
+
+            UnbindInventoryActions();
+            _subscribedInventoryActions = current;
+            if (_subscribedInventoryActions != null)
+                _subscribedInventoryActions.OnTradeRejected += HandleTradeRejected;
+        }
+
+        private void UnbindInventoryActions()
+        {
+            if (_subscribedInventoryActions != null)
+            {
+                _subscribedInventoryActions.OnTradeRejected -= HandleTradeRejected;
+                _subscribedInventoryActions = null;
+            }
+        }
+
+        private void HandleTradeRejected(string reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) return;
+            _confirmPanel ??= _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+            _confirmPanel?.Show("거래 불가", reason, "확인", null);
         }
 
         #endregion
