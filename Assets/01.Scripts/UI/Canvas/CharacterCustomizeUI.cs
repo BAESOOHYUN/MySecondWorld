@@ -9,6 +9,7 @@ using Random = UnityEngine.Random;
 using VContainer;
 using MessagePipe;
 using MySecondWorld.Customization;
+using EnhancedUI.EnhancedScroller;
 using MySecondWorld.Combat.Player;
 using TMPro;
 
@@ -21,10 +22,12 @@ namespace MySecondWorld.UI
         public Toggle Toggle;
     }
 
-    public class CharacterCustomizeUI : MonoBehaviour
+    public class CharacterCustomizeUI : MonoBehaviour, IEnhancedScrollerDelegate
     {
 
         #region 필드
+        private const float RowCellHeight = 98f;
+
         [Header("최상위 탭")]
         [SerializeField] private Toggle _appearanceTopTab;      // 외형변경
         [SerializeField] private Toggle _codexTopTab;           // 도감
@@ -36,9 +39,8 @@ namespace MySecondWorld.UI
         [SerializeField] private GameObject _tabDivider;        // 장비/액세서리 사이 실선 (도감 모드에서만 켬)
 
         [Header("썸네일")]
-        [SerializeField] private ScrollRect _thumbnailScrollRect;
-        [SerializeField] private Transform _thumbnailContent;  // GridLayoutGroup 부착
-        [SerializeField] private PartThumbnailButton _thumbnailButtonPrefab;
+        [SerializeField] private EnhancedScroller _scroller;
+        [SerializeField] private CustomizeRowCellView _rowCellPrefab;
 
         [Header("도감(Codex) UI")]
         [SerializeField] private TextMeshProUGUI _collectionRateText;
@@ -99,12 +101,9 @@ namespace MySecondWorld.UI
         };
 
         // ── UI 요소 ──
-
-        // 반대 성별 칸은 따로 관리
-        // 이유 : UpdateThumbnailSelection이 _spawnedButtons를 돌며 번호가 같은 칸을 선택 표시하는데,
-        // 반대 성별 칸이 섞이면 번호가 같은 칸이 잘못 켜진다.그래서 목록을 분리한다.
-        private readonly List<PartThumbnailButton> _otherGenderButtons = new();
-        private readonly List<PartThumbnailButton> _spawnedButtons = new();
+        // 반대 성별 칸도 동일 목록에 담되 IsOtherGender 플래그로 구분한다
+        // (선택 하이라이트 제외 및 클릭 시 상세 카드만 표시).
+        private readonly List<CustomizeThumbnailEntry> _entries = new();
         private readonly Dictionary<ColorTarget, ColorChannelRow> _colorRows = new();
         private readonly HashSet<PartType> _pendingParts = new();
         // ComputeVisibleAppearance가 요구하는 "마지막 선택 기록". 이 판정에서는 쓰이지 않으니 빈 것을 넘긴다.
@@ -180,6 +179,7 @@ namespace MySecondWorld.UI
         private void OnDestroy()
         {
             PlayerHealth.LocalDeathStarted -= HandleLocalDeathStarted;
+            if (_scroller != null) _scroller.Delegate = null;
             if (_atlasHandle.IsValid())
                 Addressables.Release(_atlasHandle);
         }
@@ -195,6 +195,7 @@ namespace MySecondWorld.UI
                 _currentIndices[part] = 0;
 
             RegisterButtons();
+            if (_scroller != null) _scroller.Delegate = this;
             InitColorRows();
             if (_colorPicker != null)
                 _colorPicker.gameObject.SetActive(false);
@@ -307,7 +308,7 @@ namespace MySecondWorld.UI
             bool isDye = index == 2;
             _colorPanel.SetActive(isDye);
             _tabGroup.SetActive(!isDye);
-            if (_thumbnailScrollRect != null) _thumbnailScrollRect.gameObject.SetActive(!isDye);
+            if (_scroller != null) _scroller.gameObject.SetActive(!isDye);
             if (_detailCardRoot != null) _detailCardRoot.SetActive(!isDye);
 
              // 염색은 모드·탭을 건드리지 않는다
@@ -442,7 +443,7 @@ namespace MySecondWorld.UI
         // (탭을 열 때) 썸네일 스크롤뷰 채우기
         private void PopulateThumbnails(PartType part)
         {
-            ClearThumbnailContent();
+            _entries.Clear();
             var names = _keyTable.GetThumbnailNames(part, _currentGender);
             int selectedIndex = _currentIndices[part];
             
@@ -470,13 +471,17 @@ namespace MySecondWorld.UI
             // 선택적 파츠: 맨 앞에 "없음(-1)" 슬롯 삽입
             if (_optionalParts.Contains(part))
             {
-                var noneBtn = Instantiate(_thumbnailButtonPrefab, _thumbnailContent);
-                noneBtn.Setup(part, -1, null, OnThumbnailClicked);  // sprite null
-                noneBtn.SetSelected(selectedIndex == -1);
-                noneBtn.SetLocked(false); // "착용 안 함"은 항상 무료
-                noneBtn.SetLabel("해제");
-                noneBtn.SetGenderBadge(null); // 해제 버튼에는 성별 배지를 달지 않는다
-                _spawnedButtons.Add(noneBtn);
+                _entries.Add(new CustomizeThumbnailEntry(
+                    part,
+                    -1,
+                    isOtherGender: false,
+                    _currentGender,
+                    sprite: null,
+                    PartStatus.Owned,
+                    genderBadge: null,
+                    label: "해제",
+                    rarityColor: Color.clear,
+                    selected: selectedIndex == -1));
             }
 
             // 썸네일 설정
@@ -490,33 +495,74 @@ namespace MySecondWorld.UI
                     !string.IsNullOrEmpty(names[i]) ?
                     _thumbnailAtlas?.GetSprite(names[i]) : null;
 
-                var btn = Instantiate(_thumbnailButtonPrefab, _thumbnailContent);
-                int capturedIndex = i;
-                btn.Setup(part, capturedIndex, sprite, OnThumbnailClicked);
-                btn.SetSelected(partVisible && capturedIndex == selectedIndex);
-                btn.SetStatus(GetPartStatus(part, _currentGender, capturedIndex));
-
-                // 도감 라벨 및 등급 색상
-                var reqItem = _keyTable.GetRequiredItem(part, _currentGender, capturedIndex);
-                // 성별 뱃지 추가
-                btn.SetGenderBadge(_keyTable.IsGenderSpecific(part, _currentGender, capturedIndex) ? _currentGender : (Gender?)null);
+                var reqItem = _keyTable.GetRequiredItem(part, _currentGender, i);
+                Gender? genderBadge = _keyTable.IsGenderSpecific(part, _currentGender, i) ? _currentGender : (Gender?)null;
+                string label;
+                Color rarityColor;
 
                 if (reqItem != null)
                 {
-                    btn.SetLabel(reqItem.Title);
-                    btn.SetRarity(reqItem.GetRarityColor());
+                    label = reqItem.Title;
+                    rarityColor = reqItem.GetRarityColor();
                 }
                 else
                 {
-                    string sub = _keyTable.GetSubType(part, _currentGender, capturedIndex);
-                    btn.SetLabel(!string.IsNullOrEmpty(sub) && sub != "None" && part != PartType.Head ? sub : $"#{capturedIndex + 1:D2}");
+                    string sub = _keyTable.GetSubType(part, _currentGender, i);
+                    label = !string.IsNullOrEmpty(sub) && sub != "None" && part != PartType.Head ? sub : $"#{i + 1:D2}";
+                    rarityColor = Color.clear;
                 }
 
-                _spawnedButtons.Add(btn);
+                _entries.Add(new CustomizeThumbnailEntry(
+                    part,
+                    i,
+                    isOtherGender: false,
+                    _currentGender,
+                    sprite,
+                    GetPartStatus(part, _currentGender, i),
+                    genderBadge,
+                    label,
+                    rarityColor,
+                    selected: partVisible && i == selectedIndex));
             }
 
             if (_showAllGenders) AppendOtherGenderThumbnails(part);
+            ReloadScroller();
             UpdateDetailCard(part, selectedIndex, _currentGender);
+        }
+
+        private void ReloadScroller()
+        {
+            if (_scroller == null || !_scroller.gameObject.activeInHierarchy) return;
+            if (_scroller.Delegate == null)
+                _scroller.Delegate = this;
+            _scroller.ReloadData(0f);
+        }
+
+        public int GetNumberOfCells(EnhancedScroller scroller)
+        {
+            int cols = _rowCellPrefab != null ? _rowCellPrefab.ColumnsPerRow : 6;
+            return Mathf.CeilToInt((float)_entries.Count / cols);
+        }
+
+        public float GetCellViewSize(EnhancedScroller scroller, int dataIndex) => RowCellHeight;
+
+        public EnhancedScrollerCellView GetCellView(EnhancedScroller scroller, int dataIndex, int cellIndex)
+        {
+            var row = (CustomizeRowCellView)scroller.GetCellView(_rowCellPrefab);
+            int startIndex = dataIndex * row.ColumnsPerRow;
+            row.SetData(_entries, startIndex, HandleThumbnailEntryClicked);
+            return row;
+        }
+
+        private void HandleThumbnailEntryClicked(CustomizeThumbnailEntry entry)
+        {
+            if (entry == null) return;
+            if (entry.IsOtherGender)
+            {
+                UpdateDetailCard(entry.Part, entry.Index, entry.Gender);
+                return;
+            }
+            OnThumbnailClicked(entry.Part, entry.Index);
         }
 
         // 썸네일 클릭시 해당 파트, 해당 인덱스로 변경
@@ -550,8 +596,11 @@ namespace MySecondWorld.UI
             int selected = _currentIndices[_currentTab];
             bool partVisible = IsPartVisible(_currentTab);   // 한 번만 계산
 
-            foreach (var btn in _spawnedButtons)
-                btn.SetSelected(partVisible && btn.Index == selected);
+            foreach (var entry in _entries)
+                entry.Selected = !entry.IsOtherGender && partVisible && entry.Index == selected;
+
+            if (_scroller != null && _scroller.gameObject.activeInHierarchy)
+                _scroller.RefreshActiveCellViews();
 
             UpdateDetailCard(_currentTab, selected, _currentGender);
         }
@@ -624,27 +673,6 @@ namespace MySecondWorld.UI
             }
         }
 
-        private void ClearThumbnailContent()
-        {
-            foreach (var btn in _spawnedButtons)
-            {
-                if (btn != null)
-                    Destroy(btn.gameObject);
-            }
-            _spawnedButtons.Clear();
-
-            foreach (var btn in _otherGenderButtons)
-            {
-                if (btn != null)
-                    Destroy(btn.gameObject);
-            }
-            _otherGenderButtons.Clear();
-
-            // 탭 전환 시 스크롤 맨 위로
-            if (_thumbnailScrollRect != null)
-                _thumbnailScrollRect.normalizedPosition = Vector2.up;
-        }
-
         // 이 파츠가 지금 화면에 보이는가 (헬멧·투구 장식·모자 등에 가려지면 선택 표시를 끈다)
         private bool IsPartVisible(PartType part)
         {
@@ -674,18 +702,18 @@ namespace MySecondWorld.UI
                 if (IsCodexEntry(part, other, i) != _isCodexTab) continue;
 
                 Sprite sprite = !string.IsNullOrEmpty(names[i]) ? _thumbnailAtlas?.GetSprite(names[i]) : null;
-                var btn = Instantiate(_thumbnailButtonPrefab, _thumbnailContent);
-                // 람다가 반복 변수 i를 쓰지 않고 (p, idx) 인자만 써서, 반복문 변수 캡처 문제가 없다
-                //                          ┌ "버튼이 눌리면 이걸 실행해라"라는 예약(여기서 실행되지 않음)
-                btn.Setup(part, i, sprite, (p, idx) => UpdateDetailCard(p, idx, other));   // 입지 못하고 카드만 볼수 있음
-                btn.SetStatus(GetPartStatus(part, other, i));
-                btn.SetGenderBadge(other);
-
                 var reqItem = _keyTable.GetRequiredItem(part, other, i);
-                btn.SetLabel(reqItem != null ? reqItem.Title : $"#{i + 1:D2}");
-                if (reqItem != null) btn.SetRarity(reqItem.GetRarityColor());
-
-                _otherGenderButtons.Add(btn);
+                _entries.Add(new CustomizeThumbnailEntry(
+                    part,
+                    i,
+                    isOtherGender: true,
+                    other,
+                    sprite,
+                    GetPartStatus(part, other, i),
+                    genderBadge: other,
+                    label: reqItem != null ? reqItem.Title : $"#{i + 1:D2}",
+                    rarityColor: reqItem != null ? reqItem.GetRarityColor() : Color.clear,
+                    selected: false));
             }
         }
 
