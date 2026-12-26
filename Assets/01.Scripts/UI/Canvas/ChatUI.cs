@@ -117,7 +117,12 @@ namespace MySecondWorld.Network.Chat
         private void OnSubmit(string msg)
         {
             msg = msg.Trim();
-            if (string.IsNullOrWhiteSpace(msg)) return;
+            if (string.IsNullOrWhiteSpace(msg))
+            {
+                _messageInput.text = string.Empty;
+                CloseChat();
+                return;
+            }
 
             ChatPlayer.Local?.SendChatMessage(msg);
             _messageInput.text = string.Empty;
@@ -128,7 +133,7 @@ namespace MySecondWorld.Network.Chat
         private async UniTaskVoid ReactivateInputFieldAsync()
         {
             await UniTask.NextFrame();
-            if (_messageInput != null && _messageInput.interactable)
+            if (_messageInput != null && _messageInput.interactable && _scrollView != null && _scrollView.activeSelf)
                 _messageInput.ActivateInputField();
         }
 
@@ -157,7 +162,7 @@ namespace MySecondWorld.Network.Chat
             entry.text = sb.ToString();
         }
 
-        // 채팅 입력칸에 커서를 놓는다 (C 단축키, 2026-12-19). 입력칸을 고르면 대화창도 열린다
+        // 채팅 입력칸에 커서를 놓는다 (Enter 단축키, 2026-12-26). 입력칸을 고르면 대화창도 열린다
         public void FocusInput()
         {
             if (_messageInput == null || !_messageInput.interactable) return;
@@ -178,8 +183,12 @@ namespace MySecondWorld.Network.Chat
             EscapeStack.Remove(CloseChat);
             if (_scrollView == null || _messageInput == null) return;
             _messageInput.DeactivateInputField();
-            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == _messageInput.gameObject)
-                EventSystem.current.SetSelectedGameObject(null);
+            if (EventSystem.current != null && !EventSystem.current.alreadySelecting)
+            {
+                var selected = EventSystem.current.currentSelectedGameObject;
+                if (selected == _messageInput.gameObject || (_exitButton != null && selected == _exitButton.gameObject))
+                    EventSystem.current.SetSelectedGameObject(null);
+            }
             _scrollView.SetActive(false);
         }
 
