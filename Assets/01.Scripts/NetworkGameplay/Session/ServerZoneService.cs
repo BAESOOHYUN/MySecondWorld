@@ -14,7 +14,7 @@ namespace MySecondWorld.Network
     // 서버 측 존·씬 관리.
     //  - 정기 루프 : 지면 판정 → 소속 존 판정 → 낙하 구조 → 씬 로드/언로드 동기화 (CheckZones), 포탈 폴링 (CheckPortals)
     //  - 포탈 전환 : 페이드 → 씬 로드 → 소속 전환 → 이전 씬 언로드
-    //  - 텔레포트  : 낙하 구조·리스폰·NPC 순간이동이 모두 MovePlayerToAsync를 탄다
+    //  - 텔레포트  : 낙하 구조·리스폰·광장 순간이동이 모두 MovePlayerToAsync를 탄다
     public class ServerZoneService
     {
         #region 필드
@@ -34,8 +34,8 @@ namespace MySecondWorld.Network
             _sessionService = sessionService;
             _roomRegistry = roomRegistry;
             PlayerHealth.ServerRespawnRequested += RespawnPlayer;
-            PlayerHealth.ServerTeleportToNpcRequested += (conn) => {
-                TeleportToPoint(conn, _manager.npcTeleportPoint, _manager.defaultSubScene);
+            PlayerHealth.ServerTeleportToPlazaRequested += (conn) => {
+                TeleportToPoint(conn, _manager.PlazaTeleportPoint, _manager.defaultSubScene);
             };
         }
         #endregion
@@ -80,7 +80,7 @@ namespace MySecondWorld.Network
                             Debug.LogError($"[S-Loop] conn={session.Key} 처리 중 예외 발생 — 이 세션만 스킵: {e}");
                         }
                     }
-                    await UniTask.Delay(TimeSpan.FromSeconds(_manager.zoneCheckInterval), cancellationToken: ct);
+                    await UniTask.Delay(TimeSpan.FromSeconds(_manager.ZoneCheckInterval), cancellationToken: ct);
                 }
             }
             catch (OperationCanceledException)                      // ← 루프 전체를 감싸는 바깥 try의 catch
@@ -142,7 +142,7 @@ namespace MySecondWorld.Network
                     }
 
                     // portalCheckInterval마다 "플레이어가 트리거 안에 있나?"를 직접 물어본다 (능동 폴링)
-                    await UniTask.Delay(TimeSpan.FromSeconds(_manager.portalCheckInterval), cancellationToken: ct);
+                    await UniTask.Delay(TimeSpan.FromSeconds(_manager.PortalCheckInterval), cancellationToken: ct);
                 }
             }
             catch (OperationCanceledException)
@@ -178,12 +178,12 @@ namespace MySecondWorld.Network
             Vector3 origin = conn.identity.transform.position + controller.center;
             float radius = controller.radius - controller.skinWidth;
             float distance = (controller.height / 2f) - radius + GroundCheckDistance;
-            bool grounded = Physics.SphereCast(origin, radius, Vector3.down, out _, distance, _manager.groundLayer);
+            bool grounded = Physics.SphereCast(origin, radius, Vector3.down, out _, distance, _manager.GroundLayer);
 
             if (grounded)
                 session.Value.ungroundedTimer = 0;
             else
-                session.Value.ungroundedTimer += _manager.zoneCheckInterval;
+                session.Value.ungroundedTimer += _manager.ZoneCheckInterval;
 
             return grounded;
         }
@@ -271,7 +271,7 @@ namespace MySecondWorld.Network
             if (inAnyZone)
                 session.Value.fallTimer = 0;
             else
-                session.Value.fallTimer += _manager.zoneCheckInterval;
+                session.Value.fallTimer += _manager.ZoneCheckInterval;
             // 안전 위치 기록
             if (grounded && inAnyZone)
             {
@@ -393,7 +393,7 @@ namespace MySecondWorld.Network
         {
             // 구조 한계선은 존 판정을 전혀 믿지 않는 최후의 방어선
             // — 겹치는 bounds가 낙하 경로를 계속 "존 안"으로 판정해서 타이머가 안 도는 상황에서도 반드시 걸린다.
-            bool belowRescueLine = conn.identity.transform.position.y < _manager.fallRescueY;
+            bool belowRescueLine = conn.identity.transform.position.y < _manager.FallRescueY;
 
             if (session.Value.fallTimer < 3f && session.Value.ungroundedTimer < 3f && !belowRescueLine)
                 return;
@@ -541,15 +541,15 @@ namespace MySecondWorld.Network
             try
             {
                 Vector3 rescuePos = conn.identity.transform.position; // 필드 / 던전 입구 좌표가 겹치도록 설계돼 있어 재스냅은 같은 좌표
-                conn.Send(new ScreenFadeMessage { fadeOut = true, duration = _manager.portalFadeDuration }); // 씬 FadeOut (클라 처리: GameNetworkManager.OnStartClient에 등록된 핸들러)
-                await UniTask.Delay(TimeSpan.FromSeconds(_manager.portalFadeDuration));
+                conn.Send(new ScreenFadeMessage { fadeOut = true, duration = _manager.PortalFadeDuration }); // 씬 FadeOut (클라 처리: GameNetworkManager.OnStartClient에 등록된 핸들러)
+                await UniTask.Delay(TimeSpan.FromSeconds(_manager.PortalFadeDuration));
                 session.confirmedPortalScene = null; // 이전 전환에서 남아있을 수 있는 낡은 ack 기록 리셋
                 LoadSceneForPlayer(conn, targetZone.sceneName); // 씬스왑 요청(AdditiveSceneMessage) — 소속(currentScene)은 아직 안 바뀜
                 // 이후 클라가 씬 로드를 마치면 PortalSceneLoadedAckMessage를 보내고, OnPortalSceneLoadedAck가 받는다
 
                 // 로드완료 ack 대기. portalAckTimeoutSeconds 초과 시 강제 진행(소프트락 방지 안전장치).
                 var ackTask = UniTask.WaitUntil(() => session.confirmedPortalScene == targetZone.sceneName); // 대상 씬 로드완료 ack 대기 (소속 전환은 아직)
-                var timeoutTask = UniTask.Delay(TimeSpan.FromSeconds(_manager.portalAckTimeoutSeconds));
+                var timeoutTask = UniTask.Delay(TimeSpan.FromSeconds(_manager.PortalAckTimeoutSeconds));
                 int winnerIndex = await UniTask.WhenAny(ackTask, timeoutTask);
                 if (winnerIndex == 1) // timeoutTask가 먼저 끝남 = ack 못 받음
                     Debug.LogWarning($"[Portal] conn={conn.connectionId} — '{targetZone.sceneName}' 로드 ack 타임아웃 — 강제 진행");
@@ -570,19 +570,19 @@ namespace MySecondWorld.Network
                 }
                 // 3. 이전 씬 언로드
                 UnloadSceneForPlayer(conn, sourceZone.sceneName);
-                conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.portalFadeDuration });  // 씬 FadeIn (클라 처리: GameNetworkManager.OnStartClient에 등록된 핸들러)
-                await UniTask.Delay(TimeSpan.FromSeconds(_manager.portalFadeDuration));
+                conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.PortalFadeDuration });  // 씬 FadeIn (클라 처리: GameNetworkManager.OnStartClient에 등록된 핸들러)
+                await UniTask.Delay(TimeSpan.FromSeconds(_manager.PortalFadeDuration));
             }
             catch (Exception e)
             {
                 Debug.LogError($"[Portal] conn={conn.connectionId} 전환 중 예외 — {e}");
                 if (NetworkServer.connections.ContainsKey(conn.connectionId)) // 접속 종료가 원인이면 여기 안 들어감
-                    conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.portalFadeDuration }); // 검은 화면 방치 방지
+                    conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.PortalFadeDuration }); // 검은 화면 방치 방지
             }
             finally
             {
                 session.isTransitioningPortal = false; // 포탈 페이드 전환 진행 끝
-                session.portalReentryCooldownUntil = Time.time + _manager.portalReentryCooldownSeconds; // 포탈 재진입 쿨다운 시작 시각 기록
+                session.portalReentryCooldownUntil = Time.time + _manager.PortalReentryCooldownSeconds; // 포탈 재진입 쿨다운 시작 시각 기록
             }
         }
 
@@ -628,30 +628,10 @@ namespace MySecondWorld.Network
                 safePos = session.Value.lastSafePosition;
                 safeScene = session.Value.lastSafeScene;
             }
-            else // 마을 부활(toTown=true)이거나 지면에 서 본 적이 없을 때 -> MainScene의 NetworkStartPosition 사용
+            else // 마을 부활(toTown=true)이거나 지면에 서 본 적이 없을 때 -> ServerWorldConfigSO.portalSpawnPoint 사용
             {
                 safeScene = _manager.defaultSubScene;
-
-                // MainScene에 배치된 NetworkStartPosition을 그대로 가져옴
-                // GetStartPosition()은 조회처럼 보이지만 RoundRobin 인덱스를 전진시킨다(NetworkManager.cs:1123).
-                // 구조는 스폰이 아니므로 신규 플레이어의 스폰 순번을 건드리면 안 된다 → 리스트를 직접 읽는다.
-                // (파괴된 Transform이 남아 있을 수 있어 null이 아닌 것 중 첫 번째를 고른다)
-                var startPos = NetworkManager.startPositions.FirstOrDefault(t => t != null);
-
-                if (startPos != null)
-                {
-                    safePos = startPos.position;
-                }
-                else // 씬에 NetworkStartPosition이 하나도 없을 때의 비상용 대체
-                {
-                    // 여기서 원점(Vector3.zero)으로 보내면 필드 지면(Y≈15)보다 아래라
-                    // 구조가 곧바로 재낙하가 된다 — 고치려던 버그를 구조 로직이 다시 만드는 셈.
-                    // 필드 존 bounds의 중심은 정의상 필드 콘텐츠 안이므로 훨씬 안전한 최후 수단.
-                    var fieldZone = _manager.zones.FirstOrDefault(z => z.sceneName == safeScene);
-                    safePos = fieldZone != null ? fieldZone.bounds.center : Vector3.zero;
-                    Debug.LogError(
-                        $"[ServerZoneService] NetworkStartPosition이 없습니다 — 필드 bounds 중심({safePos})으로 대체");
-                }
+                safePos = _manager.PortalSpawnPoint;
             }
 
             await MovePlayerToAsync(session, conn, safePos, safeScene);
@@ -659,7 +639,7 @@ namespace MySecondWorld.Network
 
         /// <summary>
         /// 서버 권위 텔레포트의 실행부. 목적지 씬이 클라에 없으면 로드 완료를 기다린 뒤 옮긴다.
-        /// 낙하 구조·사망 부활·탈출 버튼·NPC 순간이동이 전부 이 경로를 탄다 —
+        /// 낙하 구조·사망 부활·탈출 버튼·광장 순간이동이 전부 이 경로를 탄다 —
         /// 좌표만 던지는 지름길을 새로 만들면 "클라에 지형이 없어 허공에 떨어지는" 버그가 그대로 재현된다.
         /// </summary>
         private async UniTask MovePlayerToAsync(
@@ -677,16 +657,16 @@ namespace MySecondWorld.Network
                     session.Value.isTransitioningPortal = true; // 대기 중 정기 루프가 또 구조하지 않도록 잠금
                     try
                     {
-                        conn.Send(new ScreenFadeMessage { fadeOut = true, duration = _manager.portalFadeDuration });
+                        conn.Send(new ScreenFadeMessage { fadeOut = true, duration = _manager.PortalFadeDuration });
                         session.Value.confirmedPortalScene = null;
                         LoadSceneForPlayer(conn, targetScene); // 씬 로드 요청
 
                         var ackTask = UniTask.WaitUntil(() => session.Value.confirmedPortalScene == targetScene);
-                        var timeoutTask = UniTask.Delay(TimeSpan.FromSeconds(_manager.portalAckTimeoutSeconds));
+                        var timeoutTask = UniTask.Delay(TimeSpan.FromSeconds(_manager.PortalAckTimeoutSeconds));
                         if (await UniTask.WhenAny(ackTask, timeoutTask) == 1)
                             Debug.LogWarning($"[Rescue] conn={conn.connectionId} — '{targetScene}' 로드 ack 타임아웃, 강제 진행");
 
-                        conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.portalFadeDuration });
+                        conn.Send(new ScreenFadeMessage { fadeOut = false, duration = _manager.PortalFadeDuration });
                     }
                     catch (Exception e)
                     {
@@ -742,7 +722,7 @@ namespace MySecondWorld.Network
         }
 
         /// <summary>
-        /// 지정 좌표로 이동. NPC 순간이동 버튼처럼 "구조가 아닌 의도적 이동"의 진입점.
+        /// 지정 좌표로 이동. 광장 순간이동 버튼처럼 "구조가 아닌 의도적 이동"의 진입점.
         /// 목적지는 서버가 정한다 — 클라가 좌표를 보내면 아무 데나 가는 치트가 된다.
         /// </summary>
         public void TeleportToPoint(NetworkConnectionToClient conn, Vector3 worldPos, string sceneName)

@@ -46,21 +46,30 @@ namespace MySecondWorld.Combat.Monster
         }
 
         // 반납된 몬스터를 DontDestroyOnLoad로 보냄
-        // 스폰 목록에서 MonsterHealth가 붙은 프리팹만 골라 스폰/언스폰 핸들러를 건다
-        public void RegisterSpawnHandlers(IEnumerable<GameObject> spawnPrefabs)
-        {   
+        // 카탈로그의 몬스터 목록을 받아 스폰/언스폰 핸들러를 건다 (MonsterHealth 누락 시 경고 후 건너뜀)
+        public void RegisterSpawnHandlers(IEnumerable<GameObject> monsterPrefabs)
+        {
             _holder = new GameObject("[ClientMonsterPool]");
             UnityEngine.Object.DontDestroyOnLoad(_holder);
 
-            foreach (GameObject prefab in spawnPrefabs)
+            if (monsterPrefabs == null) return;
+
+            var registered = new HashSet<GameObject>();
+            foreach (GameObject prefab in monsterPrefabs)
             {
-                if (prefab == null || !prefab.TryGetComponent(out MonsterHealth _)) continue;
+                if (prefab == null || !registered.Add(prefab)) continue;
+
+                if (!prefab.TryGetComponent(out MonsterHealth _))
+                {
+                    Debug.LogWarning($"[ClientMonsterPool] '{prefab.name}'에 MonsterHealth가 없어 클라 풀링 등록을 건너뜁니다.", prefab);
+                    continue;
+                }
 
                 var pool = new GameObjectPool(() => UnityEngine.Object.Instantiate(prefab),
                                               defaultCapacity: 2, maxSize: MaxPerPrefab);
                 _pools.Add(pool);
 
-                NetworkClient.UnregisterPrefab(prefab);   // 기본 등록과 겹치면 "already used" 에러
+                NetworkClient.UnregisterPrefab(prefab);   // 폴백 경로 등으로 이미 기본 등록돼 있을 경우 "already used" 에러 방지
                 NetworkClient.RegisterPrefab(prefab,
                     msg => Spawn(pool, msg),   // 람다가 이 프리팹 전용 풀을 기억한다
                     go => Unspawn(pool, go));

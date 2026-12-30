@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 using VContainer;
 using Cysharp.Threading.Tasks;
@@ -10,7 +11,8 @@ public class MenuUI : MonoBehaviour
 {
     [SerializeField] private Button _logoutButton;
     [SerializeField] private Button _escapeButton;
-    [SerializeField] private Button _npcTeleportButton;
+    [FormerlySerializedAs("_npcTeleportButton")]
+    [SerializeField] private Button _plazaTeleportButton;
     [SerializeField] private Button _customizerButton;
     [SerializeField] private Button _inventoryButton;
 
@@ -25,8 +27,8 @@ public class MenuUI : MonoBehaviour
             _logoutButton.onClick.AddListener(OnLogoutClicked);
         if (_escapeButton != null)
             _escapeButton.onClick.AddListener(OnEscapeClicked);
-        if (_npcTeleportButton != null)
-            _npcTeleportButton.onClick.AddListener(OnNpcTeleportClicked);
+        if (_plazaTeleportButton != null)
+            _plazaTeleportButton.onClick.AddListener(OnPlazaTeleportClicked);
         if (_customizerButton != null)
             _customizerButton.onClick.AddListener(() =>
             {
@@ -45,8 +47,8 @@ public class MenuUI : MonoBehaviour
             _logoutButton.onClick.RemoveAllListeners();
         if (_escapeButton != null)
             _escapeButton.onClick.RemoveAllListeners();
-        if (_npcTeleportButton != null)
-            _npcTeleportButton.onClick.RemoveAllListeners();
+        if (_plazaTeleportButton != null)
+            _plazaTeleportButton.onClick.RemoveAllListeners();
         if (_customizerButton != null)
             _customizerButton.onClick.RemoveAllListeners();
         if (_inventoryButton != null)
@@ -78,10 +80,10 @@ public class MenuUI : MonoBehaviour
         PlayerHealth.Local?.CmdRequestEscape();
     }
 
-    private void OnNpcTeleportClicked()
+    private void OnPlazaTeleportClicked()
     {
         if (PlayerHealth.IsLocalDown) return;
-        PlayerHealth.Local?.CmdTeleportToNpc();
+        PlayerHealth.Local?.CmdTeleportToPlaza();
     }
 
     private void DoLogout()

@@ -30,7 +30,6 @@ namespace MySecondWorld.Network
         private readonly GameNetworkManager _manager;
         private readonly DungeonRoomRegistry _roomRegistry;
         private readonly SaveManager _saveManager;
-        private readonly AvatarPartKeyTableSO _avatarPartKeyTable;
 
         // ── NPC 기억 (connectionId → npcKey → 그 NPC의 기억[요약 필드 + 대화 기록]) ──
         // 대화 기록은 Append로만, 요약 필드는 Summary로만 바뀐다(서로 상대 필드를 건드리지 않음)
@@ -48,50 +47,22 @@ namespace MySecondWorld.Network
         // ── 시작 골드 ──
         private readonly int _startingGoldAmount;
 
-        // ── 테스트 킷 아이템 (인게임 획득 경로가 생기면 삭제) ──
-        private readonly RootItem _testSwordItem;
-        private readonly RootItem _testRingItem;
-        private readonly RootItem _testBowItem;
-        private readonly RootItem _testQuiverItem;
-        private readonly RootItem _testBraceletItem;
-        private readonly RootItem _testNecklaceItem;
-        private readonly RootItem _testAxeItem;
-        private readonly RootItem _testPolearmItem;
-
         // ── 세션 장부 ──
         public Dictionary<int, PlayerSession> Sessions { get; } = new();
         #endregion
 
         #region 생성자
         public ServerSessionService(
-           GameNetworkManager manager,
-           DungeonRoomRegistry roomRegistry,
-           SaveManager saveManager,
-           int startingGoldAmount,
-           RootItem testSwordItem,
-           RootItem testRingItem,
-           RootItem testBowItem,
-           RootItem testQuiverItem,
-           RootItem testBraceletItem,
-           RootItem testNecklaceItem,
-           RootItem testAxeItem,
-           RootItem testPolearmItem,
-           AvatarPartKeyTableSO avatarPartKeyTable
-           )
+            GameNetworkManager manager,
+            DungeonRoomRegistry roomRegistry,
+            SaveManager saveManager,
+            int startingGoldAmount
+            )
         {
             _manager = manager;
             _roomRegistry = roomRegistry;
             _saveManager = saveManager ?? new SaveManager();
-            _avatarPartKeyTable = avatarPartKeyTable;
             _startingGoldAmount = startingGoldAmount;
-            _testSwordItem = testSwordItem;
-            _testRingItem = testRingItem;
-            _testBowItem = testBowItem;
-            _testQuiverItem = testQuiverItem;
-            _testBraceletItem = testBraceletItem;
-            _testNecklaceItem = testNecklaceItem;
-            _testAxeItem = testAxeItem;
-            _testPolearmItem = testPolearmItem;
         }
         #endregion
 
@@ -162,11 +133,8 @@ namespace MySecondWorld.Network
             }
             else
             {
-                // 시작 지점은 신규 플레이어만 소비한다.
-                var startPos = _manager.GetStartPosition();
-                if (startPos == null)
-                    Debug.LogWarning("[Session] NetworkStartPosition이 없다 — 원점에 스폰된다.");
-                spawnPosition = startPos != null ? startPos.position : Vector3.zero;
+                // 신규 플레이어 초기 스폰 지점 (ServerWorldConfigSO.portalSpawnPoint)
+                spawnPosition = _manager.PortalSpawnPoint;
             }
 
             session.pendingSpawnPosition = spawnPosition;
@@ -221,7 +189,7 @@ namespace MySecondWorld.Network
 
             // Instantiate 시점부터 올바른 위치에 생성해야 Spawn 메시지에 정확한 위치가 포함됨.
             // 위치는 PrepareAndSpawn에서 이미 확정됐으므로 여기서 다시 뽑지 않는다 —
-            // GetStartPosition()을 한 번 더 부르면 RoundRobin 순번이 접속 1회당 두 칸씩 밀린다.
+            // PrepareAndSpawn에서 결정해 둔 스폰 위치를 그대로 사용한다.
             Vector3 spawnPos = session.pendingSpawnPosition;
 
             // base.OnServerAddPlayer(conn) 대신 직접 인스턴스화 (위치 보정 위해)
@@ -855,11 +823,10 @@ namespace MySecondWorld.Network
 
         #endregion
 
-        #region 테스트/디버그
+        #region 신규 플레이어 초기 지급
 
-        // 시작 골드 지급. 스폰 경로와 디버그 버튼이 같은 코드를 쓰도록 분리.
-        // "신규 플레이어인가" 판단은 호출부 책임 — 디버그 경로는 그 조건을 일부러 건너뛴다.
-        public void GrantStartingGold(NetworkConnectionToClient conn)
+        // 신규 플레이어 첫 스폰 시 시작 골드 지급
+        private void GrantStartingGold(NetworkConnectionToClient conn)
         {
             if (conn.identity == null) return;
 
@@ -872,71 +839,6 @@ namespace MySecondWorld.Network
 
             actions.ServerAddGold(_startingGoldAmount);
             Debug.Log($"[Session] conn={conn.connectionId}에게 골드 {_startingGoldAmount} 지급");
-        }
-
-        // 무기 테스트용 — Sword/Ring/Bow/Quiver/Bracelet/Necklace/Axe/Polearm을 1개씩 지급.
-        // 실제 인게임 획득 경로(상점/드랍)가 충분해지면 이 메서드는 삭제한다.
-        public void GrantWeaponTestKit(NetworkConnectionToClient conn)
-        {
-            if (conn.identity == null) return;
-
-            var inventory = conn.GetPlayerComponent<Inventory>();
-            if (inventory == null)
-            {
-                Debug.LogWarning($"[Session] conn={conn.connectionId}의 플레이어에 Inventory가 없음");
-                return;
-            }
-
-            foreach (var item in new[] {  _testSwordItem, _testRingItem, _testBowItem,
-                _testQuiverItem, _testBraceletItem, _testNecklaceItem, _testAxeItem, _testPolearmItem})
-            {
-                if (item == null) continue;
-                inventory.DoAdd(new Cleverous.VaultInventory.RootItemStack(item, 1));
-            }
-            Debug.Log($"[Session] conn={conn.connectionId}에게 무기 테스트 킷 지급");
-        }
-
-        // 테스트용 옷/방어구(EquipmentItem) 일괄 인벤토리 지급
-        public void GrantArmorTestKit(NetworkConnectionToClient conn)
-        {
-            if (conn.identity == null) return;
-            var inventory = conn.GetPlayerComponent<Inventory>();
-            if (inventory == null)
-            {
-                Debug.LogWarning($"[Session] conn={conn.connectionId} 플레이어에 Inventory가 없음");
-                return;
-            }
-            if (_avatarPartKeyTable == null)
-            {
-                Debug.LogWarning("[Session] AvatarPartKeyTableSO가 연결되지 않아 방어구 지급 불가");
-                return;
-            }
-
-            int grantedCount = 0;
-            var addedItems = new HashSet<Cleverous.VaultInventory.RootItem>();
-
-            // 1~3번 인덱스의 파츠 요구 아이템만 지급 (0번은 맨몸이라 제외)
-            foreach (PartType part in System.Enum.GetValues(typeof(PartType)))
-            {
-                for (int i = 1; i <= 3; i++)
-                {
-                    // 남성 파츠 요구 아이템
-                    var maleItem = _avatarPartKeyTable.GetRequiredItem(part, Gender.Male, i);
-                    if (maleItem != null && addedItems.Add(maleItem) && !inventory.Contains(maleItem, 1))
-                    {
-                        inventory.DoAdd(new Cleverous.VaultInventory.RootItemStack(maleItem, 1));
-                        grantedCount++;
-                    }
-                    // 여성 파츠 요구 아이템
-                    var femaleItem = _avatarPartKeyTable.GetRequiredItem(part, Gender.Female, i);
-                    if (femaleItem != null && femaleItem != maleItem && addedItems.Add(femaleItem) && !inventory.Contains(femaleItem, 1))
-                    {
-                        inventory.DoAdd(new Cleverous.VaultInventory.RootItemStack(femaleItem, 1));
-                        grantedCount++;
-                    }
-                }
-            }
-            Debug.Log($"[Session] conn={conn.connectionId}에게 1~3번 방어구/의상 아이템 {grantedCount}개 지급");
         }
 
         #endregion

@@ -7,29 +7,17 @@ namespace MySecondWorld.Network
 {
     public class CompanionAdminService
     {
-        [System.Serializable]
-        public struct CompanionEntry
-        {
-            public string id;
-            public GameObject prefab;
-        }
-
         private readonly ServerSessionService _sessionService;
-        private readonly CompanionEntry[] _registry;
+        private readonly NetworkPrefabCatalogSO _prefabCatalog;
 
-        public CompanionAdminService(ServerSessionService sessionService, CompanionEntry[] registry)
+        public CompanionAdminService(ServerSessionService sessionService, NetworkPrefabCatalogSO prefabCatalog)
         {
             _sessionService = sessionService;
-            _registry = registry;
+            _prefabCatalog = prefabCatalog;
         }
 
         public GameObject GetPrefab(string companionId)
-        {
-            if (_registry == null) return null;
-            foreach (var entry in _registry)
-                if (entry.id == companionId) return entry.prefab;
-            return null;
-        }
+            => _prefabCatalog != null ? _prefabCatalog.GetCompanionPrefab(companionId) : null;
 
         // 사망한 플레이어는 컴패니언 소환·해제·포션·부활·팔로우를 조작할 수 없다
         private static bool IsPlayerDown(NetworkConnectionToClient conn)

@@ -22,7 +22,7 @@ namespace MySecondWorld.Combat.Player
         private const float DeathAnimationTimeoutSeconds = 1.5f; // Animation Event 배선 누락 시 안전장치 (1.5초)
         public static PlayerHealth Local { get; private set; }
         public static event Action<NetworkConnectionToClient, bool> ServerRespawnRequested;
-        public static event Action<NetworkConnectionToClient> ServerTeleportToNpcRequested;
+        public static event Action<NetworkConnectionToClient> ServerTeleportToPlazaRequested;
         public static event Action<PlayerHealth> LocalReady;   // "내 캐릭터가 생겼다"는 알림
         public static event Action LocalDeathStarted;               // 내 캐릭터의 사망 모션이 시작됨
         public static bool IsLocalDown => Local != null && Local.IsDown;
@@ -39,7 +39,7 @@ namespace MySecondWorld.Combat.Player
             LocalReady = null;
             LocalDeathStarted = null;
             ServerRespawnRequested = null;
-            ServerTeleportToNpcRequested = null;
+            ServerTeleportToPlazaRequested = null;
         }
 
         [Header("스탯")]
@@ -312,13 +312,13 @@ namespace MySecondWorld.Combat.Player
             if (_movement != null) _movement.MovementLocked = false;
         }
 
-        // NPC 앞으로 순간이동. 목적지 좌표는 서버(GameNetworkManager)가 들고 있다 —
+        // 광장으로 순간이동. 목적지 좌표는 서버(ServerWorldConfigSO → GameNetworkManager)가 들고 있다 —
         // 클라가 좌표를 실어 보내면 어디든 갈 수 있는 치트가 된다.
         [Command]
-        public void CmdTeleportToNpc()
+        public void CmdTeleportToPlaza()
         {
             if (IsDown) return;
-            ServerTeleportToNpcRequested?.Invoke(connectionToClient);
+            ServerTeleportToPlazaRequested?.Invoke(connectionToClient);
         }
 
         #endregion

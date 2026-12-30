@@ -11,10 +11,8 @@ using UnityEngine.ResourceManagement.ResourceProviders;
 using Mirror;
 using MessagePipe;
 using VContainer;
-using Cleverous.VaultInventory;
 using MySecondWorld.Save;
 using MySecondWorld.Bundle;
-using MySecondWorld.Customization;
 using MySecondWorld.Combat.Monster;
 
 #if UNITY_EDITOR
@@ -27,48 +25,37 @@ namespace MySecondWorld.Network
     public class GameNetworkManager : NetworkManager, IGameNetworkManager
     {
         #region 인스펙터 설정
+        [Header("네트워크 프리팹 카탈로그")]
+        [SerializeField] private NetworkPrefabCatalogSO _prefabCatalog;
+        public NetworkPrefabCatalogSO PrefabCatalog => _prefabCatalog;
+
+        [Header("서버 / 월드 운영 설정")]
+        [SerializeField] private ServerWorldConfigSO _worldConfig;
+        public ServerWorldConfigSO WorldConfig => _worldConfig;
+
         [Header("존 / 포탈")]
         [Scene] public string defaultSubScene;           // FieldScene (마을) — 기본 스폰 존
         public ZoneDefinitionSO[] zones;                 // 모든 존 정의 (SO 배열). defaultSubScene도 포함.
         public ZonePortalSO[] portals;                   // 월드 간 전환 지점
-        public float zoneCheckInterval = 0.5f;           // 존 체크 주기 (초)
-        public LayerMask groundLayer;                    // 낙하 안전망 레이캐스트용 지면 레이어
 
-        [Tooltip("이 Y 아래로 떨어지면 존 판정과 무관하게 마지막 안전 위치로 구조한다")]
-        public float fallRescueY = -50f;
-
-        [Header("NPC 순간이동")]
-        [Tooltip("NPC 앞 순간이동 버튼의 목적지. 씬은 defaultSubScene(FieldScene)을 쓴다")]
-        public Vector3 npcTeleportPoint = new Vector3(-210.17f, 48.2f, 147.98f);
-
-        [Tooltip("던전 방 하나의 정원. 접속 순서대로 앞 방부터 채운다.\n" +
-                 "5명 입장 기준 → 정원 4: 4+1 / 정원 3: 3+2 / 정원 2: 2+2+1")]
-        [SerializeField, Range(1, 8)]
-        private int _maxPlayersPerRoom = DungeonRoomRegistry.DefaultMaxPlayersPerRoom;
-
-        [Header("포탈 전환 페이드")]
+        [Header("화면 페이드")]
         [SerializeField] private ScreenFadeUI _screenFadeUI;
         public ScreenFadeUI ScreenFadeUI => _screenFadeUI;
-        public float portalFadeDuration = 0.3f;          // FadeOut/FadeIn 각각의 지속시간
-        public float portalAckTimeoutSeconds = 15f;      // 로드완료 ack 대기 타임아웃(소프트락 방지 안전장치)
-        public float portalReentryCooldownSeconds = 2f;  // 도착 직후 반대쪽 트리거 무시 시간(즉시 왕복 방지)
-        public float portalCheckInterval = 0.1f;         // 포탈 감지 폴링 주기(zoneCheckInterval보다 훨씬 짧게 — 빠르게 지나가도 안 놓치도록)
-        public float autoSaveInterval = 60f;             // 주기 저장 간격(초) — 서버가 갑자기 죽어도 이 시간만큼만 잃는다
-        
-        [Header("신규 플레이어 시작 지급")]
-        [SerializeField] private int _startingGoldAmount = 100;
-        [SerializeField] private RootItem _testSwordItem;
-        [SerializeField] private RootItem _testRingItem;
-        [SerializeField] private RootItem _testBowItem;
-        [SerializeField] private RootItem _testQuiverItem;
-        [SerializeField] private RootItem _testBraceletItem;
-        [SerializeField] private RootItem _testNecklaceItem;
-        [SerializeField] private RootItem _testAxeItem;
-        [SerializeField] private RootItem _testPolearmItem;
-        [SerializeField] private AvatarPartKeyTableSO _avatarPartKeyTable;
+        #endregion
 
-        [Header("동행 NPC")]
-        [SerializeField] private CompanionAdminService.CompanionEntry[] _companionRegistry;
+        #region 서버 운영 설정 접근자 (ServerWorldConfigSO 위임)
+        public float ZoneCheckInterval => _worldConfig != null ? _worldConfig.zoneCheckInterval : 0.5f;
+        public LayerMask GroundLayer => _worldConfig != null ? _worldConfig.groundLayer : default;
+        public float FallRescueY => _worldConfig != null ? _worldConfig.fallRescueY : -50f;
+        public Vector3 PortalSpawnPoint => _worldConfig != null ? _worldConfig.portalSpawnPoint : new Vector3(25.43f, 25f, 5.01f);
+        public Vector3 PlazaTeleportPoint => _worldConfig != null ? _worldConfig.plazaTeleportPoint : new Vector3(-210f, 50f, 150f);
+        public int MaxPlayersPerRoom => _worldConfig != null ? _worldConfig.maxPlayersPerRoom : DungeonRoomRegistry.DefaultMaxPlayersPerRoom;
+        public float PortalFadeDuration => _worldConfig != null ? _worldConfig.portalFadeDuration : 0.3f;
+        public float PortalAckTimeoutSeconds => _worldConfig != null ? _worldConfig.portalAckTimeoutSeconds : 15f;
+        public float PortalReentryCooldownSeconds => _worldConfig != null ? _worldConfig.portalReentryCooldownSeconds : 2f;
+        public float PortalCheckInterval => _worldConfig != null ? _worldConfig.portalCheckInterval : 0.1f;
+        public float AutoSaveInterval => _worldConfig != null ? _worldConfig.autoSaveInterval : 60f;
+        public int StartingGoldAmount => _worldConfig != null ? _worldConfig.startingGoldAmount : 1000;
         #endregion
 
         #region 런타임 상태 및 서비스 프로퍼티
@@ -86,6 +73,8 @@ namespace MySecondWorld.Network
         // 던전 씬은 방마다 다른 랜덤 matchId를 쓰므로, 씬 로드 시점엔 matchId를 못 정하고
         // 첫 방이 열릴 때(HandleRoomOpened) 그 방의 matchId를 받는다.
         private readonly Dictionary<string, List<NetworkMatch>> _sceneStaticMatches = new();
+        // 서버가 ZoneDefinitionSO._npcSpawns 기준으로 동적 스폰한 월드 NPC 목록 (언로드 시 정리)
+        private readonly List<GameObject> _serverSpawnedNpcs = new();
         private readonly HashSet<int> _bundleReadyConnIds = new(); // 번들 준비 완료된 connectionId 목록
         public bool IsBundleReady(int connId) => _bundleReadyConnIds.Contains(connId);
 
@@ -124,7 +113,6 @@ namespace MySecondWorld.Network
             SaveManager saveManager,
             ISubscriber<AddressablesProgressEvent> progressSub,
             IPublisher<AddressablesProgressEvent> progressPub,
-            AvatarPartKeyTableSO avatarPartKeyTable = null,
             IUIManager uiManager = null
             )
         {
@@ -132,8 +120,6 @@ namespace MySecondWorld.Network
             _saveManager = saveManager;
             _progressSub = progressSub;
             _progressPub = progressPub;
-            if (avatarPartKeyTable != null) 
-                _avatarPartKeyTable = avatarPartKeyTable;
             _uiManager = uiManager;
         }
         #endregion
@@ -203,7 +189,10 @@ namespace MySecondWorld.Network
             Debug.Log("[Server] OnStartServer");
             base.OnStartServer(); // Mirror가 onlineScene(MainScene)을 로드. 완료 후 → OnServerSceneChanged
             Cts = new CancellationTokenSource();
-            _roomRegistry = new DungeonRoomRegistry(_maxPlayersPerRoom);
+            if (_worldConfig == null)
+                Debug.LogError("[Server] _worldConfig(ServerWorldConfigSO)가 연결되지 않았습니다 — 기본값으로 동작합니다.", this);
+
+            _roomRegistry = new DungeonRoomRegistry(MaxPlayersPerRoom);
 
             // 던전은 씬 하나 안에 방이 여러 개 열린다. 방마다 자기 몬스터 세트를 가져야 하므로
             // 방 생명주기를 그 씬의 스포너에 그대로 전달한다.
@@ -212,11 +201,8 @@ namespace MySecondWorld.Network
             _roomRegistry.OnRoomClosed += HandleRoomClosed;
 
             _sessionService = new ServerSessionService(
-                this, _roomRegistry, _saveManager, _startingGoldAmount,
-                _testSwordItem, _testRingItem, _testBowItem,
-                _testQuiverItem, _testBraceletItem, _testNecklaceItem, _testAxeItem, _testPolearmItem,
-                _avatarPartKeyTable);
-            _companionService = new CompanionAdminService(_sessionService, _companionRegistry);
+                this, _roomRegistry, _saveManager, StartingGoldAmount);
+            _companionService = new CompanionAdminService(_sessionService, _prefabCatalog);
             _zoneService = new ServerZoneService(this, _sessionService, _roomRegistry);
 
             // 클라이언트가 보내는 메시지 → NetworkServer.RegisterHandler (서버가 받으니까)
@@ -231,6 +217,29 @@ namespace MySecondWorld.Network
             AutoSaveLoop(Cts.Token).Forget();
 
             ValidatePortals(); // 포탈 SO 설정 실수(zoneA/zoneB 누락 등) 조기 검증
+            ValidateZoneNpcs(); // 존별 동적 스폰 NPC의 카탈로그 등록 누락 조기 검증
+        }
+
+        private void ValidateZoneNpcs()
+        {
+            if (zones == null) return;
+
+            foreach (ZoneDefinitionSO zone in zones)
+            {
+                if (zone == null || zone.NpcSpawns == null) continue;
+
+                foreach (var entry in zone.NpcSpawns)
+                {
+                    if (entry.prefab == null)
+                    {
+                        Debug.LogError($"[NPC] {zone.name}의 _npcSpawns에 비어 있는 프리팹이 있습니다.", zone);
+                        continue;
+                    }
+
+                    if (_prefabCatalog != null && !_prefabCatalog.ContainsNpc(entry.prefab))
+                        Debug.LogError($"[NPC] {zone.name}의 NPC '{entry.prefab.name}'이 NetworkPrefabCatalogSO.Npcs에 등록되지 않았습니다 — 원격 클라에서 스폰 실패합니다.", zone);
+                }
+            }
         }
 
         // [S1-a] 포탈/월드 설정 오타 조기 검증
@@ -260,7 +269,7 @@ namespace MySecondWorld.Network
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    await UniTask.Delay(TimeSpan.FromSeconds(autoSaveInterval), cancellationToken: ct);  // 먼저 기다리고 저장
+                    await UniTask.Delay(TimeSpan.FromSeconds(AutoSaveInterval), cancellationToken: ct);  // 먼저 기다리고 저장
                     _sessionService.SaveAllPlayers();
                 }
             }
@@ -336,10 +345,41 @@ namespace MySecondWorld.Network
 
                     _sceneSpawners[zone.sceneName] = spawnersInScene;
                     _sceneStaticMatches[zone.sceneName] = staticMatchesInScene;
+
+                    if (!isDungeon && zone.NpcSpawns != null && zone.NpcSpawns.Count > 0)
+                        SpawnZoneNpcs(zone, loadedScene, SceneMatchId.GetMatchIdFromScene(zone.sceneName));
                 }
             }
 
             ServerReady = true;
+        }
+
+        private void SpawnZoneNpcs(ZoneDefinitionSO zone, Scene loadedScene, Guid matchId)
+        {
+            int spawnedCount = 0;
+            foreach (var entry in zone.NpcSpawns)
+            {
+                if (entry.prefab == null)
+                {
+                    Debug.LogError($"[Server] {zone.name} NPC 스폰 항목의 프리팹이 비어 있습니다.", zone);
+                    continue;
+                }
+
+                GameObject npc = NpcFactory.Create(
+                    entry.prefab,
+                    entry.position,
+                    Quaternion.Euler(entry.eulerAngles),
+                    loadedScene,
+                    matchId);
+
+                if (npc != null)
+                {
+                    _serverSpawnedNpcs.Add(npc);
+                    spawnedCount++;
+                }
+            }
+
+            Debug.Log($"[Server] {zone.name} 월드 NPC 동적 스폰 완료: {spawnedCount}명");
         }
 
         // [S2-a] 방이 열렸다 → 그 씬 스포너들에 이 방 전용 몬스터 세트를 요청한다.
@@ -435,12 +475,29 @@ namespace MySecondWorld.Network
             _clientSyncService = new ClientSceneSyncService(this, _zoneLoader);
             _clientBundleService = new ClientBundleSyncService(_zoneLoader, _progressSub, _progressPub, _uiManager);
 
-            // Host는 서버 오브젝트를 같이 써서 클라 스폰 핸들러가 불리지 않는다 → 원격 클라만
-            if (!NetworkServer.active)
+            if (_prefabCatalog != null)
             {
+                if (NetworkServer.active)
+                {
+                    // Host는 클라 스폰 핸들러를 안 거치므로 카탈로그 전체를 기본 등록한다
+                    RegisterCatalogPrefabs(_prefabCatalog.GetAllPrefabs());
+                }
+                else
+                {
+                    // 원격 클라: 비몬스터만 기본 등록, 몬스터는 바로 풀 핸들러로 등록(기본 등록→해제 중복 방지)
+                    RegisterCatalogPrefabs(_prefabCatalog.GetNonMonsterPrefabs());
+                    _clientMonsterPool?.Dispose();
+                    _clientMonsterPool = new ClientMonsterPool();
+                    _clientMonsterPool.RegisterSpawnHandlers(_prefabCatalog.Monsters);
+                }
+            }
+            else if (!NetworkServer.active)
+            {
+                // 카탈로그 미연결 폴백: 인스펙터 spawnPrefabs 사용
                 _clientMonsterPool?.Dispose();
                 _clientMonsterPool = new ClientMonsterPool();
-                _clientMonsterPool.RegisterSpawnHandlers(spawnPrefabs);
+                _clientMonsterPool.RegisterSpawnHandlers(
+                    spawnPrefabs.Where(p => p != null && p.TryGetComponent(out MonsterHealth _)));
             }
 
             // 왜 바닥 드롭 아이템(FloorItem) 관련 핸들러는 없는가?
@@ -472,6 +529,36 @@ namespace MySecondWorld.Network
             base.OnStopClient();
             _clientMonsterPool?.Dispose();
             _clientMonsterPool = null;
+        }
+
+        private void RegisterCatalogPrefabs(IEnumerable<GameObject> prefabs)
+        {
+            int count = 0;
+            var registeredAssetIds = new HashSet<uint>();
+
+            foreach (GameObject prefab in prefabs)
+            {
+                if (prefab == null || prefab == playerPrefab) continue;
+
+                if (!prefab.TryGetComponent(out NetworkIdentity identity))
+                {
+                    Debug.LogWarning($"[GameNetworkManager] '{prefab.name}'에 NetworkIdentity가 없어 등록에서 제외합니다.", prefab);
+                    continue;
+                }
+
+                if (!registeredAssetIds.Add(identity.assetId))
+                {
+                    Debug.LogWarning($"[GameNetworkManager] '{prefab.name}'의 assetId({identity.assetId})가 중복되어 등록에서 제외합니다.", prefab);
+                    continue;
+                }
+
+                if (NetworkClient.prefabs.ContainsKey(identity.assetId)) continue;
+
+                NetworkClient.RegisterPrefab(prefab);
+                count++;
+            }
+
+            Debug.Log($"[GameNetworkManager] 카탈로그 프리팹 직접 등록 완료: {count}개");
         }
 
         public override void OnClientConnect()
@@ -543,6 +630,14 @@ namespace MySecondWorld.Network
 
         public async UniTask UnloadAllServerScenesAsync()
         {
+            foreach (GameObject npc in _serverSpawnedNpcs)
+            {
+                if (npc == null) continue;
+                if (NetworkServer.active) NetworkServer.Destroy(npc);
+                else Destroy(npc);
+            }
+            _serverSpawnedNpcs.Clear();
+
             var handles = _serverSceneHandles.Values.ToList();
             _serverSceneHandles.Clear();
             _sceneSpawners.Clear();
