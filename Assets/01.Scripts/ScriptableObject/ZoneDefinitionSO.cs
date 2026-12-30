@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using Mirror;
@@ -30,5 +31,18 @@ namespace MySecondWorld.Network
         /// 그때는 이 속성을 별도 필드로 분리할 것.
         /// </summary>
         public string WorldId => _zoneAssetLabel?.labelString;
+
+        [System.Serializable]
+        public struct NpcSpawnEntry
+        {
+            public GameObject prefab;
+            public Vector3 position;
+            public Vector3 eulerAngles;
+        }
+
+        [Header("서버 동적 스폰 NPC")]
+        [Tooltip("서버가 이 존 씬을 로드할 때 자동으로 스폰할 NPC 목록 (NetworkPrefabCatalogSO.Npcs에도 등록 필요)")]
+        [SerializeField] private NpcSpawnEntry[] _npcSpawns;
+        public IReadOnlyList<NpcSpawnEntry> NpcSpawns => _npcSpawns;
     }
 }
