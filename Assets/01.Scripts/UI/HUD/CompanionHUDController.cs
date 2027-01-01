@@ -7,6 +7,7 @@ using MySecondWorld.Combat.Player;
 using MySecondWorld.Network.Player;
 using MySecondWorld.Inventory.Items;
 using MySecondWorld.Foundation;
+using MySecondWorld.AI;
 
 namespace MySecondWorld.UI
 {
@@ -16,8 +17,12 @@ namespace MySecondWorld.UI
     {
         #region 필드
 
-        [SerializeField] private string _recruitCompanionId = "Ari"; // 컴패니언 선택 UI 생기기 전까지 고정값
-
+        [Header("소환 · 초상화")]
+        [SerializeField] private string _recruitCompanionId = "Ari";        // 서버 프리팹 조회용 ID (선택 UI 생기기 전까지 고정값)
+        [SerializeField] private NPCSystemPromptSO _recruitCompanionPrompt; // 월드 NPC와 동일 인물인지 판별할 NpcGuid 소스
+        [SerializeField] private GameObject _companionHudRoot;              // 같은 월드 NPC 근처에서 숨길 CompanionInfo 루트
+        [SerializeField] private Button _summonButton;                      // 소환/해제 토글 버튼 (RawImage)
+        [SerializeField] private Button _followButton;                // 따라오기/대기 토글 버튼 (FollowToggle)
         [SerializeField] private RawImage _portraitImage;
         [SerializeField] private int _portraitSize = 256;
         [SerializeField] private float _faceHeight = 1.6f;
@@ -44,6 +49,8 @@ namespace MySecondWorld.UI
         {
             _portraitRT = new RenderTexture(_portraitSize, _portraitSize, 16);
             if (_portraitImage != null) _portraitImage.texture = _portraitRT;
+            if (_summonButton != null) _summonButton.onClick.AddListener(OnSummonToggleClicked);
+            if (_followButton != null) _followButton.onClick.AddListener(OnToggleFollowClicked);
             if (_potionButton != null) _potionButton.onClick.AddListener(OnPotionClicked);
             if (_reviveButton != null) _reviveButton.onClick.AddListener(OnReviveClicked);
         }
@@ -63,20 +70,27 @@ namespace MySecondWorld.UI
                 HandleCompanionReady(CompanionHealth.Local);
             else
                 ClearPortrait();   // 이전 접속의 그림이 남지 않게
+
+            NPCInteractionRegistry.NearbyChanged += RefreshSummonAvailability;
+            RefreshSummonAvailability();
         }
 
         private void OnDisable()
         {
+            NPCInteractionRegistry.NearbyChanged -= RefreshSummonAvailability;
+
             CompanionHealth.LocalReady -= HandleCompanionReady;
             CompanionHealth.LocalLost -= HandleCompanionLost;
+            UnbindCompanion();
 
             PlayerHealth.LocalReady -= BindInventory;
             UnbindInventory();
-            UnbindCompanion();
         }
 
         private void OnDestroy()
         {
+            if (_summonButton != null) _summonButton.onClick.RemoveListener(OnSummonToggleClicked);
+            if (_followButton != null) _followButton.onClick.RemoveListener(OnToggleFollowClicked);
             if (_potionButton != null) _potionButton.onClick.RemoveListener(OnPotionClicked);
             if (_reviveButton != null) _reviveButton.onClick.RemoveListener(OnReviveClicked);
             if (_portraitRT != null) _portraitRT.Release();
@@ -84,7 +98,7 @@ namespace MySecondWorld.UI
 
         #endregion
 
-        #region 버튼 진입점 (OnClick에서 호출)
+        #region 버튼 동작
 
         // 따라다니기
         public void OnToggleFollowClicked() => WithLocalPlayer(c => c.RequestToggleFollow());
@@ -101,7 +115,10 @@ namespace MySecondWorld.UI
             var companion = CompanionHealth.Local;
 
             if (companion == null)
+            {
+                if (IsRecruitBlockedByWorldNpc()) return;
                 WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
+            }
             else
                 WithLocalPlayer(c => c.RequestDismiss());
         }
@@ -125,6 +142,62 @@ namespace MySecondWorld.UI
 
         #endregion
 
+
+        #region 버튼 갱신
+
+        // 포션·부활 버튼 활성 상태를 지금 값에 맞춘다
+        private void RefreshButtons()
+        {
+            RefreshPotionButton();
+            RefreshReviveButton();
+        }
+
+        // 포션: 소환됨 + 살아 있음 + HP가 덜 참 + 1개 이상
+        private void RefreshPotionButton()
+        {
+            int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
+            if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
+            if (_potionButton != null)
+                _potionButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && _companion.IsAlive
+                                            && _companion.CurrentHP > 0f && _companion.CurrentHP < ((IHealthView)_companion).MaxHP
+                                            && potions > 0;
+        }
+
+        // 부활: 소환됨 + 죽어 있음 + 1개 이상
+        private void RefreshReviveButton()
+        {
+            int revives = LocalItemCounter.Count(item => item.HasEffect<ReviveEffectSO>());
+            if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
+            if (_reviveButton != null)
+                _reviveButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && !_companion.IsAlive
+                                            && revives > 0;
+        }
+
+        // 컴패니언 HUD 루트 표시 여부 갱신 + 같은 월드 NPC 근처 진입 시 현재 컴패니언 자동 해제
+        private void RefreshSummonAvailability()
+        {
+            bool blocked = IsRecruitBlockedByWorldNpc();
+            if (_companionHudRoot != null)
+                _companionHudRoot.SetActive(!blocked);
+
+            var companion = CompanionHealth.Local;
+            if (companion != null
+                && companion.TryGetComponent(out NPCInteractable companionInteractable)
+                && NPCInteractionRegistry.IsWorldNpcNearby(companionInteractable.NpcGuid))
+            {
+                WithLocalPlayer(c => c.RequestDismiss());
+            }
+        }
+
+        // 소환 대상과 같은 월드 NPC가 근처에 있으면 재소환 불가
+        private bool IsRecruitBlockedByWorldNpc()
+        {
+            string guid = _recruitCompanionPrompt != null ? _recruitCompanionPrompt.NpcGuid : null;
+            return NPCInteractionRegistry.IsWorldNpcNearby(guid);
+        }
+
+        #endregion
+
         #region 컴패니언 연결 · 초상화
 
         private void HandleCompanionReady(CompanionHealth state)
@@ -136,6 +209,8 @@ namespace MySecondWorld.UI
 
             // 혹시 이미 조립이 끝난 뒤라면(구독이 늦은 경우) 지금 바로 한 번 시도
             PortraitCapture.Instance?.Capture(state.Anchor, _portraitRT, _faceHeight, _distance);
+
+            RefreshSummonAvailability();
         }
 
         private void HandleCompanionLost()
@@ -225,36 +300,5 @@ namespace MySecondWorld.UI
 
         #endregion
 
-        #region 포션·부활 버튼 갱신
-
-        // 두 버튼을 지금 값에 맞춘다
-        private void RefreshButtons()
-        {
-            RefreshPotionButton();
-            RefreshReviveButton();
-        }
-
-        // 포션: 소환됨 + 살아 있음 + HP가 덜 참 + 1개 이상
-        private void RefreshPotionButton()
-        {
-            int potions = LocalItemCounter.Count(item => item.HasEffect<HealEffectSO>());
-            if (_potionCountText != null) _potionCountText.SetText("{0}", potions);
-            if (_potionButton != null)
-                _potionButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && _companion.IsAlive
-                                            && _companion.CurrentHP > 0f && _companion.CurrentHP < ((IHealthView)_companion).MaxHP
-                                            && potions > 0;
-        }
-
-        // 부활: 소환됨 + 죽어 있음 + 1개 이상
-        private void RefreshReviveButton()
-        {
-            int revives = LocalItemCounter.Count(item => item.HasEffect<ReviveEffectSO>());
-            if (_reviveCountText != null) _reviveCountText.SetText("{0}", revives);
-            if (_reviveButton != null)
-                _reviveButton.interactable = !PlayerHealth.IsLocalDown && _companion != null && !_companion.IsAlive
-                                            && revives > 0;
-        }
-
-        #endregion
     }
 }

@@ -6,7 +6,10 @@ namespace MySecondWorld.AI.Companion
     public class CompanionInteractable : NPCInteractable
     {
         [UnityEngine.SerializeField] private CompanionAI _companionAI;
-   
+
+        // 컴패니언 본인은 월드 NPC 근접 목록에 등록하지 않는다
+        protected override bool IsWorldNpc => false;
+
         public override void Interact()
         {
             if (_companionAI == null || !_companionAI.IsLocalCompanion)

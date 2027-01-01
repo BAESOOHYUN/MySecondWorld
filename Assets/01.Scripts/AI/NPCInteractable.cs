@@ -16,8 +16,8 @@ using MySecondWorld.Network;
 namespace MySecondWorld.AI
 {
     /// <summary>
-    /// 플레이어 근접 감지 → 대화 시작/종료 흐름 제어
-    /// Stateless 상태 머신으로 4개 상태를 명시적으로 관리한다.
+    /// 플레이어 근접 감지 → 메뉴/대화/상점 흐름 제어
+    /// Stateless 상태 머신으로 6개 상태를 명시적으로 관리한다.
     /// </summary>
     public class NPCInteractable : MonoBehaviour, ITapTargetable, IShopVendor
     {
@@ -90,24 +90,19 @@ namespace MySecondWorld.AI
         #endregion
 
         #region 필드 — 상태
-        // 전역 공유 — 지금 공유 UI(Menu/Dialogue/Shop)를 차지하고 있는 NPC.
-        // 인스턴스 상태가 아니라서 맨 위에 따로 둔다.
-        private static NPCInteractable _activeInteraction;
-
-        // Domain Reload가 꺼져 있어 static이 플레이 세션을 넘어 살아남는다.
-        // 파괴된 객체는 Unity의 fake-null 덕에 자연 복구되지만, 그건 우연이지 보장이 아니다.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => _activeInteraction = null;
-
         private StateMachine<NpcState, NpcTrigger> _stateMachine;
         private CancellationTokenSource _cts;
         private string _pendingInput;      // Submit 시 입력 텍스트를 임시 저장(Generating 진입 시 꺼내 씀)
         private bool _playerInProximity;   // 플레이어가 지금 물리적으로 범위 안에 있는지(ForceReset 후 즉시 복구용)
+
+        // 플레이어 몸에 콜라이더가 여러 개면(CharacterController + Collider 등) Enter/Exit가 각각 들어온다.
+        // 개수를 세지 않으면 하나만 빠져나가도 "범위 이탈"로 처리돼, 반경 안에 서 있는데도 Idle로 떨어진다.
+        private readonly HashSet<Collider> _playerColliders = new();
         #endregion
 
         #region 식별자
         // GUID는 NPCBrain → SystemPromptSO에서 읽는다
-        private string NpcGuid
+        public string NpcGuid
         {
             get
             {
@@ -119,6 +114,8 @@ namespace MySecondWorld.AI
                 return _brain.SystemPrompt?.NpcGuid ?? _brain.name;
             }
         }
+        // 월드에 배치된 NPC인지 여부 (컴패니언은 false로 오버라이드)
+        protected virtual bool IsWorldNpc => true;
 
         // NPCBrain이 메시지 수신 시 "지금 나랑 대화 중인가"를 확인하는 용도 (안전망으로 유지)
         public bool IsConversationActive =>
@@ -200,6 +197,7 @@ namespace MySecondWorld.AI
 
         private void OnDisable()
         {
+            NPCInteractionRegistry.UnregisterNearby(this);
             ForceReset();
         }
 
@@ -208,27 +206,25 @@ namespace MySecondWorld.AI
             _cts?.Cancel();
             _cts?.Dispose();
         }
-#endregion
+        #endregion
 
         #region 근접 트리거 감지
         // Trigger 감지 (TriggerRelay가 자식 오브젝트에서 대신 받아서 호출)
         // 코드 참조가 아니라 각 NPC/Companion 프리팹의 TriggerRelay.OnTriggerEntered/OnTriggerExited(UnityEvent)
         // 슬롯에 인스펙터로 직접 연결돼있음 — Find References로는 호출부가 안 잡힘, 프리팹에서 확인해야 함.
 
-        // 플레이어 몸에 콜라이더가 여러 개면(CharacterController + Collider 등) Enter/Exit가 각각 들어온다.
-        // 개수를 세지 않으면 하나만 빠져나가도 "범위 이탈"로 처리돼, 반경 안에 서 있는데도 Idle로 떨어진다.
-        private readonly HashSet<Collider> _playerColliders = new();
-
         public void HandlePlayerTriggerEnter(Collider other)
         {
             if (!other.CompareTag("Player")) return;
-
             // 첫 콜라이더가 들어올 때만 상태를 바꾼다.
             if (!_playerColliders.Add(other) || _playerColliders.Count > 1) return;
 
             _playerInProximity = true;
             _highlightUI?.SetActive(true);
             SafeFire(NpcTrigger.PlayerEntered);
+
+            if (IsWorldNpc && IsLocalPlayerCollider(other))
+                NPCInteractionRegistry.RegisterNearby(this);
         }
 
         public void HandlePlayerTriggerExit(Collider other)
@@ -242,7 +238,16 @@ namespace MySecondWorld.AI
             _highlightUI?.SetActive(false);
             SafeFire(NpcTrigger.PlayerLeft);
             _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));   // 범위를 벗어나면 말을 멈춘다
+
+            NPCInteractionRegistry.UnregisterNearby(this);
         }
+
+        private static bool IsLocalPlayerCollider(Collider other)
+        {
+            var local = PlayerHealth.LocalTransform;
+            return local != null && (other.transform == local || other.transform.IsChildOf(local));
+        }
+
         #endregion
 
         #region 상태 머신 설정
@@ -308,37 +313,29 @@ namespace MySecondWorld.AI
         // Idle 진입 시 항상 정리
         private void OnEnterIdle()
         {
-            if (_activeInteraction == this)
+            if (NPCInteractionRegistry.ReleaseUi(this))
             {
-                _activeInteraction = null;
-                OnUIChecker.SetConversationActive(false);
+                _dialogueUI?.Close();
+                _shopUI?.Close();
+                DialogueCameraController.Instance?.ReleaseFocus();
             }
-            _cts?.Cancel();
-            _cts?.Dispose();
-            _cts = null;
-            _dialogueUI?.Close();
-            _shopUI?.Close();
-            DialogueCameraController.Instance?.ReleaseFocus();
-
-            OnConversationStateChanged(false);
 
             // 범위 안에 플레이어가 남아있다면 하이라이트 UI 복구
             if (_playerInProximity)
-            {
                 _highlightUI?.SetActive(true);
-            }
 
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = null;
+
+            OnConversationStateChanged(false);
             PlayerHealth.LocalDeathStarted -= CloseInteraction;
         }
 
         private void OnEnterMenu()
         {
+            NPCInteractionRegistry.ClaimUi(this);
             _highlightUI?.SetActive(false);
-            // 새 NPC가 Menu에 진입하는 순간, 이전에 활성화돼있던 다른 NPC를 강제로 정리
-            if (_activeInteraction != null && _activeInteraction != this)
-                _activeInteraction.ForceReset();
-            _activeInteraction = this;
-            OnUIChecker.SetConversationActive(true);
             _brain?.PrefetchMemory();
 
             _cts?.Cancel();
@@ -351,14 +348,13 @@ namespace MySecondWorld.AI
             _menuUI.OnClose.Subscribe(_ => SafeFire(NpcTrigger.Close)).AddTo(_cts.Token);
 
             OnConversationStateChanged(true);
-
             PlayerHealth.LocalDeathStarted += CloseInteraction;
         }
 
         private void OnExitMenu() => _menuUI.Close();
 
         // Talking에 진입하는 경로는 두 개다.
-        // Interact         → 처음 대화창 열기 (여기서 입력을 연다)
+        // SelectTalk       → 처음 대화창 열기 (여기서 입력을 연다)
         // ResponseReceived → LLM 응답 받고 돌아오기. 입력은 여기서 열지 않고 NPCDialogueUI가 연다:
         //                    빈 응답은 responseSub, TTS 재생이 끝나면 speakFinishedSub, TTS 장애면 2초 안전망.
         private void OnEnterTalking(StateMachine<NpcState, NpcTrigger>.Transition t)
@@ -448,30 +444,28 @@ namespace MySecondWorld.AI
         // 내가 열어 둔 메뉴·대화·상점을 닫는다. 열어 둔 게 없으면 아무것도 안 한다
         protected void CloseInteraction()
         {
-            if (_activeInteraction != this) return;
+            if (!NPCInteractionRegistry.IsUiOwner(this)) return;
             _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));
             SafeFire(NpcTrigger.Close);
         }
 
-        // 다른 NPC가 공유 UI를 새로 차지할 때(_activeInteraction 경유),
+        // 다른 NPC가 공유 UI를 새로 차지할 때(NPCInteractionRegistry.ClaimUi 경유),
         // 또는 자기 자신이 비활성화될 때(OnDisable) 호출되는 강제 정리
         public void ForceReset()
         {
             // 다른 NPC가 공유 UI를 가져갔거나 내가 꺼질 때 말도 멈춘다
             // ?.를 붙인 이유는 OnDisable에서도 이 메서드가 불리는데,
             // 그때 Construct가 아직 안 돌았으면 _stopTTSPub가 null이기 때문이다.
-            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));   
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));
 
-            if (_activeInteraction == this)
+            if (NPCInteractionRegistry.ReleaseUi(this))
             {
-                _activeInteraction = null; // NPC가 여러 명일 때 대화 중인 NPC만 끈다.
-                OnUIChecker.SetConversationActive(false);
+                _dialogueUI?.Close();
+                _shopUI?.Close();
+                _menuUI?.Close();
+                DialogueCameraController.Instance?.ReleaseFocus();
             }
             _playerColliders.Clear();
-            _dialogueUI?.Close();
-            _shopUI?.Close();
-            _menuUI?.Close();
-            DialogueCameraController.Instance?.ReleaseFocus();
             _cts?.Cancel();
             _cts?.Dispose();
             _cts = null;
