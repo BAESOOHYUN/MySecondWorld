@@ -80,6 +80,7 @@ namespace MySecondWorld.Network
 
         private DungeonRoomRegistry _roomRegistry;
         private ServerSessionService _sessionService;
+        private ServerNpcMemoryService _npcMemoryService;
         private CompanionAdminService _companionService;
         private ServerZoneService _zoneService;
         private ClientSceneSyncService _clientSyncService;
@@ -96,6 +97,7 @@ namespace MySecondWorld.Network
         public CompanionAdminService CompanionService => _companionService;
         public ServerZoneService ZoneService => _zoneService;
         public ServerSessionService SessionService => _sessionService;
+        public ServerNpcMemoryService NpcMemoryService => _npcMemoryService;
 
         public event System.Action OnClientStopped;
 
@@ -200,8 +202,10 @@ namespace MySecondWorld.Network
             _roomRegistry.OnRoomOpened += HandleRoomOpened;
             _roomRegistry.OnRoomClosed += HandleRoomClosed;
 
+            var sessions = new Dictionary<int, PlayerSession>();
+            _npcMemoryService = new ServerNpcMemoryService(_saveManager, sessions);
             _sessionService = new ServerSessionService(
-                this, _roomRegistry, _saveManager, StartingGoldAmount);
+                this, _roomRegistry, _saveManager, StartingGoldAmount, sessions, _npcMemoryService);
             _companionService = new CompanionAdminService(_sessionService, _prefabCatalog);
             _zoneService = new ServerZoneService(this, _sessionService, _roomRegistry);
 
@@ -209,9 +213,9 @@ namespace MySecondWorld.Network
             NetworkServer.RegisterHandler<BundleReadyMessage>(OnBundleReadyMessage);
             NetworkServer.RegisterHandler<SceneLoadedAckMessage>(_sessionService.OnSceneLoadedAck);
             NetworkServer.RegisterHandler<PortalSceneLoadedAckMessage>(_zoneService.OnPortalSceneLoadedAck);
-            NetworkServer.RegisterHandler<NpcMemoryRequestMessage>(_sessionService.OnNpcMemoryRequest);   // 클라 → 서버: 대화 기록 요청
-            NetworkServer.RegisterHandler<NpcMemoryAppendMessage>(_sessionService.OnNpcMemoryAppend);     // 클라 → 서버: 새 대화 한 쌍 업로드
-            NetworkServer.RegisterHandler<NpcMemorySummaryMessage>(_sessionService.OnNpcMemorySummary);   // 클라 → 서버: 요약 업로드
+            NetworkServer.RegisterHandler<NpcMemoryRequestMessage>(_npcMemoryService.OnNpcMemoryRequest);   // 클라 → 서버: 대화 기록 요청
+            NetworkServer.RegisterHandler<NpcMemoryAppendMessage>(_npcMemoryService.OnNpcMemoryAppend);     // 클라 → 서버: 새 대화 한 쌍 업로드
+            NetworkServer.RegisterHandler<NpcMemorySummaryMessage>(_npcMemoryService.OnNpcMemorySummary);   // 클라 → 서버: 요약 업로드
             _zoneService.CheckZones(Cts.Token).Forget();
             _zoneService.CheckPortals(Cts.Token).Forget();
             AutoSaveLoop(Cts.Token).Forget();
