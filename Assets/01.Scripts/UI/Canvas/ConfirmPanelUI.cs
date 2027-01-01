@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace MySecondWorld.UI
 {
     // 예/아니오 확인 팝업. ShopUI 등 여러 화면에서 공용으로 쓸 수 있도록 자체 캔버스로 분리했다.
-    // UIManager.GetOrCreateDynamicCanvas<ConfirmPanelUI>()로 지연 생성되며, 프리팹의 Canvas에
+    // UIManager.GetCanvas<ConfirmPanelUI>()로 조회하며, 프리팹의 Canvas에
     // Override Sorting + 높은 Sort Order를 줘서 어떤 화면 위에서도 항상 최상단에 뜨게 한다.
     public class ConfirmPanelUI : MonoBehaviour
     {
@@ -48,7 +48,7 @@ namespace MySecondWorld.UI
             if (_quantitySelector != null) _quantitySelector.Hide();
 
             if (_titleText != null) _titleText.text = title;
-            gameObject.SetActive(true); // GetOrCreateDynamicCanvas가 생성 직후 비활성화하므로 재활성화 필요
+            gameObject.SetActive(true); // 비활성 상태인 서브 캔버스를 팝업 표시 시 활성화
             _messageText.text = message;
 
             var confirmLabel = _confirmButton.GetComponentInChildren<TMP_Text>(true);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using VContainer;
 using MessagePipe;
+using MySecondWorld.Foundation;
 using MySecondWorld.Network;
 
 namespace MySecondWorld.UI
@@ -16,16 +17,16 @@ namespace MySecondWorld.UI
         [SerializeField] private GameObject _joystickCanvas;
         [SerializeField] private GameObject _combatHUDCanvas;
         [SerializeField] private GameObject _debugCanvas;
-        [Header("동적 캔버스 프리팹")]
-        [SerializeField] private List<GameObject> _dynamicCanvasPrefabs = new List<GameObject>();
 
-        private readonly Dictionary<Type, GameObject> _dynamicCanvasInstances = new Dictionary<Type, GameObject>();
+        [Header("서브 캔버스 (초기 비활성)")]
+        [InspectorNote("아래 목록에 등록된 서브 캔버스는 프리팹 저장 시 / Play 진입 직전에 자동으로 비활성화됩니다.\n에디터에서 작업할 때는 마음껏 켜고 편집하셔도 됩니다.")]
+        [SerializeField] private List<GameObject> _subCanvases = new();
+        [SerializeField] private SharedScreenUI _sharedScreenUI;
+
         private IDisposable _authSubscription;
 
         [Inject]
-        private void Construct(
-            ISubscriber<AuthStateChangedEvent> authSub,
-            IObjectResolver container)
+        private void Construct(ISubscriber<AuthStateChangedEvent> authSub)
         {
             _authSubscription = authSub.Subscribe(OnAuthStateChanged);
         }
@@ -34,7 +35,7 @@ namespace MySecondWorld.UI
         {
             EnsureCanvasReferences();
             ResetToLobbyState();
-            SharedScreenInteraction.ScreenEntered += HandleSharedScreenEntered; 
+            SharedScreenInteraction.ScreenEntered += HandleSharedScreenEntered;
             SharedScreenInteraction.ScreenExited += HandleSharedScreenExited;
         }
 
@@ -47,17 +48,15 @@ namespace MySecondWorld.UI
 
         private void HandleSharedScreenEntered(SharedScreenController controller)
         {
-            var uiGo = GetOrCreateDynamicCanvas<SharedScreenUI>();
-            if (uiGo == null) return;
-            if (uiGo.TryGetComponent(out SharedScreenUI screenUI))
-                screenUI.Init(controller);
-            uiGo.SetActive(true);
+            if (_sharedScreenUI == null) return;
+            _sharedScreenUI.Init(controller);
+            _sharedScreenUI.gameObject.SetActive(true);
         }
-        
+
         private void HandleSharedScreenExited()
         {
-            if (_dynamicCanvasInstances.TryGetValue(typeof(SharedScreenUI), out var uiGo) && uiGo != null)
-                uiGo.SetActive(false);
+            if (_sharedScreenUI != null)
+                _sharedScreenUI.gameObject.SetActive(false);
         }
 
         private void EnsureCanvasReferences()
@@ -72,12 +71,15 @@ namespace MySecondWorld.UI
                 var t = transform.Find("DebugCanvas");
                 if (t != null) _debugCanvas = t.gameObject;
             }
+            if (_sharedScreenUI == null)
+                _sharedScreenUI = GetComponentInChildren<SharedScreenUI>(true);
         }
+
         private void OnAuthStateChanged(AuthStateChangedEvent evt)
         {
-            if (evt.IsAuthenticated) 
+            if (evt.IsAuthenticated)
                 SetGameState();
-            else 
+            else
                 ResetToLobbyState();
         }
 
@@ -117,14 +119,7 @@ namespace MySecondWorld.UI
 
         public void ResetToLobbyState()
         {
-            // 1. 동적 생성된 캔버스 인스턴스(AI 다운로더, NPC 대화창 등) 정리
-            foreach (var kvp in _dynamicCanvasInstances)
-            {
-                if (kvp.Value != null)
-                    kvp.Value.SetActive(false);
-            }
-
-            // 2. UIManager 하위의 서브 캔버스(상점, NPC메뉴 등) 정리 및 Canvas.enabled 정상화
+            // 1. UIManager 하위의 서브 캔버스(상점, NPC메뉴, 대화창, 공유화면 등) 정리 및 Canvas.enabled 정상화
             foreach (Transform child in transform)
             {
                 if (child.name.Contains("ScreenFade"))
@@ -152,6 +147,13 @@ namespace MySecondWorld.UI
                     continue;
                 }
 
+                var dialogueUI = child.GetComponent<NPCDialogueUI>();
+                if (dialogueUI != null)
+                {
+                    dialogueUI.Close();
+                    continue;
+                }
+
                 // 일반 캔버스들은 Canvas 컴포넌트가 반드시 활성화(enabled=true) 상태여야
                 // 차후 GameObject.SetActive(true) 시 정상 렌더링됨
                 var canvas = child.GetComponent<Canvas>();
@@ -166,7 +168,7 @@ namespace MySecondWorld.UI
                     continue;
                 }
 
-                // 상시 캔버스 외 서브 캔버스(인벤토리, 커스터마이징, 사망창 등) 비활성화
+                // 상시 캔버스 외 서브 캔버스(인벤토리, 커스터마이징, 사망창, 대화창, 공유화면 등) 비활성화
                 if (child.gameObject != _menuCanvas &&
                     child.gameObject != _chatCanvas &&
                     child.gameObject != _joystickCanvas &&
@@ -177,30 +179,30 @@ namespace MySecondWorld.UI
                 }
             }
 
-            // 3. 상시 캔버스 상태 확정 (LoginCanvas ON, 나머지 상시 캔버스 OFF)
+            // 2. 상시 캔버스 상태 확정 (LoginCanvas ON, 나머지 상시 캔버스 OFF)
             SetLobbyState();
         }
 
-        public GameObject GetOrCreateDynamicCanvas<T>() where T : Component
+        public T GetCanvas<T>() where T : Component => GetComponentInChildren<T>(true);
+
+        // 에디터 가드(프리팹 저장·Play 진입 직전)가 호출해 초기 비활성 대상을 일괄 끈다
+        public int DeactivateSubCanvases()
         {
-            var type = typeof(T);
+            if (_subCanvases == null) return 0;
 
-            if (_dynamicCanvasInstances.TryGetValue(type, out var existing) && existing != null)
-                return existing;
-
-            foreach (var prefab in _dynamicCanvasPrefabs)
+            int count = 0;
+            foreach (var canvas in _subCanvases)
             {
-                if (prefab.GetComponent<T>() != null)
+                if (canvas != null && canvas.activeSelf)
                 {
-                    var instance = Instantiate(prefab, transform);
-                    instance.SetActive(false);
-                    _dynamicCanvasInstances[type] = instance;
-                    return instance;
+                    canvas.SetActive(false);
+                    count++;
                 }
             }
-
-            Debug.LogWarning($"[UIManager] {type.Name} 프리팹을 찾을 수 없습니다.");
-            return null;
+            return count;
         }
+
+        [ContextMenu("서브 캔버스 일괄 비활성화")]
+        private void DeactivateSubCanvasesMenu() => DeactivateSubCanvases();
     }
 }

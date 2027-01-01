@@ -13,6 +13,7 @@
         "ZString",
         "Unity.TextMeshPro",
         "MySecondWorld.Foundation",
+        "MySecondWorld.Utils",
         "MySecondWorld.Network.Core",
         "MySecondWorld.Network.Gameplay",
         "SimpleFileBrowser.Runtime",

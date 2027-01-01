@@ -664,7 +664,7 @@ namespace MySecondWorld.UI
         {
             if (_submitButton != null && !_submitButton.interactable) return;
 
-            _confirmPanel ??= _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+            _confirmPanel ??= _uiManager?.GetCanvas<ConfirmPanelUI>();
             if (_confirmPanel != null)
                 _confirmPanel.Show(ClearDialogueConfirmTitle, ClearDialogueConfirmMessage, "초기화", ExecuteClearDialogue);
             else

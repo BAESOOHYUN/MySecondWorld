@@ -24,8 +24,8 @@ namespace MySecondWorld.DI
             builder.Register<AIModelDownloader>(Lifetime.Singleton);
             builder.RegisterEntryPoint<AIModelDownloadStarter>();
             var uiManager = Parent.Container.Resolve<UIManager>();
-            var uiGO = uiManager.GetOrCreateDynamicCanvas<AIModelDownloadUI>();
-            builder.RegisterComponent(uiGO.GetComponent<AIModelDownloadUI>());
+            var downloadUI = uiManager.GetCanvas<AIModelDownloadUI>();
+            builder.RegisterComponent(downloadUI);
             builder.RegisterInstance(_modelConfig);
         }
     }

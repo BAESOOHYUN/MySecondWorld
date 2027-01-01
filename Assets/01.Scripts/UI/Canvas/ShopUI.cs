@@ -105,8 +105,8 @@ namespace MySecondWorld.UI
             if (_backdropButton != null)
                 _backdropButton.onClick.AddListener(Close);
 
-            // 구매 확인 팝업 — UIManager 동적 캔버스로 지연 생성 (독립 소트오더)
-            _confirmPanel = _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+            // 구매 확인 팝업 — UIManager 하위 정적 캔버스 (독립 소트오더)
+            _confirmPanel = _uiManager?.GetCanvas<ConfirmPanelUI>();
 
             // 성별 필터 토글
             if (_shopTabAllGenderToggle != null)
@@ -179,7 +179,7 @@ namespace MySecondWorld.UI
         private void HandleTradeRejected(string reason)
         {
             if (string.IsNullOrWhiteSpace(reason)) return;
-            _confirmPanel ??= _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+            _confirmPanel ??= _uiManager?.GetCanvas<ConfirmPanelUI>();
             _confirmPanel?.Show("거래 불가", reason, "확인", null);
         }
 

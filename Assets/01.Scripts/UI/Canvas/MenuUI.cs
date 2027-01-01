@@ -38,7 +38,7 @@ public class MenuUI : MonoBehaviour
         if (_inventoryButton != null)
             _inventoryButton.onClick.AddListener(ToggleInventory); // I 단축키도 이 버튼을 누른다 (2026-12-19)
 
-        _confirmPanel = _uiManager?.GetOrCreateDynamicCanvas<ConfirmPanelUI>()?.GetComponent<ConfirmPanelUI>();
+        _confirmPanel = _uiManager?.GetCanvas<ConfirmPanelUI>();
     }
 
     private void OnDestroy()

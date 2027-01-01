@@ -58,9 +58,8 @@ namespace MySecondWorld.Network
             if (NetworkServer.active) // Host면 스킵
                 return;
 
-            var uiObj = _uiManager.GetOrCreateDynamicCanvas<AddressablesLoadingUI>();
-            uiObj?.SetActive(true);
-            var addressableUI =uiObj?.GetComponent<AddressablesLoadingUI>();
+            var addressableUI = _uiManager.GetCanvas<AddressablesLoadingUI>();
+            addressableUI?.gameObject.SetActive(true);
 
             // 버튼 클릭 = 자동재시도와 동일한 경로(NeedsRetry 발행)를 타되, 카운터를 리셋해서
             // "그 사이에 사용자가 뭔가 고쳤을 수 있다(와이파이 재연결, 로컬 서버 재기동 등)"는

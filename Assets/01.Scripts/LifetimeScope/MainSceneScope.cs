@@ -49,8 +49,8 @@ namespace MySecondWorld.DI
             }
 
             var uiManager = Parent.Container.Resolve<UIManager>();
-            var uiGO = uiManager.GetOrCreateDynamicCanvas<NPCDialogueUI>();
-            builder.RegisterComponent(uiGO.GetComponent<NPCDialogueUI>()).As<INPCDialogueUI>().As<IItemRecommendUI>();
+            var dialogueUI = uiManager.GetCanvas<NPCDialogueUI>();
+            builder.RegisterComponent(dialogueUI).As<INPCDialogueUI>().As<IItemRecommendUI>();
 #endif
         }
     }
