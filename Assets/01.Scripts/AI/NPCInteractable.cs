@@ -195,8 +195,14 @@ namespace MySecondWorld.AI
 #endif
         }
 
+        private void OnEnable()
+        {
+            SceneSyncEvents.OnLocalPlayerTeleported += HandleLocalPlayerTeleported;
+        }
+
         private void OnDisable()
         {
+            SceneSyncEvents.OnLocalPlayerTeleported -= HandleLocalPlayerTeleported;
             NPCInteractionRegistry.UnregisterNearby(this);
             ForceReset();
         }
@@ -246,6 +252,19 @@ namespace MySecondWorld.AI
         {
             var local = PlayerHealth.LocalTransform;
             return local != null && (other.transform == local || other.transform.IsChildOf(local));
+        }
+
+        // 포탈 순간이동 시 CharacterController 비활성화로 OnTriggerExit가 누락되므로 강제 이탈 처리
+        private void HandleLocalPlayerTeleported()
+        {
+            if (!_playerInProximity) return;
+
+            _playerColliders.Clear();
+            _playerInProximity = false;
+            _highlightUI?.SetActive(false);
+            SafeFire(NpcTrigger.PlayerLeft);
+            _stopTTSPub?.Publish(new NPCStopTTSEvent(SessionKey));
+            NPCInteractionRegistry.UnregisterNearby(this);
         }
 
         #endregion

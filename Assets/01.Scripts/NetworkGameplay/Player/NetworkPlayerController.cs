@@ -158,8 +158,11 @@ namespace MySecondWorld.Network.Player
             // isOwned는 "이 객체의 소유자가 나(이 프로세스)인가"를 묻는다.
             // 서버 사본이나 남의 객체에서는 false라서 거기서는 신호가 안 나간다.
             // 이 이벤트는 내 화면의 존 UI를 닫으려는 것이므로 isOwned ==true일때만 발생시킨다.
-            if (isOwned) 
+            if (isOwned)
+            {
                 LocalTeleported?.Invoke();
+                SceneSyncEvents.RaiseLocalPlayerTeleported();
+            }
         }
 
         // 씬 로드 안전망 헬퍼 함수

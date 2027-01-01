@@ -9,6 +9,7 @@ namespace MySecondWorld.Network
     {
         public static event Action<Scene> OnDestinationSceneActivated;
         public static event Action<Scene> OnAdditiveSceneUnloading; // 언로드 직전 대피 신호
+        public static event Action OnLocalPlayerTeleported;         // 로컬 플레이어 강제 순간이동(포탈 등) — OnTriggerExit 누락 보정용
 
         // Domain Reload OFF — static 이벤트는 Play 세션을 넘어 구독자가 그대로 남는다.
         // 이전 세션에서 파괴된 인스턴스가 계속 구독돼 있으면, 다음 씬 로드 시점에
@@ -18,6 +19,7 @@ namespace MySecondWorld.Network
         {
             OnDestinationSceneActivated = null;
             OnAdditiveSceneUnloading = null;
+            OnLocalPlayerTeleported = null;
         }
         
         public static void RaiseDestinationSceneActivated(Scene scene)
@@ -25,5 +27,8 @@ namespace MySecondWorld.Network
 
         public static void RaiseAdditiveSceneUnloading(Scene unloadingScene)
             => OnAdditiveSceneUnloading?.Invoke(unloadingScene);
+
+        public static void RaiseLocalPlayerTeleported()
+            => OnLocalPlayerTeleported?.Invoke();
     }
 }
