@@ -22,6 +22,7 @@ namespace MySecondWorld.UI
         [InspectorNote("아래 목록에 등록된 서브 캔버스는 프리팹 저장 시 / Play 진입 직전에 자동으로 비활성화됩니다.\n에디터에서 작업할 때는 마음껏 켜고 편집하셔도 됩니다.")]
         [SerializeField] private List<GameObject> _subCanvases = new();
         [SerializeField] private SharedScreenUI _sharedScreenUI;
+        [SerializeField] private ToastBannerUI _toastBanner;
 
         private IDisposable _authSubscription;
 
@@ -37,6 +38,7 @@ namespace MySecondWorld.UI
             ResetToLobbyState();
             SharedScreenInteraction.ScreenEntered += HandleSharedScreenEntered;
             SharedScreenInteraction.ScreenExited += HandleSharedScreenExited;
+            NpcMemoryClient.OnServerStateUpdated += HandleNpcServerState;
         }
 
         private void OnDestroy()
@@ -44,6 +46,7 @@ namespace MySecondWorld.UI
             _authSubscription?.Dispose();
             SharedScreenInteraction.ScreenEntered -= HandleSharedScreenEntered;
             SharedScreenInteraction.ScreenExited -= HandleSharedScreenExited;
+            NpcMemoryClient.OnServerStateUpdated -= HandleNpcServerState;
         }
 
         private void HandleSharedScreenEntered(SharedScreenController controller)
@@ -57,6 +60,16 @@ namespace MySecondWorld.UI
         {
             if (_sharedScreenUI != null)
                 _sharedScreenUI.gameObject.SetActive(false);
+        }
+
+        // 호감도가 변하면 상단 알림을 띄운다.
+        // 같은 NPC의 NPCBrain이 둘 이상일 수 있어(NPC_Ari·Companion_Ari) 여기 한 곳에서만 구독한다
+        private void HandleNpcServerState(NpcMemoryServerStateMessage msg)
+        {
+            if (_toastBanner == null || Mathf.Abs(msg.relationDelta) < 0.5f) return;
+
+            if (!NpcMemoryClient.TryGetNpcName(msg.npcKey, out var npcName)) npcName = "NPC";
+            _toastBanner.Show($"{npcName}의 호감도 {msg.relationDelta:+0;-0}");
         }
 
         private void EnsureCanvasReferences()

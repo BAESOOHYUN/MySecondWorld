@@ -42,6 +42,7 @@ namespace MySecondWorld.Network
         private static readonly List<Pending> _pending = new();
         private static readonly Dictionary<string, PendingSummary> _pendingSummary = new();
         private static readonly List<PendingDelta> _pendingDelta = new();
+        private static readonly Dictionary<string, string> _npcNames = new();   // npcKey → 표시 이름 (알림용)
         private static int _summarySeq;   // 요약을 보낼 때마다 1씩 올리는 번호표 (SendSummary 참고)
 
         // 서버가 보낸 것을 NPCBrain에 알리는 이벤트
@@ -55,6 +56,7 @@ namespace MySecondWorld.Network
             _pending.Clear();
             _pendingSummary.Clear();
             _pendingDelta.Clear();
+            _npcNames.Clear();
             _summarySeq = 0;
             OnLoaded = null;
             OnServerStateUpdated = null;
@@ -82,6 +84,15 @@ namespace MySecondWorld.Network
         // [수신: 서버 → 클라] GameNetworkManager.OnStartClient가 등록한 핸들러
         // 서버가 호감도·퀘스트 값을 바꿨다 → NPCBrain에 알림
         public static void OnServerState(NpcMemoryServerStateMessage msg) => OnServerStateUpdated?.Invoke(msg);
+
+        // 서버 메시지에는 npcKey만 있으므로, 알림에 쓸 이름을 NPCBrain이 미리 등록해 둔다
+        public static void RegisterNpcName(string npcKey, string displayName)
+        {
+            if (!string.IsNullOrEmpty(npcKey)) _npcNames[npcKey] = displayName;
+        }
+
+        public static bool TryGetNpcName(string npcKey, out string displayName) =>
+            _npcNames.TryGetValue(npcKey ?? "", out displayName);
 
         // 이 NPC에 대해 서버가 아직 못 받은 로컬 변경이 있는가 (있으면 서버 응답으로 덮어쓰면 안 된다)
         public static bool HasPending(string npcKey) =>

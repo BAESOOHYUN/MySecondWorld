@@ -149,6 +149,7 @@ namespace MySecondWorld.AI
         {
             NpcMemoryClient.OnLoaded += HandleMemoryLoaded;
             NpcMemoryClient.OnServerStateUpdated += HandleServerState;
+            NpcMemoryClient.RegisterNpcName(UniqueId, _systemPrompt != null ? _systemPrompt.NpcName : name);
             if (_memory != null)
                 _memory.OnSessionDialogueCleared += HandleSessionDialogueCleared;
             _memory?.ResetAll();
