@@ -5,20 +5,14 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Mirror;
-using Cleverous.VaultInventory;
-using Cleverous.VaultSystem;
 using MySecondWorld.Save;
-using MySecondWorld.Customization;
 using MySecondWorld.Foundation;
-using MySecondWorld.Inventory;
 
 namespace MySecondWorld.Network
 {
-    using Inventory = Cleverous.VaultInventory.Inventory;
-
     // 플레이어 세션 소유자 (서버 전용).
     //  - 접속 흐름 : 세션 생성 → 번들·씬 로드 지시 → 캐릭터 스폰 → 퇴장 시 저장·정리
-    //  - 저장·복원 : 인벤토리·외형·도감·장착 칸·위치·컴패니언 상태를 세이브로 만들고 되살림
+    //    (세이브를 만들고 되살리는 일은 ServerPlayerPersistenceService)
     //  - 초기 지급   : 시작 골드 지급
     public class ServerSessionService
     {
@@ -26,11 +20,14 @@ namespace MySecondWorld.Network
         // ── 서비스·표 ──
         private readonly GameNetworkManager _manager;
         private readonly DungeonRoomRegistry _roomRegistry;
-        private readonly SaveManager _saveManager;
+        private readonly ServerPlayerPersistenceService _persistence;
         private readonly ServerNpcMemoryService _npcMemoryService;
         
         // ── 시작 골드 ──
         private readonly int _startingGoldAmount;
+
+        // ── 접속 때 읽은 세이브 (connectionId별). 스폰에서 꺼내 쓰고 버린다 ──
+        private readonly Dictionary<int, SaveData> _loadedSaves = new();
 
         // ── 세션 장부 ──
         public Dictionary<int, PlayerSession> Sessions { get; } = new();
@@ -40,7 +37,7 @@ namespace MySecondWorld.Network
         public ServerSessionService(
             GameNetworkManager manager,
             DungeonRoomRegistry roomRegistry,
-            SaveManager saveManager,
+            ServerPlayerPersistenceService persistence,
             int startingGoldAmount,
             Dictionary<int, PlayerSession> sessions,
             ServerNpcMemoryService npcMemoryService
@@ -48,7 +45,7 @@ namespace MySecondWorld.Network
         {
             _manager = manager;
             _roomRegistry = roomRegistry;
-            _saveManager = saveManager ?? new SaveManager();
+            _persistence = persistence;
             _startingGoldAmount = startingGoldAmount;
             Sessions = sessions;
             _npcMemoryService = npcMemoryService;
@@ -73,6 +70,7 @@ namespace MySecondWorld.Network
                     if (NetworkServer.connections.TryGetValue(stale.Key, out var oldConn))
                         oldConn.Disconnect();
                     Sessions.Remove(stale.Key);
+                    _loadedSaves.Remove(stale.Key);
                 }
             }
 
@@ -101,15 +99,17 @@ namespace MySecondWorld.Network
                 return;
             }
 
-            var saveData = (!string.IsNullOrEmpty(session.playerId) && _saveManager != null)
-                          ? _saveManager.Load(session.playerId) : null;
+            // 세이브 파일은 접속당 여기서 한 번만 읽는다. 스폰·복원은 이 값을 이어서 쓴다
+            var saveData = _persistence.Load(session.playerId);
             var hasSpawnData = saveData.HasValue;
             session.isNewPlayer = !hasSpawnData;
+            if (hasSpawnData)
+                _loadedSaves[conn.connectionId] = saveData.Value;
 
             string spawnScene = !string.IsNullOrEmpty(_manager.defaultSubScene) ? _manager.defaultSubScene : "Assets/00.Scenes/FieldScene.unity";
             Vector3 spawnPosition;
 
-            if (!string.IsNullOrEmpty(session.playerId) && hasSpawnData)
+            if (hasSpawnData)
             {
                 // 세이브 데이터가 있으면 → 저장된 씬 + 위치 사용
                 spawnScene = saveData.Value.lastSceneNames != null && saveData.Value.lastSceneNames.Length > 0
@@ -186,12 +186,10 @@ namespace MySecondWorld.Network
             if (player == null)
                 return;
 
-            if (!session.isNewPlayer && player.TryGetComponent(out NetworkCharacterAppearance appearance))
-            {
-                var saved = _saveManager.Load(session.playerId);
-                if (saved?.hasAppearance == true)
-                    appearance.ServerRestoreAppearance(saved.Value.appearance);
-            }
+            // 접속 때 읽어 둔 세이브를 꺼낸다 (신규 플레이어는 없음)
+            bool hasSave = _loadedSaves.Remove(conn.connectionId, out var saved);
+            if (hasSave)
+                _persistence.RestoreAppearance(player, saved);
 
             // AddPlayerForConnection이 불리면 스폰 메시지가 만들어져 나간다.
             // 그 전에 SyncVar를 채워 두면 처음 보는 클라이언트도 이름을 한 번에 받을수 있다.
@@ -204,13 +202,8 @@ namespace MySecondWorld.Network
             // 신규 플레이어에게만 시작 골드 지급 (재접속 시 중복 지급 방지)
             if (session.isNewPlayer)
                 GrantStartingGold(conn);
-            else
-            {
-                RestoreInventory(conn, session);
-                RestoreEquippedPartSlots(conn, session); // 인벤토리가 채워진 뒤여야 칸 번호 번역이 맞는다
-                RestoreUnlockedKeys(conn, session);      // 도감을 복원한다.
-                RestorePlayerHP(conn, session);          // HP를 복원한다.
-            }
+            else if (hasSave)
+                _persistence.RestoreAll(conn, saved);
 
             // 신규 플레이어는 시작 골드 지급 후, 기존 플레이어는 세이브 복원 후에 해금 목록 전체를 클라에 처음 보낸다.
             // (이 호출 이후부터는 새로 해금될 때마다 자동으로 보낸다. 복원 중 DoAdd 때는 보내지 않는다)
@@ -268,7 +261,7 @@ namespace MySecondWorld.Network
             if (Sessions.TryGetValue(conn.connectionId, out var session))
             {
                 // 2. 세이브
-                SavePlayer(conn, session);
+                _persistence.SavePlayer(conn, session);
 
                 if (session.companionIdentity != null)
                     NetworkServer.Destroy(session.companionIdentity.gameObject);
@@ -279,274 +272,12 @@ namespace MySecondWorld.Network
 
                 // 4. 세션 제거
                 session.sentBundleLabels.Clear();
+                _loadedSaves.Remove(conn.connectionId);
                 Sessions.Remove(conn.connectionId);
                 // ※ Clear는 반드시 SavePlayer보다 뒤에 있어야 함.
                 // (먼저 지우면 BuildSave가 null을 돌려주고, 옛 세이브가 유지되어 이번 접속의 대화가 사라지기 때문)
                 _npcMemoryService.ClearConnection(conn.connectionId);
             }
-        }
-
-        #endregion
-
-        #region 저장
-
-        // 저장 시점
-        // 1. 서버 시작 후 autoSaveInterval(기본 60초)마다 — AutoSaveLoop → SaveAllPlayers → SavePlayer (접속 중인 전원)
-        // 2. 플레이어 접속 종료 시 — OnServerDisconnect → RemovePlayer → SavePlayer (끊긴 한 명)
-        // 스폰 전(isSpawned=false)이거나 playerId가 없거나 위치가 zero면 저장하지 않는다
-        private void SavePlayer(NetworkConnectionToClient conn, PlayerSession session)
-        {
-            if (session.isSpawned && !string.IsNullOrEmpty(session.playerId))
-            {
-                // lastSafePosition 우선, 없으면 현재 위치 사용
-                var posToSave = session.lastSafePosition != Vector3.zero
-                    ? session.lastSafePosition
-                    : conn.identity?.transform.position ?? Vector3.zero;
-
-                if (posToSave != Vector3.zero)
-                {
-                    var prev = _saveManager.Load(session.playerId);                   // 서버 디스크의 지난번 세이브 전체(없으면 null)
-                    bool hadSaved = prev?.hasAppearance ?? false;                     // 그 prev 중 외형이 예전 디스크 세이브에 있었는지만 뽑은 bool
-                    bool hasCurrent = BuildAppearanceSave(conn, out var currentApp);  // 지금 떠있는 서버 메모리에 외형이 있는지
-                    float? currentHP = BuildHPSave(conn);
-
-                    _saveManager.Save(session.playerId, new SaveData
-                    {
-                        lastSceneNames = new string[] { session.currentScene },
-                        lastPosition = posToSave,
-                        hasPlayerHP = currentHP.HasValue || (prev?.hasPlayerHP ?? false),
-                        playerHP = currentHP ?? prev?.playerHP ?? 0f,
-                        recruitedCompanionIds = session.recruitedCompanionIds,
-                        companionAlive = session.companionAlive,
-                        companionPresent = session.companionPresent,
-                        inventorySlots = BuildInventorySave(conn) ?? prev?.inventorySlots,
-                        gold = BuildGoldSave(conn) ?? prev?.gold ?? 0,
-                        // 외형 기록 유무: 지금 서버 메모리에 있거나(hasCurrent), 디스크의 이전 세이브에 있었으면(hadSaved) true
-                        hasAppearance = hasCurrent || hadSaved,
-                        // 외형 값: 지금 서버 메모리 값이 있으면(hasCurrent)? 그걸 저장(currentApp) : 없으면 이전 세이브(디스크, prev?.appearance) 저장 ?? 이전 디스크 세이브도 없으면 빈 값(default)
-                        appearance = hasCurrent ? currentApp : (prev?.appearance ?? default),
-                        mainHandDbKey = BuildMainHandSave(conn) ?? prev?.mainHandDbKey ?? -1,
-                        mainHandInventorySlotIndex = BuildMainHandSlotSave(conn) ?? prev?.mainHandInventorySlotIndex ?? -1,
-                        equippedPartSlots = BuildEquippedPartSlotsSave(conn) ?? prev?.equippedPartSlots,
-                        unlockedItemDbKeys = BuildUnlockedSave(conn) ?? prev?.unlockedItemDbKeys,
-                        npcMemories = _npcMemoryService.BuildSave(conn.connectionId) ?? prev?.npcMemories,
-                    });
-                }
-            }
-        }
-
-        public void SaveAllPlayers()
-        {
-            int count = 0;
-            foreach (var kv in Sessions.ToList())
-            {
-                if (!NetworkServer.connections.TryGetValue(kv.Key, out var conn))
-                    continue;
-
-                SavePlayer(conn, kv.Value);
-                count++;
-            }
-
-            if (count > 0)
-                Debug.Log($"[Save] 주기 저장 {count}명");
-        }
-
-        // 중요 이벤트(아이템 획득·구매·판매·버리기·보상·영입) 직후 해당 플레이어 1명만 즉시 저장한다.
-        // 서버가 갑자기 죽어도 최대 60초 롤백으로 재화/아이템이 증발하거나 복사되는 것을 막는다.
-        public void SavePlayerImmediate(NetworkConnectionToClient conn, string reason = null)
-        {
-            if (conn == null || !Sessions.TryGetValue(conn.connectionId, out var session)) return;
-            SavePlayer(conn, session);
-            if (!string.IsNullOrEmpty(reason))
-                Debug.Log($"[Save] 즉시 저장 ({session.playerId}): {reason}");
-        }
-
-        // 어느 서버 컴포넌트에서든 한 줄로 호출할 수 있는 안전 진입점 (Sandbox 등 GameNetworkManager 없는 씬에서는 조용히 무시)
-        public static void TrySaveImmediate(NetworkConnectionToClient conn, string reason)
-        {
-            if (NetworkManager.singleton is GameNetworkManager gm)
-                gm.SessionService?.SavePlayerImmediate(conn, reason);
-        }
-
-        // 저장할 HP (죽었으면 0). 못 읽으면 null → 이전 세이브 값을 유지
-        private float? BuildHPSave(NetworkConnectionToClient conn)
-        {
-            if (conn.identity == null || !conn.identity.TryGetComponent(out ISavableHealth health))
-                return null; // 못 읽으면 이전 세이브 값을 유지
-
-            return health.CurrentHP;
-        }
-
-        // 인벤토리를 읽어 InventorySlotSave[] 를 돌려줌
-        private InventorySlotSave[] BuildInventorySave(NetworkConnectionToClient conn)
-        {
-            var inventory = conn.GetPlayerComponent<Inventory>();
-            if (inventory == null) return null;
-            var state = inventory.ToState();
-            var slots = new InventorySlotSave[state.ItemDbKeys.Count];
-            for (int i = 0; i < slots.Length; i++)
-            {
-                slots[i] = new InventorySlotSave
-                {
-                    dbKey = state.ItemDbKeys[i],
-                    count = state.ItemStackCounts[i]
-                };
-            }
-
-            return slots;
-        }
-
-        // 서버에 저장된 외형이 있으면 true, 값은 data로 내보낸다 (out)
-        private bool BuildAppearanceSave(NetworkConnectionToClient conn, out CharacterAppearanceData data)
-        {
-            // out은 어느 경로로 끝나도 값을 채워야 해서, 아래에서 일찍 return해도 비지 않게 미리 채움
-            // 아래 한줄이 없으면 뜨는 에러 → "CS0177: 제어가 현재 메서드를 벗어나기 전에 out 매개 변수 'data'를 할당해야 합니다"
-            data = default;
-
-            if (conn.identity == null)
-            {
-                Debug.LogWarning($"[Save] 외형 저장 실패: conn={conn.connectionId} identity가 null");
-                return false;
-            }
-
-            var appearance = conn.GetPlayerComponent<NetworkCharacterAppearance>();
-            if (appearance == null)
-            {
-                Debug.LogWarning($"[Save] 외형 저장 실패: conn={conn.connectionId} NetworkCharacterAppearance 컴포넌트 없음");
-                return false;
-            }
-            return appearance.ServerTryGetAppearance(out data); // false는 '외형 미저장 계정'을 뜻함. 정상이라 로그 없음
-        }
-
-        // 장착 중인 무기 dbKey를 읽음
-        private int? BuildMainHandSave(NetworkConnectionToClient conn)
-            => conn.GetPlayerComponent<NetworkWeaponEquip>()?.ServerGetMainHandDbKey();
-
-        // 장착한 인벤토리 칸 번호를 읽음
-        private int? BuildMainHandSlotSave(NetworkConnectionToClient conn)
-            => conn.GetPlayerComponent<NetworkWeaponEquip>()?.ServerGetMainHandInventorySlotIndex();
-
-        // 서버가 기억하는 파츠별 장착 칸 번호를 읽음. 컴포넌트가 없거나 받은 적이 없으면 null
-        private int[] BuildEquippedPartSlotsSave(NetworkConnectionToClient conn)
-            => conn.GetPlayerComponent<NetworkCharacterAppearance>()?.ServerGetEquippedPartSlots();
-
-        // (도감) 서버가 기억하는 해금 목록을 읽음. 컴포넌트가 없으면 null
-        private int[] BuildUnlockedSave(NetworkConnectionToClient conn)
-            => conn.GetPlayerComponent<NetworkCharacterAppearance>()?.ServerGetUnlockedKeys();
-
-        private int? BuildGoldSave(NetworkConnectionToClient conn)
-            => conn.GetPlayerComponent<NetworkInventoryActions>()?.Gold;
-
-        #endregion
-
-        #region 복원
-
-        // 세이브를 읽어 인벤토리와 골드를 채움
-        private void RestoreInventory(NetworkConnectionToClient conn, PlayerSession session)
-        {
-            var loaded = _saveManager.Load(session.playerId);
-            if (loaded == null) return;
-
-            int migratedGold = 0;
-
-            // ① 인벤토리를 얻는다 (저장 때와 같은 방식)
-            var inventory = conn.GetPlayerComponent<Inventory>();
-
-            // ② 인벤토리 기록이 있으면 슬롯을 한 칸씩 돌며 아이템을 다시 넣는다
-            if (inventory != null && loaded.Value.inventorySlots != null)
-            {
-                foreach (var slot in loaded.Value.inventorySlots)
-                {
-                    if (slot.dbKey == -1 || slot.count <= 0) continue;        // 빈 슬롯
-                    if (Vault.Get(slot.dbKey) is not RootItem item) continue; // 아이템 데이터가 없어졌으면 건너뜀
-
-                    // 옛 세이브에 가방 칸으로 들어 있던 재화(동전)는 가방에 넣지 않고 골드 숫자로 이관
-                    if (IsCurrency(item))
-                    {
-                        migratedGold += slot.count;
-                        continue;
-                    }
-
-                    inventory.DoAdd(new RootItemStack(item, slot.count));
-                }
-
-                var equip = conn.GetPlayerComponent<NetworkWeaponEquip>();
-                if (equip != null)
-                {
-                    // 저장했던 칸에 그 무기가 그대로 있으면 그 칸에, 아니면(옛 세이브 등) 같은 무기가 든 첫 칸에 장착한다.
-                    int slot = ToRestoredSlotIndex(loaded.Value.inventorySlots, loaded.Value.mainHandInventorySlotIndex);
-                    if (!equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, slot))
-                        equip.ServerTryEquipMainHand(loaded.Value.mainHandDbKey, -1); // 세이브에는 칸 -1(없음/모름)이면 처음 발견한 칸에 장착
-                }
-            }
-
-            conn.GetPlayerComponent<NetworkInventoryActions>()?.ServerSetGold(loaded.Value.gold + migratedGold);
-        }
-
-        // 세이브를 읽어 파츠별 장착 칸 번호를 서버에 되살리고, 그 클라이언트에게도 알려 준다
-        private void RestoreEquippedPartSlots(NetworkConnectionToClient conn, PlayerSession session)
-        {
-            var appearance = conn.GetPlayerComponent<NetworkCharacterAppearance>();
-            if (appearance == null) return;
-
-            // 옛 세이브(칸 번호 필드가 없음)이거나 인벤토리를 저장한 적이 없으면 아무것도 안 한다
-            var loaded = _saveManager.Load(session.playerId);
-            if (loaded == null
-                || loaded.Value.equippedPartSlots == null
-                || loaded.Value.inventorySlots == null) return;
-
-            // 저장 때의 칸 번호를 복원 후의 칸 번호로 번역한다. (왜 필요한지는 ToRestoredSlotIndex 주석 참고)
-            var saved = loaded.Value.equippedPartSlots; // 세이브 파일에서 읽은 값, 저장할 때의 가방 배치
-            var restored = new int[saved.Length];       // saved를 번역한 값	  , 지금 다시 채운 가방 배치
-            for (int i = 0; i < saved.Length; i++)
-                restored[i] = ToRestoredSlotIndex(loaded.Value.inventorySlots, saved[i]);
-
-            appearance.ServerRestoreEquippedPartSlots(restored); // 서버가 기억해 둔다 (다음 저장 때 쓴다)
-            appearance.ServerSendEquippedPartSlots();            // 이 클라이언트에게도 알려 준다 (인벤토리 표시용)
-        }
-
-        // (도감) 세이브의 해금 목록을 서버 기억에 합친다. 옛 세이브는 RestoreInventory의 DoAdd가 채워 준다
-        private void RestoreUnlockedKeys(NetworkConnectionToClient conn, PlayerSession session)
-        {
-            var loaded = _saveManager.Load(session.playerId);
-            if (loaded == null) return;
-            conn.GetPlayerComponent<NetworkCharacterAppearance>()?.
-                ServerRestoreUnlockedKeys(loaded.Value.unlockedItemDbKeys);// null(옛 세이브)이면 함수가 알아서 건너뜀
-        }
-
-        private void RestorePlayerHP(NetworkConnectionToClient conn, PlayerSession session)
-        {
-            if (conn.identity == null || !conn.identity.TryGetComponent(out ISavableHealth health)) return;
-            var loaded = _saveManager.Load(session.playerId);
-            if (loaded?.hasPlayerHP != true) return; // HP 기록 없음 → 풀피 유지
-            health.RestoreHP(loaded.Value.playerHP);
-        }
-
-        // 옛 세이브의 재화(동전) 아이템 판별 — RestoreInventory와 ToRestoredSlotIndex가 같은 기준으로 건너뛴다
-        private static bool IsCurrency(RootItem item) => (item.Tags & ItemCategory.Currency) != 0;
-
-        // 저장할 때의 칸 번호를 복원 후의 칸 번호로 바꾼다.(-1은 그대로 -1)
-        // 복원은 빈 칸을 건너뛰고 앞에서부터 채우므로, 새 번호 = 저장 칸 앞에 있던 "실제로 채워진 칸"의 개수.
-        //
-        // 예) 도끼B(저장 4번 칸)를 장착한 채 저장했다면
-        //     저장:  0=도끼A  1=빈칸  2=활  3=빈칸  4=도끼B
-        //     복원:  0=도끼A  1=활  2=도끼B          ← 빈 칸이 사라져 앞으로 당겨짐
-        //     0~3번을 훑으며 채워진 칸(도끼A, 활)만 세면 2 → 도끼B의 새 번호
-        private static int ToRestoredSlotIndex(InventorySlotSave[] savedSlots, int savedIndex)
-        {
-            if (savedSlots == null || savedIndex < 0 || savedIndex >= savedSlots.Length) return -1; // -1은 "칸 없음/모름"이라 그대로 -1
-
-            int restored = 0;
-            for (int i = 0; i < savedIndex; i++)
-            {
-                var s = savedSlots[i];
-                if (s.dbKey == -1 || s.count <= 0) continue; // 빈 칸. RestoreInventory가 건너뛰는 칸과 같은 조건
-                if (Vault.Get(s.dbKey) is not RootItem item) continue; // 저장된 아이템 정의가 지금은 없어진 경우
-                if (IsCurrency(item)) continue;                        // RestoreInventory가 골드로 이관하며 건너뛴 칸
-
-                restored++;
-            }
-            return restored;
         }
 
         #endregion

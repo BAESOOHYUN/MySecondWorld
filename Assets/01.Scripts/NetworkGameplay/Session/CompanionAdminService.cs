@@ -15,11 +15,13 @@ namespace MySecondWorld.Network
         #region 필드 · 생성자
 
         private readonly ServerSessionService _sessionService;
+        private readonly ServerPlayerPersistenceService _persistence;
         private readonly NetworkPrefabCatalogSO _prefabCatalog;
 
-        public CompanionAdminService(ServerSessionService sessionService, NetworkPrefabCatalogSO prefabCatalog)
+        public CompanionAdminService(ServerSessionService sessionService, ServerPlayerPersistenceService persistence, NetworkPrefabCatalogSO prefabCatalog)
         {
             _sessionService = sessionService;
+            _persistence = persistence;
             _prefabCatalog = prefabCatalog;
         }
         #endregion
@@ -79,7 +81,7 @@ namespace MySecondWorld.Network
                 newIds[ids.Length] = companionId;
                 //  세션에 반영
                 session.recruitedCompanionIds = newIds;
-                _sessionService.SavePlayerImmediate(conn, $"컴패니언 영입 ({companionId})");
+                _persistence.SavePlayerImmediate(conn, $"컴패니언 소환 ({companionId})");
             }
         }
 

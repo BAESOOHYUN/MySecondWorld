@@ -125,7 +125,7 @@ namespace MySecondWorld.Network
             // Instantiate는 기본적으로 Active Scene에 생성하므로, 플레이어와 같은 씬(FieldScene 등)으로 옮겨줌
             SceneManager.MoveGameObjectToScene(floorItem.gameObject, gameObject.scene);
             NetworkServer.Spawn(floorItem.gameObject);
-            ServerSessionService.TrySaveImmediate(connectionToClient, "아이템 버리기");
+            ServerPlayerPersistenceService.TrySaveImmediate(connectionToClient, "아이템 버리기");
         }
 
         private bool IsOwnerDown() => TryGetComponent(out IRevivable me) && me.IsDown;
@@ -187,7 +187,7 @@ namespace MySecondWorld.Network
 
             // 순서 중요! 호감도를 먼저 올리고 저장해야 바뀐 값이 같은 저장에 담긴다.
             ServerNpcMemoryService.TryNotifyShopPurchase(connectionToClient, vendor.VendorNpcKey); // 구매 호감도 +1
-            ServerSessionService.TrySaveImmediate(connectionToClient, "상점 구매");
+            ServerPlayerPersistenceService.TrySaveImmediate(connectionToClient, "상점 구매");
         }
 
         // 판매: 지정한 칸의 아이템을 최대 quantity개 내고 판매가(UnitSellPrice)만큼 골드를 받는다
@@ -223,7 +223,7 @@ namespace MySecondWorld.Network
                 appearance.ServerReleaseEmptiedParts();
 
             CompactInventory(); // 판 칸이 비었으면 빈 칸을 메운다
-            ServerSessionService.TrySaveImmediate(connectionToClient, "상점 판매");
+            ServerPlayerPersistenceService.TrySaveImmediate(connectionToClient, "상점 판매");
         }
 
         // 상점이 맞고 가까이 있는지 확인한다. 어긋나면 서버 로그를 남기고 클라이언트에 거부 사유를 보낸다

@@ -99,7 +99,7 @@ namespace MySecondWorld.Network
             // 모두 들어갔으면 지급 완료 → 필드 아이템 제거
             _isPickedUp = true;
             NetworkServer.Destroy(gameObject);
-            ServerSessionService.TrySaveImmediate(sender, "아이템 획득");
+            ServerPlayerPersistenceService.TrySaveImmediate(sender, "아이템 획득");
         }
 
         // n초 대기 후 아직 안 주워갔으면 서버에서 안전하게 파괴

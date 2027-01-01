@@ -80,6 +80,7 @@ namespace MySecondWorld.Network
 
         private DungeonRoomRegistry _roomRegistry;
         private ServerSessionService _sessionService;
+        private ServerPlayerPersistenceService _persistenceService;
         private ServerNpcMemoryService _npcMemoryService;
         private CompanionAdminService _companionService;
         private ServerZoneService _zoneService;
@@ -96,7 +97,7 @@ namespace MySecondWorld.Network
 
         public CompanionAdminService CompanionService => _companionService;
         public ServerZoneService ZoneService => _zoneService;
-        public ServerSessionService SessionService => _sessionService;
+        public ServerPlayerPersistenceService PersistenceService => _persistenceService;
         public ServerNpcMemoryService NpcMemoryService => _npcMemoryService;
 
         public event System.Action OnClientStopped;
@@ -204,9 +205,10 @@ namespace MySecondWorld.Network
 
             var sessions = new Dictionary<int, PlayerSession>();
             _npcMemoryService = new ServerNpcMemoryService(_saveManager, sessions);
+            _persistenceService = new ServerPlayerPersistenceService(_saveManager, sessions, _npcMemoryService);
             _sessionService = new ServerSessionService(
-                this, _roomRegistry, _saveManager, StartingGoldAmount, sessions, _npcMemoryService);
-            _companionService = new CompanionAdminService(_sessionService, _prefabCatalog);
+                this, _roomRegistry, _persistenceService, StartingGoldAmount, sessions, _npcMemoryService);
+            _companionService = new CompanionAdminService(_sessionService, _persistenceService, _prefabCatalog);
             _zoneService = new ServerZoneService(this, _sessionService, _roomRegistry);
 
             // 클라이언트가 보내는 메시지 → NetworkServer.RegisterHandler (서버가 받으니까)
@@ -275,7 +277,7 @@ namespace MySecondWorld.Network
                 while (!ct.IsCancellationRequested)
                 {
                     await UniTask.Delay(TimeSpan.FromSeconds(AutoSaveInterval), cancellationToken: ct);  // 먼저 기다리고 저장
-                    _sessionService.SaveAllPlayers();
+                    _persistenceService.SaveAllPlayers();
                 }
             }
             catch (OperationCanceledException) { } // 서버 종료 시 정상 종료

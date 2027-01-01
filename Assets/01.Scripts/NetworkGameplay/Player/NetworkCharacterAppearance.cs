@@ -231,7 +231,7 @@ namespace MySecondWorld.Network
 
         #endregion
 
-        #region 서버: 저장 · 복원 통로 (ServerSessionService가 부른다)
+        #region 서버: 저장 · 복원 통로 (ServerPlayerPersistenceService가 부른다)
 
         // 세이브용 — 서버가 가진 외형을 꺼낸다. 외형이 없는 계정이면 false
         [Server]
