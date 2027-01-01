@@ -17,13 +17,16 @@ namespace MySecondWorld.Network
         private const int MaxNpcFacts = 50; // NPC가 기억하는 유저에 대한 사실들
         private const int MaxNpcTextLength = 500;       // 대사·요약 문자열 하나의 최대 길이(넘으면 ClampNpcText가 잘라냄)
         private const float MinAppendInterval = 0.1f;   // 플레이어당 업로드 최소 간격(연타 방지)
-        // 접속(connectionId)마다 하나씩 들고 있는 캐시. 저장 때 BuildNpcMemorySave가 이 값을 세이브로 내보내고, 접속이 끊기면 RemovePlayer에서 지운다
+
+        // 접속(connectionId)마다 하나씩 들고 있는 캐시.
+        // 저장 때 BuildSave가 이 값을 세이브 배열로 만들고, 접속이 끊기면 ClearConnection에서 지운다
         private readonly Dictionary<int, Dictionary<string, NpcMemorySave>> _npcMemories = new();
         // 접속별 마지막 Append 수신 시각 — 연타 제한(MinAppendInterval) 비교용
         private readonly Dictionary<int, float> _lastNpcAppendTime = new();
         private readonly Dictionary<int, float> _lastNpcSummaryTime = new();   // 위 _lastNpcAppendTime의 Append와 따로 센다(같은 프레임에 연달아 오기 때문)
 
         // 세션 장부. ServerSessionService와 같은 객체를 공유한다 (추가·삭제는 ServerSessionService가 담당)
+        // GameNetworkManager.OnStartServer() 내부에서 생성됨.
         private Dictionary<int, PlayerSession> Sessions { get; }
         private readonly SaveManager _saveManager;
         #endregion
@@ -31,7 +34,7 @@ namespace MySecondWorld.Network
         #region 생성자
         public ServerNpcMemoryService(SaveManager saveManager, Dictionary<int, PlayerSession> sessions)
         {
-            _saveManager = saveManager;
+            _saveManager = saveManager ?? new SaveManager();
             Sessions = sessions;
         }
         #endregion
