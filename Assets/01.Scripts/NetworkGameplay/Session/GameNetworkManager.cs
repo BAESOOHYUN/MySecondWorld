@@ -216,6 +216,7 @@ namespace MySecondWorld.Network
             NetworkServer.RegisterHandler<NpcMemoryRequestMessage>(_npcMemoryService.OnNpcMemoryRequest);   // 클라 → 서버: 대화 기록 요청
             NetworkServer.RegisterHandler<NpcMemoryAppendMessage>(_npcMemoryService.OnNpcMemoryAppend);     // 클라 → 서버: 새 대화 한 쌍 업로드
             NetworkServer.RegisterHandler<NpcMemorySummaryMessage>(_npcMemoryService.OnNpcMemorySummary);   // 클라 → 서버: 요약 업로드
+            NetworkServer.RegisterHandler<NpcMemoryRelationDeltaMessage>(_npcMemoryService.OnNpcMemoryRelationDelta); // 클라 → 서버: 대화 감정 평가(호감도 변화량)
             _zoneService.CheckZones(Cts.Token).Forget();
             _zoneService.CheckPortals(Cts.Token).Forget();
             AutoSaveLoop(Cts.Token).Forget();

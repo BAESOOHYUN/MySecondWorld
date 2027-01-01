@@ -147,5 +147,30 @@ namespace MySecondWorld.Network
         public string npcKey;
         public int seq;
     }
+
+    /// <summary>클라이언트 → 서버: 대화 한 쌍의 감정 평가(-2~+2). 호감도 변화량</summary>
+    public struct NpcMemoryRelationDeltaMessage : NetworkMessage
+    {
+        public string npcKey;
+        public string pairId;
+        public sbyte delta;   // 서버가 다시 범위를 자른다
+    }
+
+    /// <summary>서버 → 클라이언트: 이 pairId의 평가를 처리했음</summary>
+    public struct NpcMemoryRelationDeltaAckMessage : NetworkMessage
+    {
+        public string pairId;
+    }
+
+    /// <summary>서버 → 클라이언트: 서버가 관리하는 요약 필드가 바뀌었음</summary>
+    public struct NpcMemoryServerStateMessage : NetworkMessage
+    {
+        public string npcKey;
+        public float relationScore;
+        public float relationDelta;   // 이번에 변한 양 (0이면 토스트 없음)
+        public int questStage;
+        public bool questGiven;
+    }
+
     #endregion
 }
