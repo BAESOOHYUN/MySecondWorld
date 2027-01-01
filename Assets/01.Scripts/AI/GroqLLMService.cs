@@ -94,8 +94,8 @@ namespace MySecondWorld.AI
 
         public async UniTask<string> ExtractFactAsync(string prompt, CancellationToken ct)
         {
-            // 사실 추출에는 NPC 성격과 상품 목록이 필요 없다
-            string json = BuildJson(prompt, systemPrompt: "너는 대화에서 사실을 뽑는 도구다. " + _rules.LanguageRule);
+            // 대화 분석에는 NPC 성격과 상품 목록이 필요 없다. NPC 답변 한도(_maxTokens)가 작아도 안 잘리게 따로 준다
+            string json = BuildJson(prompt, systemPrompt: "너는 대화를 분석하는 도구다. " + _rules.LanguageRule, maxTokens: 120);
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 try
@@ -164,12 +164,13 @@ namespace MySecondWorld.AI
         }
 
         // Groq Chat Completions 요청 JSON 생성 (시스템 프롬프트 + 이전 대화 히스토리 + 현재 입력)
-        private string BuildJson(string userInput, IReadOnlyList<(string user, string npc)> history = null, string systemPrompt = null)
+        private string BuildJson(string userInput, IReadOnlyList<(string user, string npc)> history = null,
+            string systemPrompt = null, int? maxTokens = null)
         {
             using var sb = ZString.CreateStringBuilder();
             // NPC 성격, 규칙, 기억 요약
             sb.Append("{\"model\":\""); sb.Append(_rules.Model);
-            sb.Append("\",\"stream\":false,\"max_tokens\":"); sb.Append(_maxTokens);
+            sb.Append("\",\"stream\":false,\"max_tokens\":"); sb.Append(maxTokens ?? _maxTokens);
             sb.Append(_rules.SamplingJson);
             sb.Append(",\"messages\":[{\"role\":\"system\",\"content\":\"");
             sb.Append(EscapeJson(systemPrompt ?? _systemPrompt)); sb.Append("\"}"); // 따로 주지 않으면 NPC 프롬프트

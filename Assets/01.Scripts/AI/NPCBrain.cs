@@ -189,7 +189,7 @@ namespace MySecondWorld.AI
 
                 // 1. 대화 히스토리 즉시 반영 및 영구 저장
                 _memory?.AddHistoryEntry(evt.Text, historyText);
-                NpcMemoryClient.Append(UniqueId, evt.Text, historyText); // NpcMemoryClient.Append 서버에 대화 한 쌍을 올리라고 요청
+                string pairId = NpcMemoryClient.Append(UniqueId, evt.Text, historyText); // 서버에 대화 한 쌍을 올리고, 감정 평가에 쓸 번호를 받는다
                 UploadSummary();   // 이번 응답으로 늘어난 conversationCount 등을 올린다
 
                 // 2. 응답 이벤트 발행 (UI 업데이트)
@@ -201,8 +201,8 @@ namespace MySecondWorld.AI
                 if (recommended != null && _interactable != null)
                     _recommendUI?.ShowRecommend(recommended, _interactable.ShopNetId);
 
-                // 3. 대화창을 닫기 전에도 새 팩트가 실시간으로 쌓이도록 즉시 백그라운드 팩트 추출 구동
-                ExtractAndSaveFactAsync(new List<(string user, string npc)> { (evt.Text, response) }, destroyCancellationToken).Forget();
+                // 3. 대화창을 닫기 전에도 새 팩트·감정 평가가 반영되도록 백그라운드에서 바로 분석
+                ExtractAndSaveFactAsync(new List<(string user, string npc)> { (evt.Text, response) }, pairId, destroyCancellationToken).Forget();
             }
             catch (OperationCanceledException)
             {
@@ -524,8 +524,13 @@ namespace MySecondWorld.AI
             });
         }
 
+        // 분석 답변 파싱용. "감정: -2 ~ +2"처럼 안내문을 그대로 따라 쓴 줄은 제외한다
+        private static readonly Regex SentimentLine = new(@"감정\s*:\s*([+-]?\d+)(?![\d\s]*~)");
+        private static readonly Regex FactLine = new(@"사실[ \t]*:[ \t]*(.*)");
+
+        // 방금 대화 한 쌍을 LLM에 한 번 물어 감정 점수(→ 서버 호감도)와 새 사실(→ 기억)을 함께 뽑는다
         private async UniTaskVoid ExtractAndSaveFactAsync(
-            List<(string user, string npc)> transcript, CancellationToken ct)
+            List<(string user, string npc)> transcript, string pairId, CancellationToken ct)
         {
             if(_llmService == null || !_llmService.IsReady || _memory == null) return;
 
@@ -533,7 +538,7 @@ namespace MySecondWorld.AI
                 ? "플레이어"
                 : MySecondWorld.Network.PlayerSession.LocalPlayerName;
 
-            // 이번 대화 쌍을 팩트 추출용 대화록으로 조립
+            // 이번 대화 쌍을 분석용 대화록으로 조립
             using var transcriptSb = ZString.CreateStringBuilder();
             foreach (var (user, npc) in transcript)
             {
@@ -559,24 +564,37 @@ namespace MySecondWorld.AI
 
             string prompt =
                 $"{knownBlock}" +
-                $"아래는 {playerName}과 나눈 대화 전체다.\n" +
+                $"아래는 {playerName}과 NPC의 대화다.\n" +
                 $"{transcriptSb}\n" +
-                $"이 대화에서 {playerName}에 대해 새롭게 알게 된 사실이 있으면 한 문장으로 써줘.\n" +
-                $"예: '{playerName}은 기침 때문에 걱정하고 있다.'\n" +
-                $"이미 알려진 사실과 같거나 비슷하면 '없음'이라고만 써.\n" +
-                $"NPC 자신에 대한 내용은 절대 쓰지 마.";
+                "반드시 아래 두 줄 형식으로만 답해.\n" +
+                $"감정: {playerName}의 말투를 -2 ~ +2 정수 하나로 (모욕 -2, 불친절 -1, 보통 0, 친절·감사 +1, 큰 칭찬 +2)\n" +
+                $"사실: {playerName}에 대해 새로 알게 된 사실 한 문장. 없거나 이미 알려진 것이면 없음. NPC 자신에 대한 내용은 쓰지 마.";
 
             try
             {
-                string fact = await _llmService.ExtractFactAsync(prompt, ct);
+                string result = await _llmService.ExtractFactAsync(prompt, ct);
 
-                if (this == null) return;
+                if (this == null || string.IsNullOrWhiteSpace(result)) return;
 
-                string trimmed = fact?.Trim();
-                if (!string.IsNullOrEmpty(trimmed) && trimmed != "없음")
+                // 감정: 0이 아니면 서버에 올린다 (호감도는 서버가 바꾼다)
+                var sentiment = SentimentLine.Match(result);
+                if (sentiment.Success && int.TryParse(sentiment.Groups[1].Value, out int delta) && delta != 0)
                 {
-                    Debug.Log($"[NPCBrain] 새 팩트: {trimmed}");
-                    _memory.AddKnowFact(trimmed);
+                    delta = Math.Clamp(delta, -2, 2);
+                    Debug.Log($"[NPCBrain] 감정 평가: {delta}");
+                    NpcMemoryClient.SendRelationDelta(UniqueId, pairId, delta);
+                }
+
+                // 사실: 형식을 안 지킨 답(감정·사실 줄이 모두 없음)은 통째로 사실로 본다
+                var factMatch = FactLine.Match(result);
+                string fact = factMatch.Success ? factMatch.Groups[1].Value.Trim()
+                            : sentiment.Success ? ""
+                            : result.Trim();
+
+                if (fact.Length > 0 && !fact.StartsWith("없음"))
+                {
+                    Debug.Log($"[NPCBrain] 새 팩트: {fact}");
+                    _memory.AddKnowFact(fact);
                     UploadSummary();
                 }
             }

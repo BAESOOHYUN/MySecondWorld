@@ -31,8 +31,17 @@ namespace MySecondWorld.Network
             public int attempts;
         }
 
+        // 대기 중인 감정 평가 (대화마다 하나씩, 모두 보내야 함)
+        private class PendingDelta
+        {
+            public NpcMemoryRelationDeltaMessage msg;
+            public float lastSent = -999f;
+            public int attempts;
+        }
+
         private static readonly List<Pending> _pending = new();
         private static readonly Dictionary<string, PendingSummary> _pendingSummary = new();
+        private static readonly List<PendingDelta> _pendingDelta = new();
         private static int _summarySeq;   // 요약을 보낼 때마다 1씩 올리는 번호표 (SendSummary 참고)
 
         // 서버가 보낸 것을 NPCBrain에 알리는 이벤트
@@ -45,6 +54,7 @@ namespace MySecondWorld.Network
         {
             _pending.Clear();
             _pendingSummary.Clear();
+            _pendingDelta.Clear();
             _summarySeq = 0;
             OnLoaded = null;
             OnServerStateUpdated = null;
@@ -90,11 +100,12 @@ namespace MySecondWorld.Network
         //   └ 큐에서 제거
 
         // [송신: 클라 → 서버] 새 대화 한 쌍 올리기 — 미확인 큐에 넣고 보낸다
+        // 돌려주는 pairId는 감정 평가(SendRelationDelta)가 "어느 대화인지" 가리킬 때 쓴다. 올리지 않았으면 null
         // 서버가 받으면 NpcMemoryAckMessage로 확인을 보내오고, OnAck가 받아 큐에서 지운다
-        public static void Append(string npcKey, string user, string npc)
+        public static string Append(string npcKey, string user, string npc)
         {
-            if (string.IsNullOrEmpty(npcKey)) return;
-            if (string.IsNullOrWhiteSpace(user) && string.IsNullOrWhiteSpace(npc)) return;
+            if (string.IsNullOrEmpty(npcKey)) return null;
+            if (string.IsNullOrWhiteSpace(user) && string.IsNullOrWhiteSpace(npc)) return null;
 
             if (_pending.Count >= MaxPending) _pending.RemoveAt(0);
 
@@ -114,6 +125,7 @@ namespace MySecondWorld.Network
             };
             _pending.Add(p);
             TrySend(p);
+            return p.msg.pair.pairId;
         }
 
         // [송신: 클라 → 서버] 한 쌍을 실제로 보낸다 (연결·인증이 안 돼 있으면 큐에만 남김)
@@ -172,10 +184,42 @@ namespace MySecondWorld.Network
 
         #endregion
 
+        #region 감정 평가 올리기
+
+        // [송신: 클라 → 서버] 대화 한 쌍의 호감도 변화량 올리기 — 미확인 큐에 넣고 보낸다
+        // 서버에 그 대화가 아직 없으면 Ack가 오지 않고, Tick이 다시 보낸다
+        public static void SendRelationDelta(string npcKey, string pairId, int delta)
+        {
+            if (string.IsNullOrEmpty(npcKey) || string.IsNullOrEmpty(pairId)) return;
+            if (_pendingDelta.Count >= MaxPending) _pendingDelta.RemoveAt(0);
+
+            var p = new PendingDelta
+            {
+                msg = new NpcMemoryRelationDeltaMessage { npcKey = npcKey, pairId = pairId, delta = (sbyte)delta }
+            };
+            _pendingDelta.Add(p);
+            TrySendDelta(p);
+        }
+
+        // [송신: 클라 → 서버] 감정 평가를 실제로 보낸다
+        private static void TrySendDelta(PendingDelta p)
+        {
+            if (!CanSend) return;
+            NetworkClient.Send(p.msg);
+            p.lastSent = Time.unscaledTime;
+            p.attempts++;
+        }
+
+        // [수신: 서버 → 클라] 처리 확인 → 큐에서 제거
+        public static void OnRelationDeltaAck(NpcMemoryRelationDeltaAckMessage msg) =>
+            _pendingDelta.RemoveAll(p => p.msg.pairId == msg.pairId);
+
+        #endregion
+
         #region 재전송
 
         // [송신: 클라 → 서버] 1초마다 호출 — 서버 Ack를 못 받은 것을 재전송
-        // 대화 쌍·요약 모두 한 번에 하나만 보낸다(break): 한꺼번에 보내면 서버의 0.1초 연타 제한에 걸려 하나만 받아지고 나머지는 시도 횟수만 소모한다
+        // 대화 쌍·요약·감정 평가 모두 종류별로 한 번에 하나만 보낸다(break): 한꺼번에 보내면 서버의 0.1초 연타 제한에 걸려 하나만 받아지고 나머지는 시도 횟수만 소모한다
         public static void Tick()
         {
             if (!CanSend) return;
@@ -203,6 +247,19 @@ namespace MySecondWorld.Network
                     continue;
                 }
                 TrySendSummary(p);
+                break;
+            }
+
+            foreach (var p in new List<PendingDelta>(_pendingDelta))
+            {
+                if (Time.unscaledTime - p.lastSent < ResendInterval) continue;
+                if (p.attempts >= MaxAttempts)
+                {
+                    Debug.LogWarning($"[NpcMemory] 감정 평가 전송 포기: {p.msg.pairId}");
+                    _pendingDelta.Remove(p);
+                    continue;
+                }
+                TrySendDelta(p);
                 break;
             }
         }
