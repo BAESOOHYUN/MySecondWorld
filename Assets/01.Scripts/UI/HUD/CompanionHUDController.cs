@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 using Mirror;
 using TMPro;
@@ -18,7 +19,8 @@ namespace MySecondWorld.UI
         #region 필드
 
         [Header("소환 · 초상화")]
-        [SerializeField] private string _recruitCompanionId = "Ari";        // 서버 프리팹 조회용 ID (선택 UI 생기기 전까지 고정값)
+        [FormerlySerializedAs("_recruitCompanionId")]
+        [SerializeField] private string _summonCompanionId = "Ari";        // 서버 프리팹 조회용 ID (선택 UI 생기기 전까지 고정값)
         [SerializeField] private NPCSystemPromptSO _recruitCompanionPrompt; // 월드 NPC와 동일 인물인지 판별할 NpcGuid 소스
         [SerializeField] private GameObject _companionHudRoot;              // 같은 월드 NPC 근처에서 숨길 CompanionInfo 루트
         [SerializeField] private Button _summonButton;                      // 소환/해제 토글 버튼 (RawImage)
@@ -116,8 +118,8 @@ namespace MySecondWorld.UI
 
             if (companion == null)
             {
-                if (IsRecruitBlockedByWorldNpc()) return;
-                WithLocalPlayer(c => c.RequestRecruit(_recruitCompanionId));
+                if (IsSummonBlockedByWorldNpc()) return;
+                WithLocalPlayer(c => c.RequestSummon(_summonCompanionId));
             }
             else
                 WithLocalPlayer(c => c.RequestDismiss());
@@ -176,7 +178,7 @@ namespace MySecondWorld.UI
         // 컴패니언 HUD 루트 표시 여부 갱신 + 같은 월드 NPC 근처 진입 시 현재 컴패니언 자동 해제
         private void RefreshSummonAvailability()
         {
-            bool blocked = IsRecruitBlockedByWorldNpc();
+            bool blocked = IsSummonBlockedByWorldNpc();
             if (_companionHudRoot != null)
                 _companionHudRoot.SetActive(!blocked);
 
@@ -190,7 +192,7 @@ namespace MySecondWorld.UI
         }
 
         // 소환 대상과 같은 월드 NPC가 근처에 있으면 재소환 불가
-        private bool IsRecruitBlockedByWorldNpc()
+        private bool IsSummonBlockedByWorldNpc()
         {
             string guid = _recruitCompanionPrompt != null ? _recruitCompanionPrompt.NpcGuid : null;
             return NPCInteractionRegistry.IsWorldNpcNearby(guid);

@@ -8,7 +8,7 @@ namespace MySecondWorld.Network.Player
     {
         private static GameNetworkManager Manager => (GameNetworkManager)NetworkManager.singleton;
 
-        public void RequestRecruit(string companionId) { if (isOwned) CmdRecruit(companionId); }
+        public void RequestSummon(string companionId) { if (isOwned) CmdSummon(companionId); }
         [ContextMenu("테스트/컴패니언 처치")] // 플레이 중 컴포넌트 우클릭 메뉴에서 실행
         public void RequestKill() { if (isOwned) CmdKill(); }
         public void RequestRevive() { if (isOwned) CmdRevive(); }
@@ -21,7 +21,7 @@ namespace MySecondWorld.Network.Player
 
 
         [Command]
-        private void CmdRecruit(string companionId) => Manager.CompanionService.Recruit(connectionToClient, companionId);
+        private void CmdSummon(string companionId) => Manager.CompanionService.Summon(connectionToClient, companionId);
 
         [Command]
         private void CmdKill() => Manager.CompanionService.Kill(connectionToClient);

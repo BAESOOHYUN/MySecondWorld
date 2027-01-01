@@ -9,8 +9,6 @@ using Cleverous.VaultInventory;
 using Cleverous.VaultSystem;
 using MySecondWorld.Save;
 using MySecondWorld.Customization;
-using MySecondWorld.Combat.Companion;
-using MySecondWorld.Network.Companion;
 using MySecondWorld.Foundation;
 using MySecondWorld.Inventory;
 
@@ -20,9 +18,8 @@ namespace MySecondWorld.Network
 
     // 플레이어 세션 소유자 (서버 전용).
     //  - 접속 흐름 : 세션 생성 → 번들·씬 로드 지시 → 캐릭터 스폰 → 퇴장 시 저장·정리
-    //  - 컴패니언  : 영입, 접속 시 재소환
     //  - 저장·복원 : 인벤토리·외형·도감·장착 칸·위치·컴패니언 상태를 세이브로 만들고 되살림
-    //  - 테스트/디버그 : 시작 골드·테스트 킷 지급
+    //  - 초기 지급   : 시작 골드 지급
     public class ServerSessionService
     {
         #region 필드
@@ -286,83 +283,6 @@ namespace MySecondWorld.Network
                 // ※ Clear는 반드시 SavePlayer보다 뒤에 있어야 함.
                 // (먼저 지우면 BuildSave가 null을 돌려주고, 옛 세이브가 유지되어 이번 접속의 대화가 사라지기 때문)
                 _npcMemoryService.ClearConnection(conn.connectionId);
-            }
-        }
-
-        #endregion
-
-        #region 컴패니언
-
-        private void SpawnCompanionFor(PlayerSession session, NetworkConnectionToClient conn, GameObject prefab)
-        {
-            // 플레이어 발밑(0,0,0) 대신, 플레이어 우측 1.5m 옆 지점에 최초 생성! (들썩거림 원천 차단)
-            Vector3 playerPos = conn.identity.transform.position;
-            Vector3 spawnPos = playerPos + (Vector3.right * 1.5f);
-            var companion = CompanionFactory.Create(
-                prefab, spawnPos, Quaternion.identity, conn.identity.transform);
-            if (companion == null) return;
-
-            // 최초 스폰 시 씬 위치 동일하게 맞춤
-            if (conn.identity != null)
-            {
-                var targetScene = conn.identity.gameObject.scene;
-                if (targetScene.IsValid() && targetScene.isLoaded)
-                {
-                    if (companion.transform.parent != null)
-                        companion.transform.SetParent(null);
-                    SceneManager.MoveGameObjectToScene(companion, targetScene);
-                }
-            }
-
-            session.companionIdentity = companion.GetComponent<NetworkIdentity>();
-            if (companion.TryGetComponent(out NetworkMatch companionMatch))
-                companionMatch.matchId = conn.GetPlayerComponent<NetworkMatch>().matchId;
-
-            // 실전투 사망/부활 등 생사가 바뀔 때마다 세션에 자동 기록 — 재접속 시 그대로 재현하기 위함
-            if (companion.TryGetComponent(out ICompanion serverState))
-                serverState.AliveChanged += alive => session.companionAlive = alive;
-        }
-
-        // 컴패니언 영입 진입점. 현재 호출자는 CompanionAdminService — "누가 언제 부르는지"는 이 메서드 책임 밖
-        public void RecruitCompanion(NetworkConnectionToClient conn, GameObject speciesPrefab, string companionId)
-        {
-            if (!Sessions.TryGetValue(conn.connectionId, out var session)) return;
-            if (session.companionIdentity != null) return; // 현재는 1마리만 — 이미 있으면 무시
-
-            // 이미 영입했던 컴패니언이면 마지막 생사를 유지한다 (재접속 부활 방지)
-            bool alreadyRecruited = session.recruitedCompanionIds != null &&
-                                    Array.IndexOf(session.recruitedCompanionIds, companionId) >= 0;
-            SpawnCompanionFor(session, conn, speciesPrefab);
-            if (!alreadyRecruited)
-                session.companionAlive = true;
-
-            session.companionPresent = true;
-
-            if (session.companionIdentity == null) return; // 스폰 실패
-
-            // 마지막 기록대로 HP를 되돌린다. 죽은 채였으면 HP 0 → RestoreHP가 모션 없이 바로 누운 자세로 만든다
-            if (session.companionIdentity.TryGetComponent(out ICompanion serverState))
-            {
-                if (!session.companionAlive)
-                    serverState.RestoreHP(0f);
-                else if (alreadyRecruited && session.companionHP > 0f)
-                    serverState.RestoreHP(session.companionHP);
-            }
-
-            // recruitedCompanionIds는 "이 플레이어가 지금까지 영입한 companion들의 ID 목록"
-            var ids = session.recruitedCompanionIds ?? Array.Empty<string>();
-            if (System.Array.IndexOf(ids, companionId) < 0) // < 0은 "못 찾았다 = 아직 이 companionId가 목록에 없다"는 뜻
-            {
-                // (없을 때만) 배열을 하나 더 큰 걸로 새로 만듦
-                var newIds = new string[ids.Length + 1];
-                // 옛날 배열(ids)에 있던 값들을 새 배열(newIds)의 0번 자리부터 그대로 복사
-                // 예를 들어 ids가 ["Mowe"]였으면, newIds는 지금 ["Mowe", null](맨 뒤 한 칸은 아직 빈 자리) 상태
-                ids.CopyTo(newIds, 0);
-                // 새 값을 맨 끝자리에 넣기
-                newIds[ids.Length] = companionId;
-                //  세션에 반영
-                session.recruitedCompanionIds = newIds;
-                SavePlayerImmediate(conn, $"컴패니언 영입 ({companionId})");
             }
         }
 
