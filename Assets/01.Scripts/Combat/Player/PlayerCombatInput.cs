@@ -66,7 +66,15 @@ namespace MySecondWorld.Combat.Player
             LocalReady = null;
         }
 
-        private static readonly Key[] SlotKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
+        // ActionMap("Player")에서 꺼내 쓰는 전투 입력 액션 (Keyboard.current 직접 폴링 대신 New Input System 통일)
+        private InputAction _heavyAction;
+        private InputAction _dodgeAction;
+        private InputAction _targetNextAction;
+        private InputAction _potionAction;
+        private InputAction _companionPotionAction;
+        private InputAction _weaponSwapAction;
+        private readonly InputAction[] _skillActions = new InputAction[SlotCount];
+
         // 누르고 있기가 필요한 화면 버튼의 상태: 0~4 = 스킬 칸, 5 = 강공
         private const int ScreenHeavy = SlotCount;
         private const int ScreenCount = SlotCount + 1;
@@ -109,10 +117,10 @@ namespace MySecondWorld.Combat.Player
             if (!isLocalPlayer) enabled = false;
         }
 
-        // [내 화면] 공격 버튼을 켜고, 적 탭을 듣고, UI에 알린다
+        // [내 화면] ActionMap("Player") 전투 액션을 켜고, 적 탭을 듣고, UI에 알린다
         public override void OnStartLocalPlayer()
         {
-            if (_attackAction != null) _attackAction.action.Enable();
+            BindCombatActions();
 
             var resolver = FindAnyObjectByType<TapTargetResolver>();
             if (resolver == null) Debug.LogError("[PlayerCombatInput] TapTargetResolver를 찾지 못했습니다.", this);
@@ -120,6 +128,31 @@ namespace MySecondWorld.Combat.Player
 
             Local = this;
             LocalReady?.Invoke(this);
+        }
+
+        private void BindCombatActions()
+        {
+            if (_attackAction == null) return;
+            _attackAction.action.Enable();
+
+            var map = _attackAction.asset?.FindActionMap("Player", throwIfNotFound: false);
+            if (map == null) return;
+
+            _heavyAction = EnableAction(map, "Heavy");
+            _dodgeAction = EnableAction(map, "Dodge");
+            _targetNextAction = EnableAction(map, "TargetNext");
+            _potionAction = EnableAction(map, "Potion");
+            _companionPotionAction = EnableAction(map, "CompanionPotion");
+            _weaponSwapAction = EnableAction(map, "WeaponSwap");
+            for (int i = 0; i < SlotCount; i++)
+                _skillActions[i] = EnableAction(map, $"Skill{i + 1}");
+        }
+
+        private static InputAction EnableAction(InputActionMap map, string actionName)
+        {
+            var action = map.FindAction(actionName, throwIfNotFound: false);
+            action?.Enable();
+            return action;
         }
 
         // [내 화면] 내 캐릭터가 사라진다
@@ -172,26 +205,31 @@ namespace MySecondWorld.Combat.Player
             };
         }
 
-        // 버튼·키를 행동 요청으로
+        // 버튼·키를 행동 요청으로 (모든 키 입력은 ActionMap("Player") 경유)
         private void HandleInput()
         {
             if (_attackAction != null) _keys.Handle(BasicIndex, ButtonState.From(_attackAction.action));
 
             HandleSlots();
 
-            // 휴대폰에는 키보드가 없으므로, 화면 버튼은 키보드 확인과 상관없이 처리해야 한다
-            var keyboard = Keyboard.current;
             bool dodge = _dodgePressed;
             _dodgePressed = false;
-            var heavyKey = default(ButtonState);
-            if (keyboard != null)
-            {
-                if (_targeting != null && keyboard.tabKey.wasPressedThisFrame) _targeting.CycleNext();
-                if (keyboard.hKey.wasPressedThisFrame) DrinkPotion(keyboard.altKey.isPressed);
-                if (keyboard.backquoteKey.wasPressedThisFrame) _weaponEquip?.EquipNextWeapon();
-                heavyKey = ButtonState.From(keyboard.rKey);
-                dodge |= keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame;
-            }
+
+            if (_targeting != null && _targetNextAction != null && _targetNextAction.WasPressedThisFrame())
+                _targeting.CycleNext();
+
+            // Alt+H(CompanionPotion)와 H(Potion)가 동시에 눌릴 때 컴패니언 포션만 우선 처리한다
+            if (_companionPotionAction != null && _companionPotionAction.WasPressedThisFrame())
+                DrinkPotion(true);
+            else if (_potionAction != null && _potionAction.WasPressedThisFrame())
+                DrinkPotion(false);
+
+            if (_weaponSwapAction != null && _weaponSwapAction.WasPressedThisFrame())
+                _weaponEquip?.EquipNextWeapon();
+
+            var heavyKey = _heavyAction != null ? ButtonState.From(_heavyAction) : default;
+            if (_dodgeAction != null && _dodgeAction.WasPressedThisFrame())
+                dodge = true;
 
             _keys.Handle(HeavyIndex, MergeScreen(heavyKey, ScreenHeavy));
             if (dodge) _keys.Dodge(_movement != null ? _movement.InputWorldDirection : Vector3.zero);
@@ -204,13 +242,13 @@ namespace MySecondWorld.Combat.Player
             else _inventoryActions?.UseHealItem();
         }
 
-        // 숫자키 1~5를 화면의 스킬 칸과 합쳐 처리한다
+        // 숫자키 1~5(ActionMap Skill1~5)를 화면의 스킬 칸과 합쳐 처리한다
         private void HandleSlots()
         {
-            var keyboard = Keyboard.current;
             for (int i = 0; i < SlotCount; i++)
             {
-                var key = keyboard != null ? ButtonState.From(keyboard[SlotKeys[i]]) : default;
+                var action = _skillActions[i];
+                var key = action != null ? ButtonState.From(action) : default;
                 _keys.Handle(SkillStartIndex + i, MergeScreen(key, i));
             }
         }

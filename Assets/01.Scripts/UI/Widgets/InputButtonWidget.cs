@@ -8,18 +8,20 @@ using UnityEngine.UI;
 
 namespace MySecondWorld.UI
 {
-    // 화면 버튼에 붙이는 단축키 도우미 (2026-12-19 사용자 요청: "눌렸다"가 보이게, 무슨 키인지 안내)
-    //   1) 손가락·마우스로 누르거나 키보드 단축키를 누르는 동안 버튼이 살짝 작아진다
-    //   2) 버튼 모서리 글자(_label)에 단축키를 적는다 (키보드가 없는 폰에서는 숨긴다)
-    //   3) _clickButton이면 단축키로 같은 오브젝트의 Button을 누른 것처럼 한다 (인벤토리 I·꾸미기 U·컴패니언 부활 Alt+J·소환 Alt+P·따라오기 Alt+F)
-    //      전투 키(E·R·Shift·1~5·H)는 PlayerCombatInput이 이미 처리하므로 모양만 바꾼다
-    // 매 프레임 도는 코드 없음 — 키는 InputAction의 started/canceled 알림으로 받는다
-    public class KeyShortcut : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+    /// <summary>
+    /// ActionMap.inputactions의 InputActionReference를 받아 화면 버튼의 UI 표현과 클릭 중계를 담당하는 위젯.
+    ///   1) 포인터 터치/클릭 또는 연결된 입력 액션이 눌리는 동안 버튼을 살짝 축소하는 눌림 연출
+    ///   2) 모서리 힌트 라벨(_label)에 단축키 표시 (키보드 없는 모바일에서는 자동 숨김)
+    ///   3) _clickButton이 켜져 있으면 입력 시 같은 오브젝트의 Button.onClick을 중계 (전투 키는 PlayerCombatInput이 직접 처리하므로 연출·힌트만 담당)
+    /// </summary>
+    public class InputButtonWidget : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
-        [Tooltip("단축키 경로. 예: <Keyboard>/e, <Keyboard>/leftShift. 여러 개는 쉼표로 (<Keyboard>/w,<Keyboard>/upArrow). 비우면 키 없이 누름 모양만")]
-        [SerializeField] private string _binding;
-        [Tooltip("함께 눌러야 하는 키. 예: <Keyboard>/alt (Alt+H). 비우면 없음")]
-        [SerializeField] private string _modifier;
+        public enum AxisDirection { None, Up, Down, Left, Right }
+
+        [Tooltip("ActionMap.inputactions에서 연결할 입력 액션 (비우면 키 없이 누름 모양만)")]
+        [SerializeField] private InputActionReference _actionRef;
+        [Tooltip("Vector2 이동 액션(Player/Move)의 한 방향만 반응시킬 때 지정 (일반 버튼은 None)")]
+        [SerializeField] private AxisDirection _axisDirection = AxisDirection.None;
         [Tooltip("버튼에 적을 글자. 예: E, Shift, Alt+H")]
         [SerializeField] private string _hint;
         [SerializeField] private TMP_Text _label;
@@ -33,13 +35,11 @@ namespace MySecondWorld.UI
         [Tooltip("사망 상태에서도 허용할 단축키인가 (채팅·시스템 메뉴 등)")]
         [SerializeField] private bool _allowWhileDead;
 
-        private InputAction _action;
         private Button _button;
         private Vector3 _baseScale;
         private Vector2 _basePosition; // 누르기 직전 자리 (뗄 때 되돌린다)
         private bool _pressed;
 
-        // 단축키 알림을 만들고, 버튼 글자를 적는다
         private void Awake()
         {
             _button = GetComponent<Button>();
@@ -50,41 +50,74 @@ namespace MySecondWorld.UI
                 _label.text = _hint;
                 _label.gameObject.SetActive(!string.IsNullOrEmpty(_hint) && Keyboard.current != null);
             }
-
-            if (string.IsNullOrEmpty(_binding)) return;
-            _action = new InputAction(name: name, type: InputActionType.Button);
-            if (string.IsNullOrEmpty(_modifier))
-                foreach (var path in _binding.Split(','))
-                    _action.AddBinding(path.Trim());
-            else _action.AddCompositeBinding("OneModifier").With("Modifier", _modifier).With("Binding", _binding);
-            _action.started += OnKeyDown;
-            _action.canceled += OnKeyUp;
         }
 
-        // 켜져 있는 동안만 단축키를 듣는다
-        private void OnEnable() => _action?.Enable();
+        // 공유 InputActionAsset의 액션이므로 Enable만 보장하고, OnDisable에서 Disable()은 부르지 않는다(다른 구독자 보호).
+        private void OnEnable()
+        {
+            var action = _actionRef != null ? _actionRef.action : null;
+            if (action == null) return;
 
-        // 꺼지면 단축키를 끊고 눌린 모양을 푼다
+            action.Enable();
+            if (_axisDirection != AxisDirection.None)
+            {
+                action.performed += OnAxisChanged;
+                action.canceled += OnAxisChanged;
+            }
+            else
+            {
+                action.started += OnKeyDown;
+                action.canceled += OnKeyUp;
+            }
+        }
+
         private void OnDisable()
         {
-            _action?.Disable();
+            var action = _actionRef != null ? _actionRef.action : null;
+            if (action != null)
+            {
+                if (_axisDirection != AxisDirection.None)
+                {
+                    action.performed -= OnAxisChanged;
+                    action.canceled -= OnAxisChanged;
+                }
+                else
+                {
+                    action.started -= OnKeyDown;
+                    action.canceled -= OnKeyUp;
+                }
+            }
             SetPressed(false);
         }
 
-        // 알림 정리
-        private void OnDestroy()
+        private bool IsInputBlocked =>
+            OnUIChecker.IsGameplayBlockedByUI || (!_allowWhileDead && PlayerHealth.IsLocalDown);
+
+        // Vector2 이동 액션(WASD/방향키)의 특정 방향 눌림 연출
+        private void OnAxisChanged(InputAction.CallbackContext ctx)
         {
-            if (_action == null) return;
-            _action.started -= OnKeyDown;
-            _action.canceled -= OnKeyUp;
-            _action.Dispose();
+            if (IsInputBlocked)
+            {
+                SetPressed(false);
+                return;
+            }
+
+            Vector2 v = ctx.ReadValue<Vector2>();
+            bool active = _axisDirection switch
+            {
+                AxisDirection.Up => v.y > 0.5f,
+                AxisDirection.Down => v.y < -0.5f,
+                AxisDirection.Left => v.x < -0.5f,
+                AxisDirection.Right => v.x > 0.5f,
+                _ => false,
+            };
+            SetPressed(active);
         }
 
-        // 단축키를 눌렀다: NPC 대화·메뉴·상점 중이거나 글자 입력 중이면 무시 (이동·공격이 막히는 조건과 같다, 2026-12-19).
-        // 누른 모양 + (설정했으면) 버튼 누르기·추가 일
+        // 단축키를 눌렀다: NPC 대화·메뉴·상점 중이거나 글자 입력 중이면 무시 (이동·공격이 막히는 조건과 같다).
         private void OnKeyDown(InputAction.CallbackContext _)
         {
-            if (OnUIChecker.IsGameplayBlockedByUI || (!_allowWhileDead && PlayerHealth.IsLocalDown)) return;
+            if (IsInputBlocked) return;
             SetPressed(true);
             if (!_fireOnRelease) Fire();
         }
