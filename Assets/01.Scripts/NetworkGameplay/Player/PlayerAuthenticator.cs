@@ -43,14 +43,19 @@ namespace MySecondWorld.Network
             public const byte Success = 100;
             public const byte Failure = 200;
             public const byte WrongPassword = 201;
+            public const byte RateLimited = 202;
             public byte code;
         }
         private const int MinPasswordLength = 4;
+        private const int MaxLoginFailures = 5;
+        private const double LockoutSeconds = 60.0;
 
         // 이름 중복 검사에 사용할 컬렉션
         public static readonly HashSet<string> playerNames = new HashSet<string>();
         // 이름이 중복되어 요청이 거절된 사람 명단
         private readonly HashSet<NetworkConnectionToClient> connectionsPendingDisconnect = new HashSet<NetworkConnectionToClient>();
+        // 계정별 연속 로그인 실패 횟수와 잠금 해제 시각(UTC) — 서버 전용
+        private readonly Dictionary<string, (int failures, DateTime lockedUntilUtc)> _loginAttempts = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStaticState()
@@ -73,6 +78,7 @@ namespace MySecondWorld.Network
         public override void OnStopServer() //핸들러 해제
         {
             NetworkServer.UnregisterHandler<AuthRequestMessage>();
+            _loginAttempts.Clear();
         }
 
         public override void OnServerAuthenticate(NetworkConnectionToClient conn)
@@ -107,12 +113,22 @@ namespace MySecondWorld.Network
 
             if (isExistingAccount)
             {
+                // 잠금 중이면 PBKDF2 해시 연산 전에 즉시 차단
+                if (IsRateLimited(msg.authUsername))
+                {
+                    RejectAuth(conn, AuthResponseMessage.RateLimited);
+                    return;
+                }
+
                 // 비밀번호 검증 — 기존 계정이면 대조, 신규 계정이면 최초 접속을 회원가입으로 처리
                 if (!_credentialStore.Verify(msg.authUsername, msg.authPassword))
                 {
-                    RejectAuth(conn, AuthResponseMessage.WrongPassword);
+                    bool lockedNow = RecordLoginFailure(msg.authUsername);
+                    RejectAuth(conn, lockedNow ? AuthResponseMessage.RateLimited : AuthResponseMessage.WrongPassword);
                     return;
                 }
+
+                _loginAttempts.Remove(msg.authUsername); // 로그인 성공 시 실패 카운트 초기화
             }
             else
             {
@@ -181,6 +197,29 @@ namespace MySecondWorld.Network
             //이제 완전히 끊겼으니 'conn의 거절 처리' 추적 필요 없음
             connectionsPendingDisconnect.Remove(conn);
         }
+
+        private bool IsRateLimited(string username)
+            => _loginAttempts.TryGetValue(username, out var state) && DateTime.UtcNow < state.lockedUntilUtc;
+
+        // 실패 횟수를 1 올리고, 임계치(MaxLoginFailures)에 도달해 방금 잠겼으면 true 반환
+        private bool RecordLoginFailure(string username)
+        {
+            var now = DateTime.UtcNow;
+            int failures = 0;
+            if (_loginAttempts.TryGetValue(username, out var prev) && prev.lockedUntilUtc == default)
+                failures = prev.failures; // 이전 잠금이 이미 풀린 뒤 재실패하면 1부터 다시 센다
+
+            failures++;
+            if (failures >= MaxLoginFailures)
+            {
+                _loginAttempts[username] = (failures, now.AddSeconds(LockoutSeconds));
+                Debug.LogWarning($"[Auth] 로그인 실패 {failures}회 누적 → '{username}' {LockoutSeconds}초 잠금");
+                return true;
+            }
+
+            _loginAttempts[username] = (failures, default);
+            return false;
+        }
         #endregion
 
         #region 클라이언트
@@ -236,10 +275,12 @@ namespace MySecondWorld.Network
             }
             else
             {
-                PlayerSession.LastAuthError 
-                    = msg.code == AuthResponseMessage.WrongPassword
-                    ? "비밀번호가 올바르지 않습니다."
-                    : "접속할 수 없습니다.\n(이미 접속 중인 이름이거나 입력값이 올바르지 않습니다.)";
+                PlayerSession.LastAuthError = msg.code switch
+                {
+                    AuthResponseMessage.WrongPassword => "비밀번호가 올바르지 않습니다.",
+                    AuthResponseMessage.RateLimited   => "로그인 실패가 너무 많습니다.\n잠시 후 다시 시도하세요.",
+                    _                                 => "접속할 수 없습니다.\n(이미 접속 중인 이름이거나 입력값이 올바르지 않습니다.)"
+                };
                 // Mirror에 "클라이언트 인증 실패" 알림
                 ClientReject();
             }
