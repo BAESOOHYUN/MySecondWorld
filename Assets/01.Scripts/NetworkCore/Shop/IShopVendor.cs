@@ -8,5 +8,6 @@ namespace MySecondWorld.Network
     public interface IShopVendor
     {
         IReadOnlyList<RootItem> ShopCatalog { get; }
+        string VendorNpcKey { get; }   // 이 상점 NPC의 기억 저장 키
     }
 }

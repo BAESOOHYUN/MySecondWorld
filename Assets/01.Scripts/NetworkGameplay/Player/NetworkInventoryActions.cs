@@ -183,7 +183,10 @@ namespace MySecondWorld.Network
                 return;
             }
 
-            ServerTrySpendGold(UnitBuyPrice * added);                   // 실제 들어간 개수만큼만 차감
+            ServerTrySpendGold(UnitBuyPrice * added); // 실제 들어간 개수만큼만 차감
+
+            // 순서 중요! 호감도를 먼저 올리고 저장해야 바뀐 값이 같은 저장에 담긴다.
+            ServerNpcMemoryService.TryNotifyShopPurchase(connectionToClient, vendor.VendorNpcKey); // 구매 호감도 +1
             ServerSessionService.TrySaveImmediate(connectionToClient, "상점 구매");
         }
 

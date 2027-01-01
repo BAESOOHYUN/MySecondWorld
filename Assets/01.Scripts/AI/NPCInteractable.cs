@@ -131,6 +131,11 @@ namespace MySecondWorld.AI
         // 서버가 거래를 검증할 때 읽는 카탈로그 (IShopVendor)
         // _shopCatalog가 List<RootItem>이라 IReadOnlyList로 바로 반환된다.
         public IReadOnlyList<RootItem> ShopCatalog => _shopCatalog;
+
+        // 서버가 구매 호감도를 올릴 NPC를 식별하는 키 (IShopVendor). NPC 기억의 키와 같아야 한다
+        // 클라가 대화 기억을 저장할 때 쓰는 키 = UniqueId (NpcGuid가 아님!)
+        public string VendorNpcKey => _brain != null ? _brain.UniqueId : string.Empty;
+        
         // 클라가 거래 요청에 싣는 이 NPC의 netId. 서버·클라가 같은 값이다 (SessionKey와 달리)
         public uint ShopNetId => ShopVendor.GetNetId(gameObject);
 

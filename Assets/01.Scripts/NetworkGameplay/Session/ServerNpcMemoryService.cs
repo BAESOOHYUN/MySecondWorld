@@ -36,7 +36,9 @@ namespace MySecondWorld.Network
         private readonly Dictionary<int, float> _lastNpcAppendTime = new();                               // 마지막 Append 수신 시각
         private readonly Dictionary<int, float> _lastNpcSummaryTime = new();                              // 마지막 Summary 수신 시각 (Append와 같은 프레임에 오므로 따로 센다)
         private readonly Dictionary<int, Queue<string>> _evaluatedPairIds = new();                        // 점수를 이미 준 pairId (재전송 중복 가산 방지)
-        private readonly Dictionary<int, Dictionary<string, float>> _lastShopRelationTime = new();        // npcKey → 마지막 구매 호감도 지급 시각
+        // (playerId, npcKey) → 마지막으로 구매 호감도를 준 시각.
+        // 재접속으로 쿨다운을 건너뛰지 못하게 퇴장해도 지우지 않는다
+        private readonly Dictionary<(string playerId, string npcKey), float> _lastShopRelationTime = new();
         #endregion
 
         #region 생성자
@@ -203,7 +205,6 @@ namespace MySecondWorld.Network
             _lastNpcAppendTime.Remove(connectionId);
             _lastNpcSummaryTime.Remove(connectionId);
             _evaluatedPairIds.Remove(connectionId);
-            _lastShopRelationTime.Remove(connectionId);
         }
         #endregion
 
@@ -213,13 +214,10 @@ namespace MySecondWorld.Network
         {
             if (conn == null || !Sessions.TryGetValue(conn.connectionId, out var session) || string.IsNullOrEmpty(session.playerId)) return;
             if (string.IsNullOrEmpty(npcKey) || npcKey.Length > 100) return;
-
-            if (!_lastShopRelationTime.TryGetValue(conn.connectionId, out var times))
-                _lastShopRelationTime[conn.connectionId] = times = new Dictionary<string, float>();
-
+            var key = (session.playerId, npcKey);
             float now = Time.unscaledTime;
-            if (times.TryGetValue(npcKey, out var last) && now - last < ShopRelationCooldown) return;
-            times[npcKey] = now;
+            if (_lastShopRelationTime.TryGetValue(key, out var last) && now - last < ShopRelationCooldown) return;
+            _lastShopRelationTime[key] = now;
 
             AddRelation(conn, session, npcKey, 1f);
         }
