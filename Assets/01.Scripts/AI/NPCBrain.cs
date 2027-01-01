@@ -148,6 +148,7 @@ namespace MySecondWorld.AI
         private void Start()
         {
             NpcMemoryClient.OnLoaded += HandleMemoryLoaded;
+            NpcMemoryClient.OnServerStateUpdated += HandleServerState;
             if (_memory != null)
                 _memory.OnSessionDialogueCleared += HandleSessionDialogueCleared;
             _memory?.ResetAll();
@@ -162,6 +163,7 @@ namespace MySecondWorld.AI
         private void OnDestroy()
         {
             NpcMemoryClient.OnLoaded -= HandleMemoryLoaded;
+            NpcMemoryClient.OnServerStateUpdated -= HandleServerState;
             if (_memory != null)
                 _memory.OnSessionDialogueCleared -= HandleSessionDialogueCleared;
         }
@@ -261,6 +263,12 @@ namespace MySecondWorld.AI
             {
                 sb.AppendLine();
                 sb.AppendLine(_serverState.GetContextLine());
+            }
+
+            if (_memory != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine(_memory.RelationPromptLine);
             }
 
             if (_memory != null && _memory.KnownFacts != null && _memory.KnownFacts.Count > 0)
@@ -449,23 +457,23 @@ namespace MySecondWorld.AI
         }
         #endregion
 
-        #region 팩트 추출 및 메모리 관리
+        #region 서버 기억 동기화 · 팩트 추출
 
         // 대화 메뉴를 열 때 호출 — 서버에서 이 NPC와의 대화 기록을 받아 온다
         public void PrefetchMemory() => NpcMemoryClient.Request(UniqueId);
 
+        // 서버가 보낸 기억 전체를 로컬 메모리에 반영한다
         private void HandleMemoryLoaded(NpcMemorySave m)
         {
             if (m.npcKey != UniqueId || _memory == null) return;
 
-            // 호감도는 서버만 바꾸는 값이라 로컬에 미확인 변경이 있을 수 없다 — 아래 HasPending 검사보다 먼저 항상 반영한다
-            // (값이 프롬프트에 들어가는 건 이 메서드 끝의 프롬프트 재생성 때. 아직 호감도를 바꾸는 서버 로직이 없어 지금은 항상 0)
+            // 서버만 바꾸는 값은 HasPending 검사보다 먼저 항상 반영한다
             _memory.SyncFactionFromServer(m.factionRelation);
+            _memory.ApplyServerAuthFields(m.relationScore, m.questStage, m.questGiven);
 
             // 서버가 아직 못 받은 로컬 변경이 있으면 로컬이 더 새것이다 — 요약·대화 기록은 덮어쓰지 않는다
             if (NpcMemoryClient.HasPending(m.npcKey)) return;
-            _memory.ApplySummary(m.relationScore, m.questStage, m.questGiven,
-                                 m.firstMetDate, m.firstMetLocation, m.conversationCount, m.knownFacts);
+            _memory.ApplySummary(m.firstMetDate, m.firstMetLocation, m.conversationCount, m.knownFacts);
 
             var entries = new List<DialogueHistoryEntry>(m.dialogue?.Length ?? 0);
             if (m.dialogue != null)
@@ -488,6 +496,19 @@ namespace MySecondWorld.AI
             _llmService?.SetSystemPrompt(BuildSystemPromptWithFacts(), _systemPrompt?.MaxResponseTokens ?? 40);
         }
 
+        // 서버가 호감도·퀘스트 값을 바꿨을 때 반영한다
+        private void HandleServerState(NpcMemoryServerStateMessage msg)
+        {
+            if (msg.npcKey != UniqueId || _memory == null) return;
+
+            string before = _memory.RelationDescription;
+            _memory.ApplyServerAuthFields(msg.relationScore, msg.questStage, msg.questGiven);
+
+            // 프롬프트에는 등급만 들어가므로 등급이 바뀐 경우에만 다시 만든다
+            if (before != _memory.RelationDescription)
+                _llmService?.SetSystemPrompt(BuildSystemPromptWithFacts(), _systemPrompt?.MaxResponseTokens ?? 40);
+        }
+
         // 요약 필드를 서버로 올린다 (대화 기록은 Append로 따로 올라감)
         private void UploadSummary()
         {
@@ -496,9 +517,6 @@ namespace MySecondWorld.AI
             NpcMemoryClient.SendSummary(new NpcMemorySave
             {
                 npcKey = UniqueId,
-                relationScore = _memory.RelationScore,
-                questStage = _memory.QuestStage,
-                questGiven = _memory.QuestGiven,
                 firstMetDate = _memory.FirstMetDate,
                 firstMetLocation = _memory.FirstMetLocation,
                 conversationCount = _memory.ConversationCount,

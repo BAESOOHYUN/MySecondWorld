@@ -7,8 +7,8 @@ namespace MySecondWorld.AI
 {
     /// <summary>
     /// LLM 컨텍스트 밖의 영구 상태 저장소.
-    /// 대화 히스토리는 LLMAgent.save가 담당한다.
-    /// 이 SO는 LLM이 잊어버리거나 애초에 알 수 없는 게임 시스템 상태를 보존한다.
+    /// 원본은 서버 세이브이고, 이 SO는 클라이언트의 사본이다.
+    /// LLM이 잊어버리거나 애초에 알 수 없는 상태(호감도, 사실, 대화 기록 등)를 담는다.
     /// </summary>
     [CreateAssetMenu(fileName = "NPCMemorySO", menuName = "NPC/Memory")]
     public class NPCMemorySO : ScriptableObject
@@ -60,22 +60,21 @@ namespace MySecondWorld.AI
             }
         }
 
-        // 이벤트
+        // 대화 기록 상한과 "대화 맥락 끊기" 상태 (저장하지 않음)
         private const int MaxHistoryPairs = 10;
         [NonSerialized] private int _sessionHistoryStartIndex;
         [NonSerialized] private bool _hasSessionCutoff;
         [NonSerialized] private string _cutoffAnchorUser;
         [NonSerialized] private string _cutoffAnchorNpc;
 
-        public int SessionHistoryStartIndex => Mathf.Clamp(_sessionHistoryStartIndex, 0, dialogueHistory.Count);
+
+        // 이벤트
         public event Action OnMemoryChanged;
         public event Action OnSessionDialogueCleared;
 
         // 읽기 전용 프로퍼티
         public float RelationScore => relationScore;
-        public float FactionRelation => factionRelation; //클라이언트 로컬 캐시로 유지하되,
-                                                         //NPCBrain에서 서버 상태와 동기화하는 메서드를 하나 추가
-                                                         //SyncFactionFromServer
+        public float FactionRelation => factionRelation;
         public int QuestStage => questStage;
         public bool QuestGiven => questGiven;
         public string FirstMetDate => firstMetDate;
@@ -83,8 +82,29 @@ namespace MySecondWorld.AI
         public int ConversationCount => conversationCount;
         public List<string> KnownFacts => knownFacts;
         public List<DialogueHistoryEntry> DialogueHistory => dialogueHistory;
+        public int SessionHistoryStartIndex => Mathf.Clamp(_sessionHistoryStartIndex, 0, dialogueHistory.Count);
 
-        // Mutator : 변수의 변경을 통제하기 위해 사용하는 메서드
+        // 호감도 등급 이름 (기억 탭 표시용)
+        public string RelationDescription => relationScore switch
+        {
+            > 50 => "매우 친밀",
+            > 20 => "호감",
+            > -20 => "보통",
+            > -50 => "경계",
+            _ => "적대적"
+        };
+
+        // 등급에 따른 말투 지시 (프롬프트용)
+        public string RelationPromptLine => relationScore switch
+        {
+            > 50 => "이 손님과의 관계: 매우 친밀. 오랜 친구처럼 다정하게 말해.",
+            > 20 => "이 손님과의 관계: 호감. 평소보다 친근하게 말해.",
+            > -20 => "이 손님과의 관계: 보통.",
+            > -50 => "이 손님과의 관계: 경계. 말을 짧게 하고 조심스럽게 대해.",
+            _ => "이 손님과의 관계: 적대적. 차갑고 퉁명스럽게 대해."
+        };
+
+        // ── 로컬 변경 (클라에서 생기는 값) ──
         public void IncrementConversationCount()
         {
             conversationCount++;
@@ -152,6 +172,7 @@ namespace MySecondWorld.AI
             OnSessionDialogueCleared?.Invoke();
         }
 
+        // ── 서버에서 받은 값 반영 ──
         // 서버가 준 대화 기록으로 통째로 교체
         public void ReplaceHistory(List<DialogueHistoryEntry> entries)
         {
@@ -193,13 +214,18 @@ namespace MySecondWorld.AI
             OnMemoryChanged?.Invoke();
         }
 
-        // 서버가 준 요약으로 통째로 교체
-        public void ApplySummary(float relation, int stage, bool given, string metDate, string metLocation,
-                                 int count, string[] facts)
+        // 서버만 바꾸는 값. 언제 받아도 덮어쓴다
+        public void ApplyServerAuthFields(float relation, int stage, bool given)
         {
             relationScore = relation;
             questStage = stage;
             questGiven = given;
+            OnMemoryChanged?.Invoke();
+        }
+
+        // 클라가 올리는 서술 값. 서버가 준 것으로 교체
+        public void ApplySummary(string metDate, string metLocation, int count, string[] facts)
+        {
             firstMetDate = metDate ?? "";
             firstMetLocation = metLocation ?? "";
             conversationCount = count;
@@ -207,6 +233,13 @@ namespace MySecondWorld.AI
             OnMemoryChanged?.Invoke();
         }
 
+        // 파벌 값은 지금 쓰지 않는다 (파벌 시스템용 자리)
+        public void SyncFactionFromServer(float serverValue)
+        {
+            factionRelation = serverValue;
+        }
+
+        // ── 초기화 ──
         // 모든 기억을 비운다 (에셋에 남은 이전 플레이 값 정리용 / 디버그 초기화)
         public void ResetAll()
         {
@@ -223,11 +256,6 @@ namespace MySecondWorld.AI
             _hasSessionCutoff = false;
             _cutoffAnchorUser = null;
             _cutoffAnchorNpc = null;
-        }
-
-        public void SyncFactionFromServer(float serverValue)
-        {
-            factionRelation = serverValue;
         }
     }
 

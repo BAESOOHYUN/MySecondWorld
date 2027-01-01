@@ -35,9 +35,11 @@ namespace MySecondWorld.Network
         private static readonly Dictionary<string, PendingSummary> _pendingSummary = new();
         private static int _summarySeq;   // 요약을 보낼 때마다 1씩 올리는 번호표 (SendSummary 참고)
 
-        // 서버가 준 NPC 기억(요약 + 대화 기록) — NPCBrain이 구독
-        public static event Action<NpcMemorySave> OnLoaded;
+        // 서버가 보낸 것을 NPCBrain에 알리는 이벤트
+        public static event Action<NpcMemorySave> OnLoaded;                              // NPC 기억 전체(요약 + 대화 기록)
+        public static event Action<NpcMemoryServerStateMessage> OnServerStateUpdated;   // 서버만 바꾸는 값(호감도·퀘스트)
 
+        // Domain Reload를 꺼도 이전 상태·구독이 남지 않게 초기화
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Reset()
         {
@@ -45,6 +47,7 @@ namespace MySecondWorld.Network
             _pendingSummary.Clear();
             _summarySeq = 0;
             OnLoaded = null;
+            OnServerStateUpdated = null;
         }
 
         private static bool CanSend =>
@@ -52,7 +55,7 @@ namespace MySecondWorld.Network
 
         #endregion
 
-        #region 기억 불러오기
+        #region 기억 불러오기 · 서버 갱신 받기
 
         // [송신: 클라 → 서버] 이 NPC의 기억 요청 (NPC 메뉴를 열 때)
         // 답은 서버가 NpcMemoryResponseMessage로 보내오고, OnResponse가 받는다
@@ -65,6 +68,10 @@ namespace MySecondWorld.Network
         // [수신: 서버 → 클라] GameNetworkManager.OnStartClient가 등록한 핸들러
         // 서버가 보낸 NPC 기억(요약 + 대화 기록)을 받는다 → NPCBrain에 알림
         public static void OnResponse(NpcMemoryResponseMessage msg) => OnLoaded?.Invoke(msg.memory);
+
+        // [수신: 서버 → 클라] GameNetworkManager.OnStartClient가 등록한 핸들러
+        // 서버가 호감도·퀘스트 값을 바꿨다 → NPCBrain에 알림
+        public static void OnServerState(NpcMemoryServerStateMessage msg) => OnServerStateUpdated?.Invoke(msg);
 
         // 이 NPC에 대해 서버가 아직 못 받은 로컬 변경이 있는가 (있으면 서버 응답으로 덮어쓰면 안 된다)
         public static bool HasPending(string npcKey) =>

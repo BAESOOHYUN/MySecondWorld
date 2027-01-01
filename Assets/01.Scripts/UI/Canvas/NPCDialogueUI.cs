@@ -497,17 +497,8 @@ namespace MySecondWorld.UI
 
             // 1. 호감도
             if (_relationText != null)
-            {
-                string relDesc = memory.RelationScore switch
-                {
-                    > 50 => "매우 친밀",
-                    > 20 => "호감",
-                    > -20 => "보통",
-                    > -50 => "경계",
-                    _ => "적대적"
-                };
-                _relationText.text = $"호감도 : {(memory.RelationScore >= 0 ? "+" : "")}{memory.RelationScore:F0} ({relDesc})";
-            }
+                _relationText.text = $"호감도 : {(memory.RelationScore >= 0 ? "+" : "")}{memory.RelationScore:F0} ({memory.RelationDescription})";
+
             // 2. 첫 만남 위치 및 일시
             if (_firstMetText != null)
             {

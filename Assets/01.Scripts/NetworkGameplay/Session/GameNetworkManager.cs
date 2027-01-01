@@ -515,9 +515,10 @@ namespace MySecondWorld.Network
             NetworkClient.RegisterHandler<SpawnReadyMessage>(_clientSyncService.OnSpawnReadyMessage);
             NetworkClient.RegisterHandler<ScreenFadeMessage>(_clientSyncService.OnScreenFadeMessage);
             NetworkClient.RegisterHandler<PlayerSceneChangedMessage>(_clientSyncService.OnPlayerSceneChangedMessage);
-            NetworkClient.RegisterHandler<NpcMemoryResponseMessage>(NpcMemoryClient.OnResponse);   // 서버 → 클라: 대화 기록 응답
-            NetworkClient.RegisterHandler<NpcMemoryAckMessage>(NpcMemoryClient.OnAck);             // 서버 → 클라: 업로드 확인(Ack)
-            NetworkClient.RegisterHandler<NpcMemorySummaryAckMessage>(NpcMemoryClient.OnSummaryAck);       // 서버 → 클라: 요약 업로드 확인
+            NetworkClient.RegisterHandler<NpcMemoryResponseMessage>(NpcMemoryClient.OnResponse);        // 서버 → 클라: 대화 기록 응답
+            NetworkClient.RegisterHandler<NpcMemoryAckMessage>(NpcMemoryClient.OnAck);                  // 서버 → 클라: 업로드 확인(Ack)
+            NetworkClient.RegisterHandler<NpcMemorySummaryAckMessage>(NpcMemoryClient.OnSummaryAck);    // 서버 → 클라: 요약 업로드 확인
+            NetworkClient.RegisterHandler<NpcMemoryServerStateMessage>(NpcMemoryClient.OnServerState);  // 서버 → 클라: 호감도·퀘스트 갱신
 
             // 재접속(OnStartClient 재호출) 때 루프가 겹치지 않게 한 번만
             // 서버 Ack를 못 받은 NPC 대화 한 쌍을 1초마다 점검해 재전송하는 Loop문
