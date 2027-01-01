@@ -17,9 +17,6 @@ namespace MySecondWorld.AI
         [Tooltip("플레이어와의 호감도/적대도 수치. 양수=호감, 음수=적대")]
         [SerializeField] private float relationScore = 0f;
 
-        [Tooltip("파벌 관계 수치. 추후 Mirror SyncVar 연동 예정")]
-        [SerializeField] private float factionRelation = 0f;
-
         [Header("Quest")]
         [Tooltip("퀘스트 진행 단계 (0 = 시작 전)")]
         [SerializeField] private int questStage = 0;
@@ -74,7 +71,6 @@ namespace MySecondWorld.AI
 
         // 읽기 전용 프로퍼티
         public float RelationScore => relationScore;
-        public float FactionRelation => factionRelation;
         public int QuestStage => questStage;
         public bool QuestGiven => questGiven;
         public string FirstMetDate => firstMetDate;
@@ -84,25 +80,9 @@ namespace MySecondWorld.AI
         public List<DialogueHistoryEntry> DialogueHistory => dialogueHistory;
         public int SessionHistoryStartIndex => Mathf.Clamp(_sessionHistoryStartIndex, 0, dialogueHistory.Count);
 
-        // 호감도 등급 이름 (기억 탭 표시용)
-        public string RelationDescription => relationScore switch
-        {
-            > 50 => "매우 친밀",
-            > 20 => "호감",
-            > -20 => "보통",
-            > -50 => "경계",
-            _ => "적대적"
-        };
-
-        // 등급에 따른 말투 지시 (프롬프트용)
-        public string RelationPromptLine => relationScore switch
-        {
-            > 50 => "이 손님과의 관계: 매우 친밀. 오랜 친구처럼 다정하게 말해.",
-            > 20 => "이 손님과의 관계: 호감. 평소보다 친근하게 말해.",
-            > -20 => "이 손님과의 관계: 보통.",
-            > -50 => "이 손님과의 관계: 경계. 말을 짧게 하고 조심스럽게 대해.",
-            _ => "이 손님과의 관계: 적대적. 차갑고 퉁명스럽게 대해."
-        };
+        // 호감도 등급 이름·프롬프트 문구 (기준은 NpcRelationRules)
+        public string RelationDescription => MySecondWorld.Network.NpcRelationRules.GetTierName(relationScore);
+        public string RelationPromptLine => MySecondWorld.Network.NpcRelationRules.GetPromptLine(relationScore);
 
         // ── 로컬 변경 (클라에서 생기는 값) ──
         public void IncrementConversationCount()
@@ -233,18 +213,11 @@ namespace MySecondWorld.AI
             OnMemoryChanged?.Invoke();
         }
 
-        // 파벌 값은 지금 쓰지 않는다 (파벌 시스템용 자리)
-        public void SyncFactionFromServer(float serverValue)
-        {
-            factionRelation = serverValue;
-        }
-
         // ── 초기화 ──
         // 모든 기억을 비운다 (에셋에 남은 이전 플레이 값 정리용 / 디버그 초기화)
         public void ResetAll()
         {
             relationScore = 0f;
-            factionRelation = 0f;
             questStage = 0;
             questGiven = false;
             firstMetDate = "";

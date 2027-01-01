@@ -72,13 +72,12 @@ namespace MySecondWorld.Save
         public NpcDialoguePairSave[] dialogue;   // 최대 10쌍, 오래된 것이 앞
 
         // 요약 필드
-        public float relationScore;     // 개인 호감도(-100~100). 서버만 바꾼다 (클라 요약 업로드 무시)
+        public float relationScore;     // 개인 호감도(범위는 NpcRelationRules). 서버만 바꾼다 (클라 요약 업로드 무시)
         public int questStage;          // 서버만 바꾼다
         public bool questGiven;         // 서버만 바꾼다
         public string firstMetDate;
         public string firstMetLocation;
         public int conversationCount;
         public string[] knownFacts;
-        public float factionRelation;   // 동결: 지금은 안 쓴다. 파벌 시스템용 자리 (세이브 호환을 위해 유지)
     }
 }

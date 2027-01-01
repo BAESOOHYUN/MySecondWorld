@@ -22,9 +22,7 @@ namespace MySecondWorld.Network
         private const float MinAppendInterval = 0.1f;   // 플레이어당 업로드 최소 간격(초, 연타 방지)
 
         // ── 호감도 규칙 ──
-        private const int MaxDialogueDelta = 2;         // 대화 한 번에 오르내릴 수 있는 최대 호감도
         private const int MaxEvaluatedPairIds = 128;    // 접속당 "점수를 이미 준 대화" 목록의 최대 길이 (넘으면 오래된 것부터 버림)
-        private const float ShopRelationCooldown = 60f; // 같은 NPC에게 구매로 호감도가 다시 오르기까지의 시간(초)
 
         // ── 의존성 ──
         private readonly SaveManager _saveManager;
@@ -160,7 +158,7 @@ namespace MySecondWorld.Network
                 evaluated.Enqueue(msg.pairId);
                 if (evaluated.Count > MaxEvaluatedPairIds) evaluated.Dequeue();
 
-                int delta = Mathf.Clamp(msg.delta, -MaxDialogueDelta, MaxDialogueDelta);
+                int delta = Mathf.Clamp(msg.delta, -NpcRelationRules.MaxDialogueDelta, NpcRelationRules.MaxDialogueDelta);
                 if (delta != 0) AddRelation(conn, session, msg.npcKey, delta);
             }
 
@@ -216,10 +214,11 @@ namespace MySecondWorld.Network
             if (string.IsNullOrEmpty(npcKey) || npcKey.Length > 100) return;
             var key = (session.playerId, npcKey);
             float now = Time.unscaledTime;
-            if (_lastShopRelationTime.TryGetValue(key, out var last) && now - last < ShopRelationCooldown) return;
+            // 호감도가 올랐던 구매 시점부터 쿨다운 (어뷰징 방지)
+            if (_lastShopRelationTime.TryGetValue(key, out var last) && now - last < NpcRelationRules.ShopCooldownSeconds) return;
             _lastShopRelationTime[key] = now;
 
-            AddRelation(conn, session, npcKey, 1f);
+            AddRelation(conn, session, npcKey, NpcRelationRules.ShopPurchaseDelta);
         }
 
         // 호감도를 바꾸는 유일한 길. -100~100으로 자르고, 실제 변한 양을 클라에 알린다
@@ -229,7 +228,7 @@ namespace MySecondWorld.Network
             if (!TryGetOrCreateMemory(memories, npcKey, out var cur)) return;
 
             float before = cur.relationScore;
-            cur.relationScore = Mathf.Clamp(before + delta, -100f, 100f);
+            cur.relationScore = Mathf.Clamp(before + delta, NpcRelationRules.MinScore, NpcRelationRules.MaxScore);
             memories[npcKey] = cur;
             PushServerState(conn, cur, cur.relationScore - before);
         }

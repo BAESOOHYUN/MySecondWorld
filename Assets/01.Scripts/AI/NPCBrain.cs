@@ -154,10 +154,6 @@ namespace MySecondWorld.AI
                 _memory.OnSessionDialogueCleared += HandleSessionDialogueCleared;
             _memory?.ResetAll();
 
-            // 서버 상태 => 로컬 메모리 동기화
-            if (_serverState != null && _memory != null)
-                _memory.SyncFactionFromServer(_serverState.FactionRelations);
-
             _llmService.SetSystemPrompt(BuildSystemPromptWithFacts(), _systemPrompt?.MaxResponseTokens ?? 40);
         }
 
@@ -469,7 +465,6 @@ namespace MySecondWorld.AI
             if (m.npcKey != UniqueId || _memory == null) return;
 
             // 서버만 바꾸는 값은 HasPending 검사보다 먼저 항상 반영한다
-            _memory.SyncFactionFromServer(m.factionRelation);
             _memory.ApplyServerAuthFields(m.relationScore, m.questStage, m.questGiven);
 
             // 서버가 아직 못 받은 로컬 변경이 있으면 로컬이 더 새것이다 — 요약·대화 기록은 덮어쓰지 않는다
@@ -581,7 +576,7 @@ namespace MySecondWorld.AI
                 var sentiment = SentimentLine.Match(result);
                 if (sentiment.Success && int.TryParse(sentiment.Groups[1].Value, out int delta) && delta != 0)
                 {
-                    delta = Math.Clamp(delta, -2, 2);
+                    delta = Math.Clamp(delta, -NpcRelationRules.MaxDialogueDelta, NpcRelationRules.MaxDialogueDelta);
                     Debug.Log($"[NPCBrain] 감정 평가: {delta}");
                     NpcMemoryClient.SendRelationDelta(UniqueId, pairId, delta);
                 }
